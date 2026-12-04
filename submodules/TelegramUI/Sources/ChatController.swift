@@ -8651,7 +8651,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         if case .push = operation {
             self.expandedProfile = controller
         }
-        return ChatExpansionSource(titleView: titleView, avatarNode: self.avatarNode, avatarItem: self.chatInfoNavigationButton?.buttonItem, navigationBar: self.navigationBar, isDark: self.presentationData.theme.overallDarkAppearance, preferClearGlass: self.presentationInterfaceState.preferredGlassType == .clear)
+        var isClosing = false
+        if case .push = operation {
+        } else {
+            isClosing = true
+        }
+        return ChatExpansionSource(titleView: titleView, avatarNode: self.avatarNode, avatarItem: self.chatInfoNavigationButton?.buttonItem, navigationBar: self.navigationBar, isDark: self.presentationData.theme.overallDarkAppearance, preferClearGlass: self.presentationInterfaceState.preferredGlassType == .clear, isClosing: isClosing)
     }
     
     @objc func secondaryRightNavigationButtonAction() {

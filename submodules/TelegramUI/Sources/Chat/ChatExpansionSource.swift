@@ -17,8 +17,12 @@ final class ChatExpansionSource: NavigationExpansionSourceProviding {
     private let avatarItem: UIBarButtonItem?
     private let isDark: Bool
     private let preferClearGlass: Bool
+    /// Bubbles: on a pop the profile's own photo shrinks into the header avatar's place (the header avatar, lent to
+    /// the flight, drew shifted through the closing spring's overshoot); the header avatar waits hidden until it lands.
+    private let isClosing: Bool
 
-    init(titleView: ChatNavigationBarTitleView, avatarNode: ChatAvatarNavigationNode?, avatarItem: UIBarButtonItem?, navigationBar: NavigationBar?, isDark: Bool, preferClearGlass: Bool) {
+    init(titleView: ChatNavigationBarTitleView, avatarNode: ChatAvatarNavigationNode?, avatarItem: UIBarButtonItem?, navigationBar: NavigationBar?, isDark: Bool, preferClearGlass: Bool, isClosing: Bool = false) {
+        self.isClosing = isClosing
         self.titleView = titleView
         self.avatarNode = avatarNode
         self.avatarItem = avatarItem
@@ -81,12 +85,29 @@ final class ChatExpansionSource: NavigationExpansionSourceProviding {
         // the profile's avatar (its circle exactly the photo, so no ring shows).
         if companion == nil, let bubblesAvatar = titleView.bubblesAvatar, bubblesAvatar.view.superview != nil, bubblesAvatar.bounds.width > 0.0 {
             let avatarFrame = bubblesAvatar.view.convert(bubblesAvatar.view.bounds, to: screenView)
-            return NavigationExpansionSourceLoan(origin: origin, originTint: .init(kind: self.preferClearGlass ? .clear : .panel), isDark: self.isDark, companion: avatarFrame, companionPhotoDiameter: avatarFrame.width, companionView: bubblesAvatar.view, labels: expansionLabels, press: press)
+            if self.isClosing {
+                bubblesAvatar.view.alpha = 0.0
+            }
+            return NavigationExpansionSourceLoan(origin: origin, originTint: .init(kind: self.preferClearGlass ? .clear : .panel), isDark: self.isDark, companion: avatarFrame, companionPhotoDiameter: avatarFrame.width, companionView: self.isClosing ? nil : bubblesAvatar.view, labels: expansionLabels, press: press)
         }
         return NavigationExpansionSourceLoan(origin: origin, originTint: .init(kind: self.preferClearGlass ? .clear : .panel), isDark: self.isDark, companion: companion, companionPhotoDiameter: 38.0, companionView: self.avatarNode?.view, labels: expansionLabels, press: press)
     }
 
     func returnExpansionSource() {
         self.titleView?.reclaimExpansionLabels()
+        // Bubbles: the header avatar comes back from the flight with the flight's animations still on its layers
+        // (its photo drew shifted for a moment after landing): drop them so it shows exactly as laid out.
+        if let bubblesAvatar = self.titleView?.bubblesAvatar {
+            func strip(_ layer: CALayer) {
+                layer.removeAllAnimations()
+                for sublayer in layer.sublayers ?? [] {
+                    strip(sublayer)
+                }
+            }
+            strip(bubblesAvatar.layer)
+            bubblesAvatar.view.alpha = 1.0
+            bubblesAvatar.view.setNeedsLayout()
+            bubblesAvatar.view.layoutIfNeeded()
+        }
     }
 }
