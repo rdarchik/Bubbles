@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 
 /// Bubbles: the Messages typing indicator — a grey bubble at the foot of the chat, where the next message will
-/// appear, with three dots that pulse in turn and a two-dot tail.
+/// appear, with three dots that pulse in turn and a two-dot tail. The dots only fade: they never move or grow.
 final class BubblesTypingBubbleView: UIView {
     static let size = CGSize(width: 62.0, height: 38.0)
     /// The room the bubble and its tail take below the newest message.
@@ -61,13 +61,6 @@ final class BubblesTypingBubbleView: UIView {
             animation.repeatCount = .infinity
             animation.beginTime = CACurrentMediaTime() + 0.2 * Double(i)
             dot.layer.add(animation, forKey: "pulse")
-            let scale = CAKeyframeAnimation(keyPath: "transform.scale")
-            scale.values = [1.0, 1.2, 1.0, 1.0]
-            scale.keyTimes = [0.0, 0.2, 0.4, 1.0]
-            scale.duration = 1.2
-            scale.repeatCount = .infinity
-            scale.beginTime = animation.beginTime
-            dot.layer.add(scale, forKey: "bounce")
             dot.layer.opacity = 0.35
         }
     }

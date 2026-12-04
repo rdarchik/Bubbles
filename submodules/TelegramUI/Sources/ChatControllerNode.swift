@@ -229,7 +229,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     var bubblesIsTyping = false
     private var bubblesTypingView: BubblesTypingBubbleView?
 
+    /// The bubble leaves as soon as typing stops: the message it announced arrives at that moment, in its place, and a
+    /// bubble that lingered sat over it.
     func bubblesSetTyping(_ isTyping: Bool) {
+        self.bubblesApplyTyping(isTyping)
+    }
+
+    private func bubblesApplyTyping(_ isTyping: Bool) {
         if self.bubblesIsTyping == isTyping {
             return
         }
@@ -6551,9 +6557,8 @@ extension ChatControllerNode {
         guard show else {
             if let view = self.bubblesTypingView {
                 self.bubblesTypingView = nil
-                UIView.animate(withDuration: 0.2, animations: {
+                UIView.animate(withDuration: 0.12, delay: 0.0, options: [.beginFromCurrentState], animations: {
                     view.alpha = 0.0
-                    view.transform = CGAffineTransform(scaleX: 0.5, y: 0.5)
                 }, completion: { _ in
                     view.removeFromSuperview()
                 })
@@ -6576,20 +6581,25 @@ extension ChatControllerNode {
         let size = CGSize(width: BubblesTypingBubbleView.size.width + 8.0, height: BubblesTypingBubbleView.size.height + 9.0)
         let frameInNode = CGRect(x: leftInset + 8.0, y: bottomY - BubblesTypingBubbleView.inset + 2.0, width: size.width, height: size.height)
         let frame = self.view.convert(frameInNode, to: host)
+        // Anchored at its bottom-left corner, it grows out of the tail; laid out by bounds and position only, since a
+        // frame set while the appear spring still scales it lands somewhere else.
+        let position = CGPoint(x: frame.minX, y: frame.maxY)
         if isNew {
+            view.layer.anchorPoint = CGPoint(x: 0.0, y: 1.0)
             view.bounds = CGRect(origin: .zero, size: frame.size)
-            view.center = CGPoint(x: frame.midX, y: frame.midY)
+            view.center = position
             view.alpha = 0.0
             view.transform = CGAffineTransform(scaleX: 0.5, y: 0.5)
-            view.layer.anchorPoint = CGPoint(x: 0.0, y: 1.0)
-            view.frame = frame
             view.startAnimating()
             UIView.animate(withDuration: 0.45, delay: 0.0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.0, options: [], animations: {
                 view.alpha = 1.0
                 view.transform = .identity
             })
         } else {
-            transition.updateFrame(view: view, frame: frame)
+            view.bounds = CGRect(origin: .zero, size: frame.size)
+            if view.center != position {
+                transition.updatePosition(layer: view.layer, position: position)
+            }
         }
     }
 }
