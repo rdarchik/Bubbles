@@ -678,7 +678,9 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
             return (CGFloat.greatestFiniteMagnitude, { [weak self] constrainedSize in
                 let titleFont = Font.regular(floor(arguments.presentationData.fontSize.baseDisplaySize * 16.0 / 17.0))
                 let descriptionFont = Font.with(size: floor(arguments.presentationData.fontSize.baseDisplaySize * 13.0 / 17.0), design: .regular, weight: .regular, traits: [.monospacedNumbers])
-                let durationFont = Font.regular(floor(arguments.presentationData.fontSize.baseDisplaySize * 11.0 / 17.0))
+                // Bubbles: in a bubble a voice message is one Messages row — play glyph, waveform, duration.
+                let bubblesVoiceStyle = !arguments.bubbleStyle.isBubbleless && !arguments.isAttachedContentBlock
+                let durationFont = bubblesVoiceStyle ? bubblesVoiceDurationFont(arguments.presentationData) : Font.regular(floor(arguments.presentationData.fontSize.baseDisplaySize * 11.0 / 17.0))
                 
                 var updateImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
                 var updatedStatusSignal: Signal<(FileMediaResourceStatus, EngineMediaResourceStatus?), NoError>?
@@ -771,7 +773,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                         isVoice = true
                         
                         let durationString = stringForDuration(Int32(videoDuration))
-                        candidateDescriptionString = NSAttributedString(string: durationString, font: durationFont, textColor: messageTheme.fileDurationColor)
+                        candidateDescriptionString = NSAttributedString(string: durationString, font: durationFont, textColor: bubblesVoiceStyle ? messageTheme.primaryTextColor : messageTheme.fileDurationColor)
                     }
                     if case let .Audio(voice, duration, title, performer, waveform) = attribute {
                         isAudio = true
@@ -800,7 +802,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                         if voice {
                             isVoice = true
                             let durationString = stringForDuration(audioDuration)
-                            candidateDescriptionString = NSAttributedString(string: durationString, font: durationFont, textColor: messageTheme.fileDurationColor)
+                            candidateDescriptionString = NSAttributedString(string: durationString, font: durationFont, textColor: bubblesVoiceStyle ? messageTheme.primaryTextColor : messageTheme.fileDurationColor)
                             if let waveform = waveform {
                                 audioWaveform = AudioWaveform(bitstream: waveform, bitsPerSample: 5)
                             }
@@ -996,6 +998,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 let minVoiceLength: CGFloat = 2.0
                 
                 let progressDiameter: CGFloat = 44.0
+                let bubblesVoiceRow = isVoice && bubblesVoiceStyle && !hasThumbnail
                 
                 var iconFrame: CGRect?
                 let progressFrame: CGRect
@@ -1031,10 +1034,15 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                     } else {
                         // Without bubbles there is no bubble padding around a file: its control starts on the text
                         // column.
-                        progressFrame = CGRect(
-                            origin: CGPoint(x: arguments.bubbleStyle.isBubbleless ? 0.0 : 3.0, y: isVoice ? -3.0 : 0.0),
-                            size: CGSize(width: progressDiameter, height: progressDiameter)
-                        )
+                        if bubblesVoiceRow {
+                            // Only the glyph shows: its circle is clear, so it is centred on the row's left end.
+                            progressFrame = CGRect(origin: CGPoint(x: -8.0, y: floor((bubblesVoiceRowHeight - bubblesVoicePlayDiameter) / 2.0)), size: CGSize(width: bubblesVoicePlayDiameter, height: bubblesVoicePlayDiameter))
+                        } else {
+                            progressFrame = CGRect(
+                                origin: CGPoint(x: arguments.bubbleStyle.isBubbleless ? 0.0 : 3.0, y: isVoice ? -3.0 : 0.0),
+                                size: CGSize(width: progressDiameter, height: progressDiameter)
+                            )
+                        }
                         controlAreaWidth = progressFrame.maxX + 8.0
                     }
                 }
@@ -1119,6 +1127,15 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 var minLayoutWidth: CGFloat
                 if hasThumbnail {
                     minLayoutWidth = max(titleLayout.size.width, descriptionMaxWidth) + (isCompactThumbnail ? chatMessageBubblelessFileThumbnailSize + 8.0 : 86.0)
+                } else if bubblesVoiceRow {
+                    // As in Messages: a little longer for a longer message, never the whole width.
+                    let calcDuration = max(minVoiceLength, min(maxVoiceLength, CGFloat(audioDuration)))
+                    let maxWidth = min(maxVoiceWidth, 250.0)
+                    minLayoutWidth = 190.0 + (maxWidth - 190.0) * (calcDuration - minVoiceLength) / (maxVoiceLength - minVoiceLength)
+                    if displayTranscribe {
+                        minLayoutWidth += 30.0 + 4.0
+                    }
+                    minLayoutWidth = max(bubblesVoiceWaveformX + 48.0 + 8.0 + max(descriptionLayout.size.width, bubblesVoiceDurationMinWidth), minLayoutWidth)
                 } else if isVoice {
                     let descriptionAndStatusWidth = descriptionLayout.size.width
                     
@@ -1170,7 +1187,10 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                     let titleFrame = CGRect(origin: CGPoint(x: controlAreaWidth, y: floor((normHeight - titleAndDescriptionHeight) / 2.0)), size: titleLayout.size)
                     
                     let descriptionFrame: CGRect
-                    if isVoice {
+                    if bubblesVoiceRow {
+                        let durationRight = boundingWidth - (displayTranscribe ? 30.0 + 4.0 : 0.0)
+                        descriptionFrame = CGRect(origin: CGPoint(x: durationRight - max(descriptionLayout.size.width, bubblesVoiceDurationMinWidth), y: floor((bubblesVoiceRowHeight - descriptionLayout.size.height) / 2.0)), size: descriptionLayout.size)
+                    } else if isVoice {
                         descriptionFrame = CGRect(origin: CGPoint(x: 56.0, y: 22.0), size: descriptionLayout.size)
                     } else {
                         descriptionFrame = CGRect(origin: CGPoint(x: titleFrame.minX, y: titleFrame.maxY - 1.0), size: descriptionLayout.size)
@@ -1180,6 +1200,8 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                     if hasThumbnail && !isCompactThumbnail {
                         let textSizes = titleFrame.union(descriptionFrame).size
                         fittedLayoutSize = CGSize(width: textSizes.width + controlAreaWidth, height: 59.0)
+                    } else if bubblesVoiceRow {
+                        fittedLayoutSize = CGSize(width: minLayoutWidth, height: bubblesVoiceRowHeight)
                     } else if isVoice {
                         fittedLayoutSize = CGSize(width: minLayoutWidth, height: 38.0)
                     } else {
@@ -1254,7 +1276,11 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                                 if strongSelf.consumableContentNode.image !== consumableContentIcon {
                                     strongSelf.consumableContentNode.image = consumableContentIcon
                                 }
-                                strongSelf.consumableContentNode.frame = CGRect(origin: CGPoint(x: descriptionFrame.maxX + 5.0, y: descriptionFrame.minY + 5.0), size: consumableContentIcon.size)
+                                if bubblesVoiceRow {
+                                    strongSelf.consumableContentNode.frame = CGRect(origin: CGPoint(x: descriptionFrame.minX - 3.0 - consumableContentIcon.size.width, y: floor(descriptionFrame.midY - consumableContentIcon.size.height / 2.0)), size: consumableContentIcon.size)
+                                } else {
+                                    strongSelf.consumableContentNode.frame = CGRect(origin: CGPoint(x: descriptionFrame.maxX + 5.0, y: descriptionFrame.minY + 5.0), size: consumableContentIcon.size)
+                                }
                             } else if strongSelf.consumableContentNode.supernode != nil {
                                 strongSelf.consumableContentNode.removeFromSupernode()
                             }
@@ -1423,7 +1449,10 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                             
                             if isVoice {
                                 var scrubbingFrame = CGRect(origin: CGPoint(x: 57.0, y: 1.0), size: CGSize(width: boundingWidth - 60.0, height: 18.0))
-                                if displayTranscribe {
+                                if bubblesVoiceRow {
+                                    let waveformRight = descriptionFrame.minX - (consumableContentIcon != nil ? 12.0 : 8.0)
+                                    scrubbingFrame = CGRect(x: bubblesVoiceWaveformX, y: floor((bubblesVoiceRowHeight - bubblesVoiceWaveformHeight) / 2.0), width: max(10.0, waveformRight - bubblesVoiceWaveformX), height: bubblesVoiceWaveformHeight)
+                                } else if displayTranscribe {
                                     scrubbingFrame.size.width -= 30.0 + 4.0
                                 }
                                 
@@ -1466,7 +1495,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                                         backgroundColor: isTranscriptionInProgress ? messageTheme.mediaInactiveControlColor : waveformColor,
                                         foregroundColor: messageTheme.mediaActiveControlColor,
                                         shimmerColor: isTranscriptionInProgress ? messageTheme.mediaActiveControlColor : nil,
-                                        style: .bottom,
+                                        style: bubblesVoiceRow ? .middle : .bottom,
                                         samples: audioWaveform?.samples ?? Data(),
                                         peak: audioWaveform?.peak ?? 0,
                                         status: strongSelf.playbackStatus.get(),
@@ -1518,7 +1547,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                                         containerSize: CGSize(width: 30.0, height: 30.0)
                                     )
                                     
-                                    let audioTranscriptionButtonFrame = CGRect(origin: CGPoint(x: boundingWidth - 30.0 + 3.0, y: -6.0), size: audioTranscriptionButtonSize)
+                                    let audioTranscriptionButtonFrame = CGRect(origin: CGPoint(x: boundingWidth - 30.0 + 3.0, y: bubblesVoiceRow ? floor((bubblesVoiceRowHeight - audioTranscriptionButtonSize.height) / 2.0) : -6.0), size: audioTranscriptionButtonSize)
                                     if added {
                                         audioTranscriptionButton.layer.frame = audioTranscriptionButtonFrame
                                         audioTranscriptionButton.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
@@ -1796,6 +1825,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
         guard let arguments = self.arguments else {
             return
         }
+        let bubblesVoiceStyle = !arguments.bubbleStyle.isBubbleless && !arguments.isAttachedContentBlock
         
         var animated = animated
         if DeviceProximityManager.shared().currentValue() {
@@ -1866,7 +1896,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 let effectiveDuration = playerDuration > 0 ? playerDuration : Double(audioDuration ?? 0)
                 
                 let durationString = stringForDuration(Int32(effectiveDuration), position: playerPosition.flatMap { Int32($0) })
-                let durationFont = Font.regular(floor(presentationData.fontSize.baseDisplaySize * 11.0 / 17.0))
+                let durationFont = bubblesVoiceStyle ? bubblesVoiceDurationFont(presentationData) : Font.regular(floor(presentationData.fontSize.baseDisplaySize * 11.0 / 17.0))
                 downloadingStrings = (durationString, durationString, durationFont)
                 
                 playbackState = (playerStatus.timestamp, playerDuration, playerStatus.generationTimestamp)
@@ -1972,7 +2002,11 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
             foregroundNodeColor = .white
         } else {
             backgroundNodeColor = arguments.customTintColor ?? messageTheme.mediaActiveControlColor
-            if incoming && messageTheme.mediaActiveControlColor.rgb != 0xffffff {
+            if isVoice && bubblesVoiceStyle {
+                // Messages: a bare play/pause glyph in the text colour, no disc.
+                backgroundNodeColor = .clear
+                foregroundNodeColor = arguments.customTintColor ?? messageTheme.primaryTextColor
+            } else if incoming && messageTheme.mediaActiveControlColor.rgb != 0xffffff {
                 foregroundNodeColor = .white
             } else if arguments.bubbleStyle.isBubbleless {
                 // Without bubbles a cut-out glyph would show no bubble through it: it takes the page's colour.
@@ -2157,8 +2191,9 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
         
         var displayingCountdown = false
         if let (expandedString, compactString, font) = downloadingStrings {
-            self.fetchingTextNode.attributedText = NSAttributedString(string: expandedString, font: font, textColor: messageTheme.fileDurationColor)
-            self.fetchingCompactTextNode.attributedText = NSAttributedString(string: compactString, font: font, textColor: messageTheme.fileDurationColor)
+            let fetchingColor = (isVoice && bubblesVoiceStyle) ? messageTheme.primaryTextColor : messageTheme.fileDurationColor
+            self.fetchingTextNode.attributedText = NSAttributedString(string: expandedString, font: font, textColor: fetchingColor)
+            self.fetchingCompactTextNode.attributedText = NSAttributedString(string: compactString, font: font, textColor: fetchingColor)
             
             if isViewOnceMessage {
                 var segments: [AnimatedCountLabelNode.Segment] = []
@@ -2529,4 +2564,16 @@ public final class FileMessageSelectionNode: ASDisplayNode {
         }
         self.checkNode.frame = CGRect(origin: checkOrigin, size: checkSize)
     }
+}
+
+
+// Bubbles: the Messages voice row.
+private let bubblesVoiceRowHeight: CGFloat = 30.0
+private let bubblesVoicePlayDiameter: CGFloat = 40.0
+private let bubblesVoiceWaveformX: CGFloat = 30.0
+private let bubblesVoiceWaveformHeight: CGFloat = 22.0
+private let bubblesVoiceDurationMinWidth: CGFloat = 32.0
+
+private func bubblesVoiceDurationFont(_ presentationData: ChatPresentationData) -> UIFont {
+    return Font.with(size: floor(presentationData.fontSize.baseDisplaySize * 15.0 / 17.0), design: .regular, weight: .regular, traits: [.monospacedNumbers])
 }

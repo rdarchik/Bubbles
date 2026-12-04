@@ -879,14 +879,18 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             textColor = theme.chat.message.incoming.primaryTextColor
         }
         let size = view.update(reactions: reactions, fillColor: fillColor, strokeColor: theme.list.plainBackgroundColor, textColor: textColor, incoming: incoming)
-        let x: CGFloat
-        // Over the corner away from the tail, mostly outside the bubble, its tail dots on the bubble's edge.
-        // The pill sits outside the bubble, only its inner end (and the tail dots) on the bubble's edge.
-        let edgeOverlap: CGFloat = 14.0
+        var x: CGFloat
+        // Off the corner away from the tail, outside the bubble: only the small tail dot touches its edge.
+        let edgeOverlap: CGFloat = 0.0
         if incoming {
             x = anchorFrame.maxX - edgeOverlap - BubblesTapbackView.tailWidth
         } else {
             x = anchorFrame.minX + edgeOverlap - (size.width - BubblesTapbackView.tailWidth)
+        }
+        // A bubble as wide as the screen has no room past its corner: the tapback comes in over the bubble instead.
+        let containerWidth = self.bounds.width
+        if containerWidth > 0.0 {
+            x = max(4.0, min(x, containerWidth - size.width - 4.0))
         }
         let frame = CGRect(origin: CGPoint(x: x, y: anchorFrame.minY - BubblesTapbackView.height + 3.0), size: size)
         if isNew {
