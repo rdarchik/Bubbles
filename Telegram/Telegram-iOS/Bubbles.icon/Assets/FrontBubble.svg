@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg width="1024px" height="1024px" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
     <title>FrontBubble</title>
-    <g id="FrontBubble" stroke="none" fill="#FFFFFF" fill-rule="nonzero">
-        <ellipse cx="425" cy="605" rx="255" ry="205"></ellipse>
-        <path d="M292,738 C272,796 232,828 176,842 C258,856 330,830 378,792 Z"></path>
+    <g transform="scale(5.6889)" fill="#FFFFFF" fill-rule="nonzero">
+        <path d="M90 42c-31 0-56 20-56 45 0 14 8 27 21 35-1 8-5 15-11 20 11 0 21-4 28-10 6 1 12 2 18 2 31 0 56-20 56-47S121 42 90 42z"></path>
     </g>
 </svg>
