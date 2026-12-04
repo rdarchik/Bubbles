@@ -380,6 +380,8 @@ public final class ChatControllerInteraction: ChatControllerInteractionProtocol 
     /// Bubbles: a swipe left on a message slides the whole list to show every message's time (Messages). The offset
     /// is negative while dragging; `ended` springs it back.
     public var bubblesTimeReveal: (_ offset: CGFloat, _ ended: Bool) -> Void = { _, _ in }
+    /// Bubbles: opens the reply thread a message belongs to, as a Messages thread screen.
+    public var bubblesOpenThread: (_ messageId: EngineMessage.Id) -> Void = { _ in }
     public var chatIsRotated: Bool = true
     public var canReadHistory: Bool = false
     public var summarizedMessageIds: Set<EngineMessage.Id> = Set()

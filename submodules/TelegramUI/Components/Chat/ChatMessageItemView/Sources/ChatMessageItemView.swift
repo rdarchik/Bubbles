@@ -907,7 +907,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
     private var bubblesReplyView: BubblesReplyThreadView?
 
     /// Bubbles: the message `preview` answers, faded above `anchorFrame` (the reply's bubble) and joined to it by a line,
-    /// or nothing when nil. Tapping the original goes to it.
+    /// or nothing when nil. Tapping the original opens the thread.
     public func bubblesUpdateReply(preview: BubblesReplyPreview?, anchorFrame: CGRect, item: ChatMessageItem) {
         guard let preview else {
             if let view = self.bubblesReplyView {
@@ -929,7 +929,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             guard let self, let item = self.item else {
                 return
             }
-            item.controllerInteraction.navigateToMessage(messageId, preview.messageId, NavigateToMessageParams())
+            item.controllerInteraction.bubblesOpenThread(messageId)
         }
         let theme = item.presentationData.theme.theme
         let replyIncoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)

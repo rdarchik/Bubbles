@@ -346,7 +346,8 @@ public func bubblesReplyPreview(item: ChatMessageItem) -> BubblesReplyPreview? {
         if attribute.messageId.peerId != message.id.peerId {
             return nil
         }
-        if let threadId = message.threadId, Int32(clamping: threadId) == attribute.messageId.id {
+        // A forum topic's messages answer its first message: that is the topic, not a reply.
+        if let peer = message.peers[message.id.peerId], peer.isForumOrMonoForum {
             return nil
         }
         guard let replyMessage = message.associatedMessages[attribute.messageId] else {

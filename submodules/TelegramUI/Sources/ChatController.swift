@@ -6070,6 +6070,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 (itemNode as? ChatMessageItemView)?.bubblesApplyTimeReveal(offset: ended ? 0.0 : offset, transition: transition)
             }
         }
+        controllerInteraction.bubblesOpenThread = { [weak self] messageId in
+            self?.bubblesOpenThread(messageId: messageId)
+        }
         controllerInteraction.walletTransferArrivalState = { [weak self] id in
             self?.walletTransferAnimation?.arrivalState(id)
         }
