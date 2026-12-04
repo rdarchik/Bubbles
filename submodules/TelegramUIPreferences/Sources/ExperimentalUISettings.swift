@@ -117,8 +117,9 @@ public struct ExperimentalUISettings: Codable, Equatable {
     /// Debug Settings ▸ "Wallet: fake transfers", offered to dev accounts only (and only honoured for them): a send
     /// from the transfer form sends nothing and closes as a registered transfer would, against a fixed balance.
     public var fakeWalletTransfers: Bool
-    /// Debug Settings ▸ "Profile v2": profiles open on the v2 screen (`ProfileScreen`), off by default
-    /// (`ProfileV2Killswitch.opensProfileV2`). Read at every open.
+    /// Debug Settings ▸ "Profile v2": profiles open on the v2 screen (`ProfileScreen`). Bubbles: on by default (the
+    /// user, 2026-12-04), stored under a new key so an old "off" from before does not carry over; the switch still turns
+    /// it off (`ProfileV2Killswitch.opensProfileV2`). Read at every open.
     public var profileV2: Bool
     /// Debug Settings ▸ "Chat list: legacy screen [Restart App]": this device keeps the old chat list
     /// (`ChatListControllerImpl`) instead of `ChatListV2Screen`, the default since 2026-11-25. Read once per process at
@@ -214,7 +215,7 @@ public struct ExperimentalUISettings: Codable, Equatable {
             springSendAnimation: false,
             chatCompanion: false,
             fakeWalletTransfers: false,
-            profileV2: false,
+            profileV2: true,
             chatListLegacy: false,
             settingsV2: false,
             useModernVideoMessagePipeline: nil,
@@ -452,7 +453,7 @@ public struct ExperimentalUISettings: Codable, Equatable {
         self.springSendAnimation = try container.decodeIfPresent(Bool.self, forKey: "springSendAnimation") ?? false
         self.chatCompanion = try container.decodeIfPresent(Bool.self, forKey: "chatCompanion") ?? false
         self.fakeWalletTransfers = try container.decodeIfPresent(Bool.self, forKey: "fakeWalletTransfers") ?? false
-        self.profileV2 = try container.decodeIfPresent(Bool.self, forKey: "profileV2") ?? false
+        self.profileV2 = try container.decodeIfPresent(Bool.self, forKey: "profileV2On") ?? true
         self.chatListLegacy = try container.decodeIfPresent(Bool.self, forKey: "chatListLegacy") ?? false
         self.settingsV2 = try container.decodeIfPresent(Bool.self, forKey: "settingsV2") ?? false
         self.showCrashReportAlerts = try container.decodeIfPresent(Bool.self, forKey: "showCrashReportAlerts")
@@ -533,7 +534,7 @@ public struct ExperimentalUISettings: Codable, Equatable {
         try container.encodeIfPresent(self.springSendAnimation, forKey: "springSendAnimation")
         try container.encodeIfPresent(self.chatCompanion, forKey: "chatCompanion")
         try container.encodeIfPresent(self.fakeWalletTransfers, forKey: "fakeWalletTransfers")
-        try container.encode(self.profileV2, forKey: "profileV2")
+        try container.encode(self.profileV2, forKey: "profileV2On")
         try container.encode(self.chatListLegacy, forKey: "chatListLegacy")
         try container.encode(self.settingsV2, forKey: "settingsV2")
         try container.encodeIfPresent(self.showCrashReportAlerts, forKey: "showCrashReportAlerts")

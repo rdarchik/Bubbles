@@ -12,7 +12,7 @@ public enum ProfileV2Killswitch {
         return appConfigurationValue(ProfileV2Killswitch.appConfigurationKey) != nil
     }
 
-    /// Whether a profile opens on the v2 screen: off by default (the user, 2026-11-17), on with Debug Settings ▸
+    /// Whether a profile opens on the v2 screen: on by default in Bubbles (the user, 2026-12-04; was off since 2026-11-17), with Debug Settings ▸
     /// "Profile v2" (`debugFlag`, `ExperimentalUISettings.profileV2`), and for a bot whose profile is its widget page
     /// (`botHasProfileWidget`: the page lives in v2; the user, 2026-11-18). The killswitch still switches it off.
     public static func opensProfileV2(debugFlag: Bool, botHasProfileWidget: Bool, appConfigurationValue: (String) -> Any?) -> Bool {
