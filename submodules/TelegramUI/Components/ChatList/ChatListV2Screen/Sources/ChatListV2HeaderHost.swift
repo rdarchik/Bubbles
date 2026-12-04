@@ -22,6 +22,19 @@ import SearchUI
 /// The screen's header (design section 9): the reused `ChatListNavigationBar` with the root's content, driven from the
 /// list's reference offset (`applyScroll`, as `ChatListControllerNode.updateNavigationScrolling` drives it).
 final class ChatListV2HeaderHost {
+    /// Bubbles: the name of the selected folder, under the large title; nil for All Chats.
+    private func bubblesFolderTitle() -> String? {
+        guard let screen = self.model?.screen, !screen.isSideList, case .filter = screen.shared.selectedFolder, let folders = screen.shared.folders else {
+            return nil
+        }
+        for entry in folders.tabEntries where ChatListV2FolderId(entry.id) == screen.shared.selectedFolder {
+            if case let .filter(_, text, _) = entry {
+                return text.text
+            }
+        }
+        return nil
+    }
+
     let view = ComponentView<Empty>()
 
     private let context: AccountContext
@@ -178,7 +191,8 @@ final class ChatListV2HeaderHost {
                     self?.onOpenSideColumnOverflow?(sourceView, items)
                 },
                 // Bubbles: the chat lists' Messages-style large title (a forum keeps its title component).
-                largeTitle: (self.model?.screen?.isSideList == true || self.model?.chatTitleComponent != nil) ? nil : title
+                largeTitle: (self.model?.screen?.isSideList == true || self.model?.chatTitleComponent != nil) ? nil : title,
+                largeSubtitle: self.bubblesFolderTitle()
             ))
         // What the pass draws: the bar's component (closures aside, its `==` compares everything it lays out), its size
         // and the stories' expansion, which the pass reads beside them.

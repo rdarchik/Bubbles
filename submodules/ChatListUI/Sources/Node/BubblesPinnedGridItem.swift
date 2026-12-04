@@ -105,11 +105,14 @@ final class BubblesPinnedGridItemNode: ListViewItemNode, UIGestureRecognizerDele
 
     override func didLoad() {
         super.didLoad()
+        // Bubbles: pins are changed only from Edit (the list's reorder handles), so the tiles no longer drag.
+        if !"".isEmpty {
         let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(self.dragGesture(_:)))
         recognizer.minimumPressDuration = 0.15
         recognizer.allowableMovement = .greatestFiniteMagnitude
         recognizer.delegate = self
         self.view.addGestureRecognizer(recognizer)
+        }
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {

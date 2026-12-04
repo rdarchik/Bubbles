@@ -868,6 +868,12 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             }
             item.controllerInteraction.openMessageReactionContextMenu(item.message, view.containerView, nil, first.value)
         }
+        view.longPressAction = { [weak self, weak view] in
+            guard let self, let view, let item = self.item, let first = reactions.first else {
+                return
+            }
+            item.controllerInteraction.bubblesOpenAllReactions(item.message, view.containerView, first.value)
+        }
         let theme = item.presentationData.theme.theme
         let isSelected = reactions.contains(where: { $0.isSelected })
         let fillColor: UIColor

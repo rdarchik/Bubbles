@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import Display
+import TelegramUIPreferences
 import SwiftSignalKit
 import ComponentFlow
 import SideColumnLayout
@@ -1620,7 +1621,7 @@ final class ChatListV2ScreenComponent: Component {
             guard let component = self.component else {
                 return
             }
-            self.storiesPull.offsetChanged(offset, isTracking: listView.isTracking, storiesShown: component.shared.storiesShown)
+            self.storiesPull.offsetChanged(offset, isTracking: listView.isTracking, storiesShown: component.shared.storiesShown && BubblesTabSettings.storySwipe)
             self.applyStoriesPull(listView: listView)
         }
 

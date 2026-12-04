@@ -3,6 +3,7 @@ import UIKit
 import Display
 import TelegramPresentationData
 import ContextUI
+import TelegramCore
 import ChatListV2Model
 
 /// Bubbles: the root's one button at the top right, as Messages has it: a round filter button whose menu holds what the
@@ -51,15 +52,20 @@ extension ChatListV2Screen {
             let selected = self.shared.selectedFolder
             for entry in folders.tabEntries {
                 let title: String
+                var titleEntities: [MessageTextEntity] = []
+                var enableAnimations = true
                 switch entry {
                 case .all:
                     title = strings.ChatList_Tabs_All
                 case let .filter(_, text, _):
+                    // Bubbles: a folder's premium emoji are drawn in the menu, as in Telegram's folder tabs.
                     title = text.text
+                    titleEntities = text.entities
+                    enableAnimations = text.enableAnimations
                 }
                 let entryId = entry.id
                 let isSelected = ChatListV2FolderId(entryId) == selected
-                items.append(.action(ContextMenuActionItem(text: title, icon: { theme in
+                items.append(.action(ContextMenuActionItem(text: title, entities: titleEntities, enableEntityAnimations: enableAnimations, icon: { theme in
                     // An unselected folder keeps a clear icon of the checkmark's size, so the titles line up.
                     let checkmark = ChatListV2Screen.bubblesMenuIcon("checkmark", theme: theme)
                     if isSelected {

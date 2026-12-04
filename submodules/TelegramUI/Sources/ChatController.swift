@@ -6073,6 +6073,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         controllerInteraction.bubblesOpenThread = { [weak self] messageId in
             self?.bubblesOpenThread(messageId: messageId)
         }
+        controllerInteraction.bubblesOpenAllReactions = { [weak self] message, sourceView, anyReaction in
+            self?.openMessageReactionContextMenu(message: EngineMessage(message), sourceView: sourceView, gesture: nil, value: anyReaction, bubblesShowsAll: true)
+        }
         controllerInteraction.walletTransferArrivalState = { [weak self] id in
             self?.walletTransferAnimation?.arrivalState(id)
         }

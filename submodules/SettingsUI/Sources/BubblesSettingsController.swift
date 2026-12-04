@@ -9,22 +9,63 @@ import ItemListUI
 import PresentationDataUtils
 import AccountContext
 
-/// Bubbles' own settings (Settings ▸ Bubbles): for now which tabs the bar's tab button opens.
+/// Bubbles' own settings (Settings ▸ Bubbles): tabs, chat list, camera options and the developers' links.
 private final class BubblesSettingsControllerArguments {
-    let updateShowContacts: (Bool) -> Void
     let updateShowCalls: (Bool) -> Void
-    let updateShowFolderTabs: (Bool) -> Void
+    let toggle: (BubblesSettingsToggle, Bool) -> Void
+    let openLink: (String) -> Void
 
-    init(updateShowContacts: @escaping (Bool) -> Void, updateShowCalls: @escaping (Bool) -> Void, updateShowFolderTabs: @escaping (Bool) -> Void) {
-        self.updateShowContacts = updateShowContacts
+    init(updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, openLink: @escaping (String) -> Void) {
         self.updateShowCalls = updateShowCalls
-        self.updateShowFolderTabs = updateShowFolderTabs
+        self.toggle = toggle
+        self.openLink = openLink
+    }
+}
+
+/// The switches Bubbles keeps on the device (`BubblesTabSettings`).
+enum BubblesSettingsToggle: Int32 {
+    case contacts
+    case folderTabs
+    case storySwipe
+    case roundZoom
+    case cameraPreview
+
+    var value: Bool {
+        switch self {
+        case .contacts:
+            return BubblesTabSettings.showContactsTab
+        case .folderTabs:
+            return BubblesTabSettings.showFolderTabs
+        case .storySwipe:
+            return BubblesTabSettings.storySwipe
+        case .roundZoom:
+            return BubblesTabSettings.roundVideoZoomSlider
+        case .cameraPreview:
+            return BubblesTabSettings.attachCameraPreview
+        }
+    }
+
+    func set(_ value: Bool) {
+        switch self {
+        case .contacts:
+            BubblesTabSettings.showContactsTab = value
+        case .folderTabs:
+            BubblesTabSettings.showFolderTabs = value
+        case .storySwipe:
+            BubblesTabSettings.storySwipe = value
+        case .roundZoom:
+            BubblesTabSettings.roundVideoZoomSlider = value
+        case .cameraPreview:
+            BubblesTabSettings.attachCameraPreview = value
+        }
     }
 }
 
 private enum BubblesSettingsSection: Int32 {
     case tabs
     case chats
+    case camera
+    case developers
 }
 
 private struct BubblesSettingsStrings {
@@ -34,7 +75,15 @@ private struct BubblesSettingsStrings {
     let tabsFooter: String
     let chatsHeader: String
     let folderTabs: String
+    let storySwipe: String
     let chatsFooter: String
+    let cameraHeader: String
+    let roundZoom: String
+    let cameraPreview: String
+    let cameraFooter: String
+    let developersHeader: String
+    let channel: String
+    let chat: String
 
     init(languageCode: String) {
         if languageCode.hasPrefix("ru") {
@@ -44,7 +93,15 @@ private struct BubblesSettingsStrings {
             self.tabsFooter = "Чаты и Настройки есть всегда. Остальные вкладки открываются кнопкой справа от поиска."
             self.chatsHeader = "ЧАТЫ"
             self.folderTabs = "Папки над списком"
-            self.chatsFooter = "Без этого папки переключаются кнопкой справа вверху, как в Сообщениях."
+            self.storySwipe = "Свайп историй"
+            self.chatsFooter = "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Свайп историй открывает истории, если потянуть список чатов вниз."
+            self.cameraHeader = "КАМЕРА"
+            self.roundZoom = "Зум при записи кружков"
+            self.cameraPreview = "Предпросмотр камеры"
+            self.cameraFooter = "Зум — полоска под кружком во время записи. Без предпросмотра в меню вложений вместо живой камеры кнопка."
+            self.developersHeader = "РАЗРАБОТЧИКИ"
+            self.channel = "Канал"
+            self.chat = "Чат"
         } else if languageCode.hasPrefix("uk") {
             self.tabsHeader = "ВКЛАДКИ"
             self.contacts = "Контакти"
@@ -52,7 +109,15 @@ private struct BubblesSettingsStrings {
             self.tabsFooter = "Чати та Налаштування є завжди. Інші вкладки відкриваються кнопкою праворуч від пошуку."
             self.chatsHeader = "ЧАТИ"
             self.folderTabs = "Папки над списком"
-            self.chatsFooter = "Без цього папки перемикаються кнопкою праворуч угорі, як у Повідомленнях."
+            self.storySwipe = "Свайп історій"
+            self.chatsFooter = "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Свайп історій відкриває історії, якщо потягнути список чатів униз."
+            self.cameraHeader = "КАМЕРА"
+            self.roundZoom = "Зум під час запису кружечків"
+            self.cameraPreview = "Попередній перегляд камери"
+            self.cameraFooter = "Зум — смужка під кружечком під час запису. Без перегляду в меню вкладень замість живої камери кнопка."
+            self.developersHeader = "РОЗРОБНИКИ"
+            self.channel = "Канал"
+            self.chat = "Чат"
         } else {
             self.tabsHeader = "TABS"
             self.contacts = "Contacts"
@@ -60,45 +125,46 @@ private struct BubblesSettingsStrings {
             self.tabsFooter = "Chats and Settings are always there. The other tabs open from the button beside Search."
             self.chatsHeader = "CHATS"
             self.folderTabs = "Folders Above Chats"
-            self.chatsFooter = "When off, folders switch from the button at the top right, as in Messages."
+            self.storySwipe = "Story Swipe"
+            self.chatsFooter = "Without folders above chats they switch from the button at the top right, as in Messages. Story Swipe opens stories when you pull the chat list down."
+            self.cameraHeader = "CAMERA"
+            self.roundZoom = "Zoom for Video Messages"
+            self.cameraPreview = "Camera Preview"
+            self.cameraFooter = "Zoom is a slider under the round video while it records. Without the preview, the attachment menu shows a camera button instead of the live camera."
+            self.developersHeader = "DEVELOPERS"
+            self.channel = "Channel"
+            self.chat = "Chat"
         }
     }
 }
 
+private let bubblesChannelLink = "https://t.me/cybernbr"
+private let bubblesChatLink = "https://t.me/cyberneighborchat"
+
 private enum BubblesSettingsEntry: ItemListNodeEntry {
-    case tabsHeader(String)
-    case contacts(String, Bool)
+    case header(Int32, BubblesSettingsSection, String)
+    case footer(Int32, BubblesSettingsSection, String)
     case calls(String, Bool)
-    case tabsFooter(String)
-    case chatsHeader(String)
-    case folderTabs(String, Bool)
-    case chatsFooter(String)
+    case toggle(Int32, BubblesSettingsSection, BubblesSettingsToggle, String, Bool)
+    case link(Int32, String, String, String)
 
     var section: ItemListSectionId {
         switch self {
-        case .tabsHeader, .contacts, .calls, .tabsFooter:
+        case let .header(_, section, _), let .footer(_, section, _), let .toggle(_, section, _, _, _):
+            return section.rawValue
+        case .calls:
             return BubblesSettingsSection.tabs.rawValue
-        case .chatsHeader, .folderTabs, .chatsFooter:
-            return BubblesSettingsSection.chats.rawValue
+        case .link:
+            return BubblesSettingsSection.developers.rawValue
         }
     }
 
     var stableId: Int32 {
         switch self {
-        case .tabsHeader:
-            return 0
-        case .contacts:
-            return 1
+        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _):
+            return id
         case .calls:
             return 2
-        case .tabsFooter:
-            return 3
-        case .chatsHeader:
-            return 4
-        case .folderTabs:
-            return 5
-        case .chatsFooter:
-            return 6
         }
     }
 
@@ -109,45 +175,45 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! BubblesSettingsControllerArguments
         switch self {
-        case let .tabsHeader(text):
+        case let .header(_, _, text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
-        case let .contacts(title, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
-                arguments.updateShowContacts(value)
-            })
+        case let .footer(_, _, text):
+            return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
         case let .calls(title, value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.updateShowCalls(value)
             })
-        case let .tabsFooter(text), let .chatsFooter(text):
-            return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
-        case let .chatsHeader(text):
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
-        case let .folderTabs(title, value):
+        case let .toggle(_, _, toggle, title, value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
-                arguments.updateShowFolderTabs(value)
+                arguments.toggle(toggle, value)
+            })
+        case let .link(_, title, label, url):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+                arguments.openLink(url)
             })
         }
     }
 }
 
 public func bubblesSettingsController(context: AccountContext) -> ViewController {
-    let showContacts = ValuePromise<Bool>(BubblesTabSettings.showContactsTab, ignoreRepeated: true)
-    let showFolderTabs = ValuePromise<Bool>(BubblesTabSettings.showFolderTabs, ignoreRepeated: true)
+    // Bumped on every change of a device switch, so the list reads the new values.
+    let revision = ValuePromise<Int>(0, ignoreRepeated: false)
+    var currentRevision = 0
+    var openLinkImpl: ((String) -> Void)?
 
     let arguments = BubblesSettingsControllerArguments(
-        updateShowContacts: { value in
-            BubblesTabSettings.showContactsTab = value
-            showContacts.set(value)
-        },
         updateShowCalls: { value in
             let _ = updateCallListSettingsInteractively(accountManager: context.sharedContext.accountManager, { settings in
                 return settings.withUpdatedShowTab(value)
             }).start()
         },
-        updateShowFolderTabs: { value in
-            BubblesTabSettings.showFolderTabs = value
-            showFolderTabs.set(value)
+        toggle: { toggle, value in
+            toggle.set(value)
+            currentRevision += 1
+            revision.set(currentRevision)
+        },
+        openLink: { url in
+            openLinkImpl?(url)
         }
     )
 
@@ -156,22 +222,35 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         return sharedData.entries[ApplicationSpecificSharedDataKeys.callListSettings]?.get(CallListSettings.self)?.showTab ?? CallListSettings.defaultSettings.showTab
     }
 
-    let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, showContacts.get(), showCalls, showFolderTabs.get())
-    |> map { presentationData, showContacts, showCalls, showFolderTabs -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, showCalls, revision.get())
+    |> map { presentationData, showCalls, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let strings = BubblesSettingsStrings(languageCode: presentationData.strings.baseLanguageCode)
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Bubbles"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         let entries: [BubblesSettingsEntry] = [
-            .tabsHeader(strings.tabsHeader),
-            .contacts(strings.contacts, showContacts),
+            .header(0, .tabs, strings.tabsHeader),
+            .toggle(1, .tabs, .contacts, strings.contacts, BubblesSettingsToggle.contacts.value),
             .calls(strings.calls, showCalls),
-            .tabsFooter(strings.tabsFooter),
-            .chatsHeader(strings.chatsHeader),
-            .folderTabs(strings.folderTabs, showFolderTabs),
-            .chatsFooter(strings.chatsFooter)
+            .footer(3, .tabs, strings.tabsFooter),
+            .header(4, .chats, strings.chatsHeader),
+            .toggle(5, .chats, .folderTabs, strings.folderTabs, BubblesSettingsToggle.folderTabs.value),
+            .toggle(6, .chats, .storySwipe, strings.storySwipe, BubblesSettingsToggle.storySwipe.value),
+            .footer(7, .chats, strings.chatsFooter),
+            .header(8, .camera, strings.cameraHeader),
+            .toggle(9, .camera, .roundZoom, strings.roundZoom, BubblesSettingsToggle.roundZoom.value),
+            .toggle(10, .camera, .cameraPreview, strings.cameraPreview, BubblesSettingsToggle.cameraPreview.value),
+            .footer(11, .camera, strings.cameraFooter),
+            .header(12, .developers, strings.developersHeader),
+            .link(13, strings.channel, "@cybernbr", bubblesChannelLink),
+            .link(14, strings.chat, "@cyberneighborchat", bubblesChatLink)
         ]
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
         return (controllerState, (listState, arguments))
     }
 
-    return ItemListController(context: context, state: signal)
+    let controller = ItemListController(context: context, state: signal)
+    openLinkImpl = { [weak controller] url in
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        context.sharedContext.openExternalUrl(context: context, urlContext: .generic, url: url, forceExternal: false, presentationData: presentationData, navigationController: controller?.navigationController as? NavigationController, dismissInput: {})
+    }
+    return controller
 }

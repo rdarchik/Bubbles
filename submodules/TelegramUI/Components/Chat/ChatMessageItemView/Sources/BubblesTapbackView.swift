@@ -53,6 +53,19 @@ final class BubblesTapbackView: UIView {
         self.itemsView.addSubview(self.countLabel)
 
         self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapped)))
+        // Bubbles: holding the tapback lists every reaction and who left it.
+        let longPress = UILongPressGestureRecognizer(target: self, action: #selector(self.longPressed(_:)))
+        longPress.minimumPressDuration = 0.35
+        self.addGestureRecognizer(longPress)
+    }
+
+    var longPressAction: (() -> Void)?
+
+    @objc private func longPressed(_ recognizer: UILongPressGestureRecognizer) {
+        if case .began = recognizer.state {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            self.longPressAction?()
+        }
     }
 
     required init?(coder: NSCoder) {

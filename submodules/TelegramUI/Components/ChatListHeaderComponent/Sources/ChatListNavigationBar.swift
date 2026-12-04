@@ -94,6 +94,8 @@ public final class ChatListNavigationBar: Component {
     /// Bubbles: a Messages-style large title under the button row. It folds after the search field, over
     /// `largeTitleHeight` more points of scroll, and the row's small title fades in as it does.
     public let largeTitle: String?
+    /// Bubbles: a line under the large title (the selected folder's name).
+    public let largeSubtitle: String?
     
     public init(
         context: AccountContext,
@@ -126,9 +128,11 @@ public final class ChatListNavigationBar: Component {
         allowAutomaticOrder: @escaping () -> Void,
         sideColumn: SideColumnRegion? = nil,
         openSideColumnOverflow: ((UIView, [NavigationBarComponent.OverflowItem]) -> Void)? = nil,
-        largeTitle: String? = nil
+        largeTitle: String? = nil,
+        largeSubtitle: String? = nil
     ) {
         self.largeTitle = largeTitle
+        self.largeSubtitle = largeSubtitle
         self.context = context
         self.theme = theme
         self.strings = strings
@@ -240,6 +244,9 @@ public final class ChatListNavigationBar: Component {
         if lhs.sideColumn != rhs.sideColumn {
             return false
         }
+        if lhs.largeSubtitle != rhs.largeSubtitle {
+            return false
+        }
         if lhs.largeTitle != rhs.largeTitle {
             return false
         }
@@ -303,6 +310,7 @@ public final class ChatListNavigationBar: Component {
         
         private let bottomContentsContainer: UIView
         private var largeTitleView: UILabel?
+        private var largeSubtitleView: UILabel?
         
         private var tabsNode: ASDisplayNode?
         private var tabsNodeIsSearch: Bool = false
@@ -711,16 +719,44 @@ public final class ChatListNavigationBar: Component {
                 }
                 largeTitleView.text = largeTitle
                 largeTitleView.textColor = component.theme.rootController.navigationBar.primaryTextColor
+                // Bubbles: with a folder's name under it the title is a little smaller, so both fit the band.
+                let hasSubtitle = component.largeSubtitle != nil
+                largeTitleView.font = UIFont.systemFont(ofSize: hasSubtitle ? 30.0 : 34.0, weight: .bold)
                 let largeTitleFold = largeTitleFoldDistance / ChatListNavigationBar.largeTitleHeight
                 let largeTitleFrame = CGRect(
-                    origin: CGPoint(x: component.leftInset + 20.0, y: component.statusBarHeight + 56.0 - largeTitleFoldDistance),
-                    size: CGSize(width: max(0.0, currentLayout.size.width - component.leftInset - component.rightInset - 40.0), height: ChatListNavigationBar.largeTitleHeight - 6.0)
+                    origin: CGPoint(x: component.leftInset + 20.0, y: component.statusBarHeight + 56.0 - largeTitleFoldDistance - (hasSubtitle ? 4.0 : 0.0)),
+                    size: CGSize(width: max(0.0, currentLayout.size.width - component.leftInset - component.rightInset - 40.0), height: hasSubtitle ? 38.0 : ChatListNavigationBar.largeTitleHeight - 6.0)
                 )
                 transition.setFrameWithAdditivePosition(view: largeTitleView, frame: largeTitleFrame)
-                transition.setAlpha(view: largeTitleView, alpha: hasLargeTitle ? max(0.0, 1.0 - largeTitleFold * 1.6) : 0.0)
+                let largeTitleAlpha: CGFloat = hasLargeTitle ? max(0.0, 1.0 - largeTitleFold * 1.6) : 0.0
+                transition.setAlpha(view: largeTitleView, alpha: largeTitleAlpha)
+                if let largeSubtitle = component.largeSubtitle {
+                    let subtitleView: UILabel
+                    if let current = self.largeSubtitleView {
+                        subtitleView = current
+                    } else {
+                        subtitleView = UILabel()
+                        subtitleView.font = UIFont.systemFont(ofSize: 15.0, weight: .semibold)
+                        subtitleView.layer.anchorPoint = CGPoint()
+                        self.largeSubtitleView = subtitleView
+                        self.contentView.insertSubview(subtitleView, aboveSubview: largeTitleView)
+                    }
+                    subtitleView.text = largeSubtitle
+                    subtitleView.textColor = component.theme.rootController.navigationBar.secondaryTextColor
+                    let subtitleFrame = CGRect(x: largeTitleFrame.minX + 1.0, y: largeTitleFrame.maxY - 2.0, width: largeTitleFrame.width, height: 18.0)
+                    transition.setFrameWithAdditivePosition(view: subtitleView, frame: subtitleFrame)
+                    transition.setAlpha(view: subtitleView, alpha: largeTitleAlpha)
+                } else if let subtitleView = self.largeSubtitleView {
+                    self.largeSubtitleView = nil
+                    subtitleView.removeFromSuperview()
+                }
             } else if let largeTitleView = self.largeTitleView {
                 self.largeTitleView = nil
                 largeTitleView.removeFromSuperview()
+                if let subtitleView = self.largeSubtitleView {
+                    self.largeSubtitleView = nil
+                    subtitleView.removeFromSuperview()
+                }
             }
             let edgeEffectFrame = CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: currentLayout.size.width, height: edgeEffectHeight))
             transition.setFrame(view: self.edgeEffectView, frame: edgeEffectFrame)

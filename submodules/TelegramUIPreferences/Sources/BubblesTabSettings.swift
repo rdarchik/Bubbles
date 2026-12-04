@@ -30,4 +30,31 @@ public enum BubblesTabSettings {
             NotificationCenter.default.post(name: didChangeNotification, object: nil)
         }
     }
+
+    private static func flag(_ key: String, default value: Bool) -> Bool {
+        return UserDefaults.standard.object(forKey: key) as? Bool ?? value
+    }
+
+    private static func setFlag(_ key: String, _ value: Bool) {
+        UserDefaults.standard.set(value, forKey: key)
+        NotificationCenter.default.post(name: didChangeNotification, object: nil)
+    }
+
+    /// Whether pulling the chat list down opens the stories row (Telegram's story swipe). Off by default.
+    public static var storySwipe: Bool {
+        get { return flag("bubbles.storySwipe", default: false) }
+        set { setFlag("bubbles.storySwipe", newValue) }
+    }
+
+    /// A zoom slider under the round video while it records. Off by default.
+    public static var roundVideoZoomSlider: Bool {
+        get { return flag("bubbles.roundVideoZoomSlider", default: false) }
+        set { setFlag("bubbles.roundVideoZoomSlider", newValue) }
+    }
+
+    /// The live camera tile in the attachment gallery. On by default; off shows a plain camera button instead.
+    public static var attachCameraPreview: Bool {
+        get { return flag("bubbles.attachCameraPreview", default: true) }
+        set { setFlag("bubbles.attachCameraPreview", newValue) }
+    }
 }

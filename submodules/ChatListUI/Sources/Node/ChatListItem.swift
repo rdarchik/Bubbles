@@ -1100,7 +1100,8 @@ private func leftRevealOptions(strings: PresentationStrings, theme: Presentation
                     }
                 }
             }
-            if !isEditing {
+            // Bubbles: no Pin/Unpin on the swipe — pins change only on purpose (Edit, or the menu).
+            if !isEditing && "".isEmpty == false {
                 if isPinned {
                     options.append(ItemListRevealOption(key: RevealOptionKey.unpin.rawValue, title: strings.DialogList_Unpin, icon: unpinIcon, color: theme.list.itemDisclosureActions.constructive.fillColor, iconColor: theme.list.itemDisclosureActions.constructive.foregroundColor, textColor: theme.chatList.dateTextColor))
                 } else {

@@ -265,7 +265,8 @@ final class TabBarControllerNode: ASDisplayNode {
             // Bubbles: where Messages floats its search field: 28pt from the sides and the bottom edge of a screen with
             // rounded corners (measured on iPhone 17), 21pt above a square one.
             tabBarBottomInset = max(params.layout.deviceMetrics.screenCornerRadius > 0.0 ? 28.0 : 21.0, keyboardBottomInset)
-            tabBarSideInset = 28.0
+            // Bubbles: wider than Messages' field, so the icon-only tabs get more room.
+            tabBarSideInset = 14.0
         } else if isSystemLayout {
             // iOS 27 floats the bar at least 21pt above the bottom edge and from the sides (`minimumPlatterInsets`),
             // and higher by as much as the safe area reaches past the home affordance's 21pt allowance in a 34pt

@@ -32,6 +32,7 @@ import ChatSendMessageActionUI
 import ChatControllerInteraction
 import LottieComponent
 import GlassBackgroundComponent
+import TelegramUIPreferences
 
 private func storeUneditedVideoMessage(
     path: String,
@@ -1005,6 +1006,9 @@ public class VideoMessageCameraScreen: ViewController {
         private let cameraImpl: CameraImpl
         fileprivate var camera: CameraProtocol?
         private var pinchStartTimestamp: Double?
+        /// Bubbles: the zoom slider under the round preview (Settings ▸ Bubbles), and the zoom it set.
+        private var bubblesZoomSlider: BubblesRoundZoomSliderView?
+        private var bubblesZoomMultiplier: Double = 1.0
         private let updateState: ActionSlot<CameraState>
         
         fileprivate var liveUploadInterface: LegacyLiveUploadInterface?
@@ -1275,6 +1279,44 @@ public class VideoMessageCameraScreen: ViewController {
             }
         }
         
+        fileprivate func bubblesSetZoom(_ multiplier: Double) {
+            let clamped = max(1.0, min(BubblesRoundZoomSliderView.maximumZoom, multiplier))
+            self.bubblesZoomMultiplier = clamped
+            self.camera?.setZoomLevel(CGFloat(clamped - 1.0))
+        }
+
+        /// Bubbles: the zoom slider under the round preview while the camera shows (not over a recorded result).
+        private func bubblesUpdateZoomSlider(previewFrame: CGRect, containerSize: CGSize) {
+            guard BubblesTabSettings.roundVideoZoomSlider else {
+                if let slider = self.bubblesZoomSlider {
+                    self.bubblesZoomSlider = nil
+                    slider.removeFromSuperview()
+                }
+                return
+            }
+            let slider: BubblesRoundZoomSliderView
+            if let current = self.bubblesZoomSlider {
+                slider = current
+            } else {
+                slider = BubblesRoundZoomSliderView()
+                slider.zoomChanged = { [weak self] multiplier in
+                    self?.bubblesSetZoom(multiplier)
+                }
+                slider.setMultiplier(self.bubblesZoomMultiplier)
+                self.view.addSubview(slider)
+                self.bubblesZoomSlider = slider
+            }
+            let width = max(160.0, previewFrame.width - 20.0)
+            let frame = CGRect(x: previewFrame.midX - width / 2.0, y: previewFrame.maxY + 14.0, width: width, height: BubblesRoundZoomSliderView.height)
+            slider.frame = frame
+            self.view.bringSubviewToFront(slider)
+            let isVisible = self.previewState == nil && !self.transitioningToPreview && frame.maxY < containerSize.height
+            slider.isUserInteractionEnabled = isVisible
+            UIView.animate(withDuration: 0.2, animations: {
+                slider.alpha = isVisible ? 1.0 : 0.0
+            })
+        }
+
         @objc private func handlePinch(_ gestureRecognizer: UIPinchGestureRecognizer) {
             switch gestureRecognizer.state {
             case .began:
@@ -1284,9 +1326,19 @@ public class VideoMessageCameraScreen: ViewController {
                     return
                 }
                 let scale = gestureRecognizer.scale
-                camera.setZoomDelta(scale)
+                if let slider = self.bubblesZoomSlider {
+                    // Bubbles: with the slider the pinch moves it and the zoom stays where it is left.
+                    self.bubblesSetZoom(self.bubblesZoomMultiplier * Double(scale))
+                    slider.setMultiplier(self.bubblesZoomMultiplier)
+                } else {
+                    camera.setZoomDelta(scale)
+                }
                 gestureRecognizer.scale = 1.0
             case .ended:
+                if self.bubblesZoomSlider != nil {
+                    self.pinchStartTimestamp = nil
+                    return
+                }
                 let pinchStartTimestamp = self.pinchStartTimestamp
                 self.pinchStartTimestamp = nil
                 if let pinchStartTimestamp, CACurrentMediaTime() - pinchStartTimestamp <= 0.5 {
@@ -1780,6 +1832,9 @@ public class VideoMessageCameraScreen: ViewController {
             
             self.progressView.frame = previewBounds
             self.progressView.value = CGFloat(self.cameraState.duration / 60.0)
+            if !self.animatingIn {
+                self.bubblesUpdateZoomSlider(previewFrame: previewFrame, containerSize: layout.size)
+            }
             
             transition.setAlpha(view: self.additionalPreviewView, alpha: self.cameraState.position == .front ? 1.0 : 0.0)
             
@@ -2592,5 +2647,67 @@ private final class VideoMessageSendMessageContextPreview: UIView, ChatSendMessa
     
     func update(containerSize: CGSize, transition: ComponentTransition) -> CGSize {
         return self.previewContainerContentView.bounds.size
+    }
+}
+
+
+/// Bubbles: a zoom slider for round videos, 1× to 5× on a log scale (after Ghostgram's round video zoom slider,
+/// github.com/ichmagmaus111/ghostgram, GPLv2).
+final class BubblesRoundZoomSliderView: UIView {
+    static let maximumZoom: Double = 5.0
+    static let height: CGFloat = 36.0
+
+    var zoomChanged: ((Double) -> Void)?
+
+    private let background = UIView()
+    private let slider = UISlider()
+    private let minimumLabel = UILabel()
+    private let maximumLabel = UILabel()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.background.backgroundColor = UIColor(white: 0.0, alpha: 0.35)
+        self.background.layer.cornerRadius = BubblesRoundZoomSliderView.height / 2.0
+        self.addSubview(self.background)
+        self.slider.minimumValue = 0.0
+        self.slider.maximumValue = 1.0
+        self.slider.minimumTrackTintColor = .white
+        self.slider.maximumTrackTintColor = UIColor(white: 1.0, alpha: 0.3)
+        self.slider.thumbTintColor = .white
+        self.slider.addTarget(self, action: #selector(self.valueChanged), for: .valueChanged)
+        for label in [self.minimumLabel, self.maximumLabel] {
+            label.font = Font.medium(12.0)
+            label.textColor = UIColor(white: 1.0, alpha: 0.85)
+            label.textAlignment = .center
+            self.addSubview(label)
+        }
+        self.minimumLabel.text = "1×"
+        self.maximumLabel.text = "5×"
+        self.addSubview(self.slider)
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let labelWidth: CGFloat = 32.0
+        self.background.frame = self.bounds
+        self.minimumLabel.frame = CGRect(x: 4.0, y: 0.0, width: labelWidth, height: self.bounds.height)
+        self.maximumLabel.frame = CGRect(x: self.bounds.width - labelWidth - 4.0, y: 0.0, width: labelWidth, height: self.bounds.height)
+        self.slider.frame = CGRect(x: labelWidth + 6.0, y: 0.0, width: max(0.0, self.bounds.width - (labelWidth + 6.0) * 2.0), height: self.bounds.height)
+    }
+
+    func setMultiplier(_ multiplier: Double) {
+        if self.slider.isTracking {
+            return
+        }
+        let position = log(max(1.0, multiplier)) / log(BubblesRoundZoomSliderView.maximumZoom)
+        self.slider.value = Float(max(0.0, min(1.0, position)))
+    }
+
+    @objc private func valueChanged() {
+        self.zoomChanged?(pow(BubblesRoundZoomSliderView.maximumZoom, Double(self.slider.value)))
     }
 }

@@ -691,6 +691,11 @@ public final class TabBarComponent: Component {
         private var selectionGestureState: (start: CGFloat, current: CGFloat, itemLength: CGFloat, itemId: AnyHashable)?
         private var overrideSelectedItemId: AnyHashable?
         private var pendingDoubleTapItem: (id: AnyHashable, previouslySelectedId: AnyHashable?, timer: Foundation.Timer)?
+        /// Bubbles: holding a finger on a tab shows its name over it (the bar has icons only); sliding along the bar
+        /// moves the name to the tab under the finger.
+        private var bubblesHintView: BubblesTabHintView?
+        private var bubblesHintTimer: Foundation.Timer?
+        private var bubblesHintItemId: AnyHashable?
 
         public var currentSearchNode: ASDisplayNode? {
             return self.searchView?.searchBarNode
@@ -775,6 +780,7 @@ public final class TabBarComponent: Component {
                     return
                 }
 
+                self.bubblesHideHint()
                 if let tabSelectionRecognizer = self.tabSelectionRecognizer {
                     tabSelectionRecognizer.state = .cancelled
                 }
@@ -807,6 +813,7 @@ public final class TabBarComponent: Component {
                 if self.isBubblesCollapsed {
                 } else if let search = component.search, search.isActive {
                 } else if let location = recognizer.trackedLocation(in: self), let itemId = self.item(at: location), let itemView = self.itemViews[itemId]?.view {
+                    self.bubblesScheduleHint(itemId: itemId)
                     if let pendingDoubleTapItemValue = self.pendingDoubleTapItem, pendingDoubleTapItemValue.id != itemId {
                         self.pendingDoubleTapItem = nil
                         pendingDoubleTapItemValue.timer.invalidate()
@@ -832,12 +839,16 @@ public final class TabBarComponent: Component {
                     let translation = recognizer.translation(in: self)
                     selectionGestureState.current = selectionGestureState.start + (component.axis == .horizontal ? translation.x : translation.y)
                     if let location = recognizer.trackedLocation(in: self), let itemId = self.item(at: location) {
+                        if selectionGestureState.itemId != itemId && self.bubblesHintView?.alpha ?? 0.0 > 0.0 {
+                            self.bubblesShowHint(itemId: itemId)
+                        }
                         selectionGestureState.itemId = itemId
                     }
                     self.selectionGestureState = selectionGestureState
                     self.state?.updated(transition: .immediate, isLocal: true)
                 }
             case .ended, .cancelled:
+                self.bubblesHideHint()
                 if self.isBubblesCollapsed {
                     if case .ended = recognizer.state {
                         component.bubblesSearchBar?.expand()
@@ -897,6 +908,81 @@ public final class TabBarComponent: Component {
         
         override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
             return super.hitTest(point, with: event)
+        }
+
+        private func bubblesScheduleHint(itemId: AnyHashable) {
+            self.bubblesHintTimer?.invalidate()
+            self.bubblesHintTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false, block: { [weak self] _ in
+                guard let self else {
+                    return
+                }
+                self.bubblesHintTimer = nil
+                let currentId = self.selectionGestureState?.itemId ?? itemId
+                self.bubblesShowHint(itemId: currentId)
+            })
+        }
+
+        private func bubblesShowHint(itemId: AnyHashable) {
+            guard let component = self.component, component.axis == .horizontal, let item = component.items.first(where: { $0.id == itemId }), let itemView = self.itemViews[itemId]?.view else {
+                return
+            }
+            let title: String
+            switch item.content {
+            case let .tabBarItem(tabBarItem):
+                title = tabBarItem.title ?? ""
+            case let .customItem(customItem):
+                title = customItem.title
+            }
+            if title.isEmpty {
+                return
+            }
+            let hintView: BubblesTabHintView
+            var isNew = false
+            if let current = self.bubblesHintView {
+                hintView = current
+            } else {
+                hintView = BubblesTabHintView()
+                hintView.alpha = 0.0
+                self.addSubview(hintView)
+                self.bubblesHintView = hintView
+                isNew = true
+            }
+            let itemFrame = self.convert(itemView.bounds, from: itemView)
+            let size = hintView.update(title: title, theme: component.theme)
+            var x = itemFrame.midX - size.width / 2.0
+            x = max(-8.0, min(self.bounds.width + 8.0 - size.width, x))
+            let frame = CGRect(x: x, y: -size.height - 10.0, width: size.width, height: size.height)
+            let changed = self.bubblesHintItemId != itemId
+            self.bubblesHintItemId = itemId
+            if isNew || hintView.alpha == 0.0 {
+                hintView.layer.removeAllAnimations()
+                hintView.transform = .identity
+                hintView.frame = frame
+                hintView.transform = CGAffineTransform(scaleX: 0.6, y: 0.6).translatedBy(x: 0.0, y: 20.0)
+                UIView.animate(withDuration: 0.35, delay: 0.0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                    hintView.alpha = 1.0
+                    hintView.transform = .identity
+                })
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            } else if changed {
+                UIView.animate(withDuration: 0.25, delay: 0.0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                    hintView.frame = frame
+                })
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
+        }
+
+        private func bubblesHideHint() {
+            self.bubblesHintTimer?.invalidate()
+            self.bubblesHintTimer = nil
+            self.bubblesHintItemId = nil
+            guard let hintView = self.bubblesHintView, hintView.alpha > 0.0 else {
+                return
+            }
+            UIView.animate(withDuration: 0.2, delay: 0.0, options: [.beginFromCurrentState], animations: {
+                hintView.alpha = 0.0
+                hintView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+            })
         }
         
         /// The tap without the gesture: what activating an item from VoiceOver does.
@@ -1786,5 +1872,39 @@ private final class ItemComponent: Component {
     
     func update(view: View, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
         return view.update(component: self, availableSize: availableSize, state: state, environment: environment, transition: transition)
+    }
+}
+
+
+/// Bubbles: the name of a held tab, in a glass capsule over the icon-only bar.
+private final class BubblesTabHintView: UIView {
+    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+    private let label = UILabel()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.isUserInteractionEnabled = false
+        self.blurView.clipsToBounds = true
+        self.addSubview(self.blurView)
+        self.blurView.contentView.addSubview(self.label)
+        self.layer.shadowColor = UIColor.black.cgColor
+        self.layer.shadowOpacity = 0.15
+        self.layer.shadowRadius = 10.0
+        self.layer.shadowOffset = CGSize(width: 0.0, height: 3.0)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(title: String, theme: PresentationTheme) -> CGSize {
+        self.blurView.effect = UIBlurEffect(style: theme.overallDarkAppearance ? .systemMaterialDark : .systemMaterialLight)
+        self.label.attributedText = NSAttributedString(string: title, attributes: [.font: UIFont.systemFont(ofSize: 15.0, weight: .semibold), .foregroundColor: theme.rootController.tabBar.selectedTextColor])
+        let textSize = self.label.sizeThatFits(CGSize(width: 240.0, height: 40.0))
+        let size = CGSize(width: ceil(textSize.width) + 28.0, height: 36.0)
+        self.blurView.frame = CGRect(origin: .zero, size: size)
+        self.blurView.layer.cornerRadius = size.height / 2.0
+        self.label.frame = CGRect(x: 14.0, y: floor((size.height - ceil(textSize.height)) / 2.0), width: ceil(textSize.width), height: ceil(textSize.height))
+        return size
     }
 }

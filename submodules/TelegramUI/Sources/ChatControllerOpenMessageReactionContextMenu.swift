@@ -35,7 +35,7 @@ extension ChatControllerImpl {
         self.push(controller)
     }
     
-    func openMessageReactionContextMenu(message: EngineMessage, sourceView: ContextExtractedContentContainingView, gesture: ContextGesture?, value: MessageReaction.Reaction) {
+    func openMessageReactionContextMenu(message: EngineMessage, sourceView: ContextExtractedContentContainingView, gesture: ContextGesture?, value: MessageReaction.Reaction, bubblesShowsAll: Bool = false) {
         if message.areReactionsTags(accountPeerId: self.context.account.peerId) {
             if !self.presentationInterfaceState.isPremium {
                 self.presentTagPremiumPaywall()
@@ -164,7 +164,7 @@ extension ChatControllerImpl {
                 self.window?.presentInGlobalOverlay(controller)
             })
         } else {
-            if case .stars = value {
+            if case .stars = value, !bubblesShowsAll {
                 gesture?.cancel()
                 cancelParentGestures(view: sourceView)
                 self.openMessageSendStarsScreen(message: message)
@@ -217,7 +217,7 @@ extension ChatControllerImpl {
                         animationCache: self.controllerInteraction!.presentationContext.animationCache,
                         animationRenderer: self.controllerInteraction!.presentationContext.animationRenderer,
                         message: message,
-                        reaction: value,
+                        reaction: bubblesShowsAll ? nil : value,
                         readStats: nil,
                         back: nil,
                         openPeer: { [weak self] peer, hasReaction in
