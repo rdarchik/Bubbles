@@ -174,6 +174,7 @@ enum PeerInfoSettingsSection {
     case contacts
     case devices
     case chatFolders
+    case bubbles
     case notificationsAndSounds
     case privacyAndSecurity
     case passwordSetup

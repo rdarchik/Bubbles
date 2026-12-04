@@ -127,6 +127,24 @@ public struct PresentationResourcesSettings {
     public static let notifications = renderSettingsIcon(name: "Item List/Icons/Notifications", backgroundColors: [colorRed])
     public static let security = renderSettingsIcon(name: "Item List/Icons/Privacy", backgroundColors: [colorGray])
     public static let dataAndStorage = renderSettingsIcon(name: "Item List/Icons/Data", backgroundColors: [colorGreen])
+    /// Bubbles' own settings: two speech bubbles on the app's blue.
+    public static let bubbles: UIImage? = {
+        let size = CGSize(width: 30.0, height: 30.0)
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { rendererContext in
+            let context = rendererContext.cgContext
+            UIBezierPath(roundedRect: CGRect(origin: CGPoint(), size: size), cornerRadius: 7.0).addClip()
+            let colors = [UIColor(rgb: 0x5280ff).cgColor, UIColor(rgb: 0x3361fa).cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.0, 1.0]) {
+                context.drawLinearGradient(gradient, start: CGPoint(), end: CGPoint(x: 0.0, y: size.height), options: [])
+            }
+            if let symbol = UIImage(systemName: "bubble.left.and.bubble.right.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13.0, weight: .semibold))?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+                let symbolSize = symbol.size
+                symbol.draw(in: CGRect(x: floor((size.width - symbolSize.width) * 0.5), y: floor((size.height - symbolSize.height) * 0.5), width: symbolSize.width, height: symbolSize.height))
+            }
+        }
+    }()
     public static let appearance = renderSettingsIcon(name: "Item List/Icons/Appearance", backgroundColors: [colorLightBlue])
     public static let language = renderSettingsIcon(name: "Item List/Icons/Language", backgroundColors: [colorPurple])
     public static let powerSaving = renderSettingsIcon(name: "Item List/Icons/PowerSaving", backgroundColors: [colorOrange])

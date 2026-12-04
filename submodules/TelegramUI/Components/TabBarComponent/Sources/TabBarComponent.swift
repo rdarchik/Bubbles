@@ -46,6 +46,70 @@ private final class CloseAccessibilityElement: UIAccessibilityElement {
     }
 }
 
+/// Bubbles: the bar's search field while its tabs are closed: a glass capsule with the magnifier and "Search".
+final class BubblesSearchPillView: UIView {
+    private let action: () -> Void
+    private let backgroundView: GlassBackgroundView
+    private let iconView: UIImageView
+    private let titleLabel: UILabel
+
+    init(action: @escaping () -> Void) {
+        self.action = action
+        self.backgroundView = GlassBackgroundView()
+        self.backgroundView.contentView.clipsToBounds = true
+        self.iconView = UIImageView()
+        self.titleLabel = UILabel()
+        super.init(frame: CGRect())
+        self.addSubview(self.backgroundView)
+        self.backgroundView.contentView.addSubview(self.iconView)
+        self.backgroundView.contentView.addSubview(self.titleLabel)
+        self.isAccessibilityElement = true
+        self.accessibilityTraits = [.button, .searchField]
+        self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.onTap(_:))))
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    @objc private func onTap(_ recognizer: UITapGestureRecognizer) {
+        if case .ended = recognizer.state {
+            self.action()
+        }
+    }
+
+    override func accessibilityActivate() -> Bool {
+        self.action()
+        return true
+    }
+
+    func setContentAlpha(_ alpha: CGFloat, transition: ComponentTransition) {
+        transition.setAlpha(view: self.iconView, alpha: alpha)
+        transition.setAlpha(view: self.titleLabel, alpha: alpha)
+    }
+
+    func update(size: CGSize, title: String, theme: PresentationTheme, transition: ComponentTransition) {
+        self.accessibilityLabel = title
+        transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: size))
+        self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .untinted), isInteractive: true, transition: transition)
+
+        let color = tabBarUnselectedItemColor(theme: theme)
+        if self.iconView.image == nil {
+            self.iconView.image = UIImage(bundleImageName: "Navigation/Search")?.withRenderingMode(.alwaysTemplate)
+        }
+        self.iconView.tintColor = color
+        if let image = self.iconView.image {
+            let iconSize = CGSize(width: image.size.width * 0.85, height: image.size.height * 0.85)
+            transition.setFrame(view: self.iconView, frame: CGRect(origin: CGPoint(x: 16.0, y: floor((size.height - iconSize.height) * 0.5)), size: iconSize))
+        }
+        self.titleLabel.text = title
+        self.titleLabel.font = Font.regular(17.0)
+        self.titleLabel.textColor = color
+        let labelX: CGFloat = 46.0
+        transition.setFrame(view: self.titleLabel, frame: CGRect(x: labelX, y: 0.0, width: max(0.0, size.width - labelX - 12.0), height: size.height))
+    }
+}
+
 public final class NavigationSearchView: UIView {
     private struct Params: Equatable {
         let size: CGSize
@@ -486,12 +550,33 @@ public final class TabBarComponent: Component {
         }
     }
     
+    /// Bubbles: the bar as Messages has it: a wide search field, and on its right one round button (the selected tab)
+    /// that opens the tabs. Selecting a tab closes them again (the owner sets `isExpanded`).
+    public final class BubblesSearchBar: Equatable {
+        public let isExpanded: Bool
+        public let title: String
+        public let activate: () -> Void
+        public let expand: () -> Void
+
+        public init(isExpanded: Bool, title: String, activate: @escaping () -> Void, expand: @escaping () -> Void) {
+            self.isExpanded = isExpanded
+            self.title = title
+            self.activate = activate
+            self.expand = expand
+        }
+
+        public static func ==(lhs: BubblesSearchBar, rhs: BubblesSearchBar) -> Bool {
+            return lhs.isExpanded == rhs.isExpanded && lhs.title == rhs.title
+        }
+    }
+
     public let theme: PresentationTheme
     public let tintSelectedItem: Bool
     public let isLiftedStateEnabled: Bool
     public let strings: PresentationStrings
     public let items: [Item]
     public let search: Search?
+    public let bubblesSearchBar: BubblesSearchBar?
     public let selectedId: AnyHashable?
     public let outerInsets: UIEdgeInsets
     public typealias Axis = TabBarAxis
@@ -509,12 +594,14 @@ public final class TabBarComponent: Component {
         strings: PresentationStrings,
         items: [Item],
         search: Search?,
+        bubblesSearchBar: BubblesSearchBar? = nil,
         selectedId: AnyHashable?,
         outerInsets: UIEdgeInsets,
         axis: Axis,
         isCompact: Bool,
         usesSystemLayout: Bool = true
     ) {
+        self.bubblesSearchBar = bubblesSearchBar
         self.theme = theme
         self.tintSelectedItem = tintSelectedItem
         self.isLiftedStateEnabled = isLiftedStateEnabled
@@ -545,6 +632,9 @@ public final class TabBarComponent: Component {
             return false
         }
         if lhs.search != rhs.search {
+            return false
+        }
+        if lhs.bubblesSearchBar != rhs.bubblesSearchBar {
             return false
         }
         if lhs.selectedId != rhs.selectedId {
@@ -585,6 +675,7 @@ public final class TabBarComponent: Component {
         private var selectedItemViews: [AnyHashable: ComponentView<Empty>] = [:]
 
         private var searchView: NavigationSearchView?
+        private var bubblesSearchPillView: BubblesSearchPillView?
         private var accessibilityItemElements: [AnyHashable: ItemAccessibilityElement] = [:]
         
         private var tabSelectionRecognizer: TabSelectionRecognizer?
@@ -631,6 +722,9 @@ public final class TabBarComponent: Component {
             
             self.contextGestureContainerView.shouldBegin = { [weak self] point in
                 guard let self, let component = self.component else {
+                    return false
+                }
+                if self.isBubblesCollapsed {
                     return false
                 }
                 
@@ -707,7 +801,8 @@ public final class TabBarComponent: Component {
             }
             switch recognizer.state {
             case .began:
-                if let search = component.search, search.isActive {
+                if self.isBubblesCollapsed {
+                } else if let search = component.search, search.isActive {
                 } else if let location = recognizer.trackedLocation(in: self), let itemId = self.item(at: location), let itemView = self.itemViews[itemId]?.view {
                     if let pendingDoubleTapItemValue = self.pendingDoubleTapItem, pendingDoubleTapItemValue.id != itemId {
                         self.pendingDoubleTapItem = nil
@@ -728,7 +823,8 @@ public final class TabBarComponent: Component {
                     self.state?.updated(transition: .spring(duration: 0.4), isLocal: true)
                 }
             case .changed:
-                if let search = component.search, search.isActive {
+                if self.isBubblesCollapsed {
+                } else if let search = component.search, search.isActive {
                 } else if var selectionGestureState = self.selectionGestureState {
                     let translation = recognizer.translation(in: self)
                     selectionGestureState.current = selectionGestureState.start + (component.axis == .horizontal ? translation.x : translation.y)
@@ -739,7 +835,11 @@ public final class TabBarComponent: Component {
                     self.state?.updated(transition: .immediate, isLocal: true)
                 }
             case .ended, .cancelled:
-                if let search = component.search, search.isActive {
+                if self.isBubblesCollapsed {
+                    if case .ended = recognizer.state {
+                        component.bubblesSearchBar?.expand()
+                    }
+                } else if let search = component.search, search.isActive {
                     search.deactivate()
                 } else if let selectionGestureState = self.selectionGestureState {
                     self.selectionGestureState = nil
@@ -858,6 +958,13 @@ public final class TabBarComponent: Component {
             return self.convert(itemView.bounds, from: itemView)
         }
 
+        private var isBubblesCollapsed: Bool {
+            guard let component = self.component, component.axis == .horizontal, let bubblesSearchBar = component.bubblesSearchBar else {
+                return false
+            }
+            return !bubblesSearchBar.isExpanded
+        }
+
         private func item(at point: CGPoint) -> AnyHashable? {
             guard let component = self.component else {
                 return nil
@@ -894,6 +1001,7 @@ public final class TabBarComponent: Component {
             }
             // Search is laid out on the horizontal axis only.
             let search = component.axis == .horizontal ? component.search : nil
+            let bubblesCollapsed = component.axis == .horizontal && component.bubblesSearchBar.map { !$0.isExpanded } == true
             let alphaTransition: ComponentTransition = transition.animation.isImmediate ? .immediate : .easeInOut(duration: 0.25)
             let _ = alphaTransition
 
@@ -996,7 +1104,7 @@ public final class TabBarComponent: Component {
                     component: AnyComponent(ItemComponent(
                         item: item,
                         theme: component.theme,
-                        isSearchActive: search?.isActive == true,
+                        isSearchActive: search?.isActive == true || bubblesCollapsed,
                         showsTitle: !component.isCompact,
                         isSelected: false,
                         tintSelectedItem: component.tintSelectedItem,
@@ -1011,7 +1119,7 @@ public final class TabBarComponent: Component {
                     component: AnyComponent(ItemComponent(
                         item: item,
                         theme: component.theme,
-                        isSearchActive: search?.isActive == true,
+                        isSearchActive: search?.isActive == true || bubblesCollapsed,
                         showsTitle: !component.isCompact,
                         isSelected: true,
                         tintSelectedItem: component.tintSelectedItem,
@@ -1037,9 +1145,13 @@ public final class TabBarComponent: Component {
                         self.liquidLensView.selectedContentView.addSubview(selectedItemComponentView)
                     }
 
-                    if let search, search.isActive {
+                    if bubblesCollapsed || search?.isActive == true {
                         if isItemSelected {
-                            itemFrame.origin.x = floor((48.0 - itemSize.width) * 0.5)
+                            itemFrame.origin.x = floor(((bubblesCollapsed ? barHeight : 48.0) - itemSize.width) * 0.5)
+                            if bubblesCollapsed && !component.isCompact {
+                                // Without its title the icon sits high in the item: centred in the button instead.
+                                itemFrame.origin.y += 6.0
+                            }
                             itemTransition.setAlpha(view: itemComponentView, alpha: 1.0)
                             itemAlphaTransition.setBlur(layer: itemComponentView.layer, radius: 0.0)
                             itemTransition.setAlpha(view: selectedItemComponentView, alpha: 1.0)
@@ -1084,7 +1196,9 @@ public final class TabBarComponent: Component {
             }
             
             var tabsFrame = CGRect(origin: CGPoint(), size: tabsSize)
-            if let search, search.isActive {
+            if bubblesCollapsed {
+                tabsFrame = CGRect(x: availableSize.width - barHeight, y: tabsSize.height - barHeight, width: barHeight, height: barHeight)
+            } else if let search, search.isActive {
                 tabsFrame.size = CGSize(width: 48.0, height: 48.0)
                 tabsFrame.origin.y = tabsSize.height - 48.0
                 tabsFrame.origin.x = -component.outerInsets.left - tabsFrame.width
@@ -1101,7 +1215,11 @@ public final class TabBarComponent: Component {
                 drag: self.selectionGestureState.map { (origin: $0.current, itemLength: $0.itemLength) }
             )
             var isLensCollapsed = false
-            if let search, search.isActive {
+            if bubblesCollapsed {
+                isLensCollapsed = true
+                lensSize = CGSize(width: barHeight, height: barHeight)
+                lensSelectionFrame = CGRect(x: 0.0, y: 0.0, width: barHeight, height: barHeight)
+            } else if let search, search.isActive {
                 isLensCollapsed = true
                 lensSize = CGSize(width: 48.0, height: 48.0)
                 lensSelectionFrame = CGRect(x: 0.0, y: 0.0, width: 48.0, height: 48.0)
@@ -1110,6 +1228,39 @@ public final class TabBarComponent: Component {
             self.liquidLensView.update(size: lensSize, cornerRadius: component.axis == .vertical ? lensSize.width * 0.5 : nil, selectionOrigin: lensSelectionFrame.origin, selectionSize: lensSelectionFrame.size, inset: 4.0, isDark: component.theme.overallDarkAppearance, isLifted: self.selectionGestureState != nil && component.isLiftedStateEnabled, isCollapsed: isLensCollapsed, transition: transition)
 
             var size = tabsSize
+
+            if let bubblesSearchBar = component.bubblesSearchBar, component.axis == .horizontal {
+                let pillWidth = max(barHeight, availableSize.width - barHeight - 8.0)
+                let pillView: BubblesSearchPillView
+                var pillTransition = transition
+                if let current = self.bubblesSearchPillView {
+                    pillView = current
+                } else {
+                    pillTransition = pillTransition.withAnimation(.none)
+                    pillView = BubblesSearchPillView(action: { [weak self] in
+                        self?.component?.bubblesSearchBar?.activate()
+                    })
+                    self.bubblesSearchPillView = pillView
+                    self.backgroundContainer.contentView.insertSubview(pillView, at: 0)
+                    pillView.frame = bubblesCollapsed ? CGRect(x: 0.0, y: tabsSize.height - barHeight, width: pillWidth, height: barHeight) : CGRect(x: availableSize.width - barHeight, y: tabsSize.height - barHeight, width: barHeight, height: barHeight)
+                    pillView.setContentAlpha(bubblesCollapsed ? 1.0 : 0.0, transition: .immediate)
+                }
+                let pillFrame: CGRect
+                if bubblesCollapsed {
+                    size.width = availableSize.width
+                    pillFrame = CGRect(x: 0.0, y: tabsSize.height - barHeight, width: pillWidth, height: barHeight)
+                } else {
+                    // The field shrinks into the button as the tabs grow out of it (the glass merges the two).
+                    pillFrame = CGRect(x: availableSize.width - barHeight, y: tabsSize.height - barHeight, width: barHeight, height: barHeight)
+                }
+                pillView.isUserInteractionEnabled = bubblesCollapsed
+                pillView.update(size: pillFrame.size, title: bubblesSearchBar.title, theme: component.theme, transition: pillTransition)
+                pillTransition.setFrame(view: pillView, frame: pillFrame)
+                pillView.setContentAlpha(bubblesCollapsed ? 1.0 : 0.0, transition: transition.animation.isImmediate ? .immediate : .easeInOut(duration: bubblesCollapsed ? 0.3 : 0.12))
+            } else if let pillView = self.bubblesSearchPillView {
+                self.bubblesSearchPillView = nil
+                pillView.removeFromSuperview()
+            }
 
             if let search {
                 let searchSize: CGSize

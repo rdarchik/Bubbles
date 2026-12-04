@@ -137,6 +137,10 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
     private(set) var currentContainerLayout: ContainerViewLayout?
 
     /// A tap on the disabled tab bar (folder reorder, edit mode) ends it, as Done does.
+    override public func tabBarActivateSearch() {
+        self.activateSearch(query: nil)
+    }
+
     override public func tabBarDisabledAction() {
         self.donePressed()
     }
@@ -218,6 +222,11 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
 
         // The Chats tab icon's long-press menu (CLC:370, `tabBarItemContextAction`).
         self.tabBarItemContextActionType = .always
+
+        // Bubbles: the root list searches from the tab bar's field, as Messages does (`tabBarActivateSearch`).
+        if case .chatList(.root) = self.location, !self.isSideList {
+            self.updateTabBarSearchState(ViewController.TabBarSearchState(isActive: false), transition: .immediate)
+        }
 
         self.globalControlPanelsContextStateDisposable = (self.globalControlPanelsContext.state
         |> deliverOnMainQueue).startStrict(next: { [weak self] state in

@@ -79,6 +79,8 @@ final class TabBarControllerNode: ASDisplayNode {
     private var appliedPlacement: TabBarAppliedPlacement?
     private var isUpdateRequested: Bool = false
     private var isChangingSelectedIndex: Bool = false
+    /// Bubbles: whether the tabs are open over the search field (`TabBarComponent.BubblesSearchBar`).
+    private var bubblesTabsExpanded: Bool = false
     
     /// `isInPlace`: the controller's node is already in the hierarchy beside the previous one's (`insertNeighbourController`,
     /// after a swipe between tabs) and stays there: inserting it again would take its view out and put it back.
@@ -301,6 +303,25 @@ final class TabBarControllerNode: ASDisplayNode {
         if self.tabBarView.view == nil {
             tabBarTransition = .immediate
         }
+        // Bubbles: a tab that searches (the chat list) shows Messages' bar: the search field, the tabs behind a button.
+        var bubblesSearchBar: TabBarComponent.BubblesSearchBar?
+        if sidePlacement == nil, let tabBarSearchState = self.currentController?.tabBarSearchState, !tabBarSearchState.isActive {
+            bubblesSearchBar = TabBarComponent.BubblesSearchBar(
+                isExpanded: self.bubblesTabsExpanded,
+                title: self.strings.Common_Search,
+                activate: { [weak self] in
+                    self?.activateSearch()
+                },
+                expand: { [weak self] in
+                    guard let self else {
+                        return
+                    }
+                    self.bubblesTabsExpanded = true
+                    self.isChangingSelectedIndex = true
+                    self.requestUpdate()
+                }
+            )
+        }
         let tabBarSize = self.tabBarView.update(
             transition: tabBarTransition,
             component: AnyComponent(TabBarComponent(
@@ -318,6 +339,15 @@ final class TabBarControllerNode: ASDisplayNode {
                                 return
                             }
                             if let index = self.tabBarItems.firstIndex(where: { AnyHashable(ObjectIdentifier($0.item)) == itemId }) {
+                                if self.bubblesTabsExpanded {
+                                    self.bubblesTabsExpanded = false
+                                    self.isChangingSelectedIndex = true
+                                    self.requestUpdate()
+                                    // The open tabs' current one only closes them (no scroll to top).
+                                    if index == self.selectedIndex && !isLongTap {
+                                        return
+                                    }
+                                }
                                 self.itemSelected(index, isLongTap, [])
                             }
                         },
@@ -339,7 +369,7 @@ final class TabBarControllerNode: ASDisplayNode {
                         }
                     )
                 },
-                search: sidePlacement != nil ? nil : self.currentController?.tabBarSearchState.flatMap { tabBarSearchState in
+                search: (sidePlacement != nil || bubblesSearchBar != nil) ? nil : self.currentController?.tabBarSearchState.flatMap { tabBarSearchState in
                     return TabBarComponent.Search(
                         isActive: tabBarSearchState.isActive,
                         activate: { [weak self] in
@@ -356,6 +386,7 @@ final class TabBarControllerNode: ASDisplayNode {
                         }
                     )
                 },
+                bubblesSearchBar: bubblesSearchBar,
                 selectedId: selectedId,
                 outerInsets: UIEdgeInsets(top: 0.0, left: tabBarSideInset, bottom: tabBarBottomInset, right: tabBarSideInset),
                 axis: sidePlacement == nil ? .horizontal : .vertical,

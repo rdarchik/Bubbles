@@ -5,6 +5,7 @@ import AsyncDisplayKit
 import TelegramCore
 import SwiftSignalKit
 import TelegramPresentationData
+import TelegramUIPreferences
 import AccountContext
 import ProfileScreen
 import ContactListUI
@@ -152,6 +153,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.presentationDataDisposable?.dispose()
         self.applicationInFocusDisposable?.dispose()
         self.storyUploadEventsDisposable?.dispose()
+        if let bubblesTabSettingsObserver = self.bubblesTabSettingsObserver {
+            NotificationCenter.default.removeObserver(bubblesTabSettingsObserver)
+        }
     }
     
     public func getContactsController() -> ViewController? {
@@ -203,7 +207,22 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         super.containerLayoutUpdated(layout, transition: transition)
     }
     
+    /// Bubbles: the tabs last asked for, so that the Contacts switch (`BubblesTabSettings`) can rebuild them.
+    private var bubblesLastShowCallsTab: Bool = true
+    private var bubblesLastShowNewsTab: Bool = false
+    private var bubblesTabSettingsObserver: NSObjectProtocol?
+
     public func addRootControllers(showCallsTab: Bool, showNewsTab: Bool) {
+        self.bubblesLastShowCallsTab = showCallsTab
+        self.bubblesLastShowNewsTab = showNewsTab
+        if self.bubblesTabSettingsObserver == nil {
+            self.bubblesTabSettingsObserver = NotificationCenter.default.addObserver(forName: BubblesTabSettings.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
+                guard let self else {
+                    return
+                }
+                self.updateRootControllers(showCallsTab: self.bubblesLastShowCallsTab, showNewsTab: self.bubblesLastShowNewsTab)
+            })
+        }
         let tabBarController = TabBarControllerImpl(theme: self.presentationData.theme, strings: self.presentationData.strings)
         tabBarController.navigationPresentation = .master
         // The server's killswitch for swipes between tabs: any value turns them off, from the next swipe on.
@@ -226,7 +245,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         contactsController.switchToChatsController = {  [weak self] in
             self?.openChatsController(activateSearch: false)
         }
-        if !showNewsTab {
+        if !showNewsTab && BubblesTabSettings.showContactsTab {
             controllers.append(contactsController)
         }
         
@@ -283,8 +302,10 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         guard let rootTabController = self.rootTabController as? TabBarControllerImpl else {
             return
         }
+        self.bubblesLastShowCallsTab = showCallsTab
+        self.bubblesLastShowNewsTab = showNewsTab
         var controllers: [ViewController] = []
-        if !showNewsTab {
+        if !showNewsTab && BubblesTabSettings.showContactsTab {
             controllers.append(self.contactsController!)
         }
         if showCallsTab {
