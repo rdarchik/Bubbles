@@ -282,9 +282,15 @@ func rightNavigationButtonForChatInterfaceState(context: AccountContext, present
         }
     }
 
-    // Bubbles: a peer chat shows its avatar above the name pill (Messages), not as a right button.
+    // Bubbles: a peer chat shows its avatar above the name pill (Messages), not as a right button;
+    // the right slot holds in-chat search instead.
     if case .peer = presentationInterfaceState.chatLocation, sideListKind == nil {
-        return nil
+        if case .search(false) = currentButton?.action {
+            return currentButton
+        }
+        let buttonItem = UIBarButtonItem(image: PresentationResourcesRootController.navigationCompactSearchIcon(presentationInterfaceState.theme), style: .plain, target: target, action: selector)
+        buttonItem.accessibilityLabel = strings.Conversation_Search
+        return ChatNavigationButton(action: .search(hasTags: false), buttonItem: buttonItem)
     }
     return chatInfoNavigationButton
 }

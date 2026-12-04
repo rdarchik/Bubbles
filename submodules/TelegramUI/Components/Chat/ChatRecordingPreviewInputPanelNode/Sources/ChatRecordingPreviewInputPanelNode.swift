@@ -128,9 +128,9 @@ final class PlayButtonNode: ASDisplayNode {
         
         self.playPauseIconNode = PlayPauseIconNode()
         self.playPauseIconNode.enqueueState(.play, animated: false)
-        self.playPauseIconNode.customColor = theme.list.itemCheckColors.foregroundColor
+        self.playPauseIconNode.customColor = bubblesPreviewForeground(theme)
         
-        self.durationLabel = MediaPlayerTimeTextNode(textColor: theme.list.itemCheckColors.foregroundColor, textFont: Font.with(size: 13.0, weight: .semibold, traits: .monospacedNumbers))
+        self.durationLabel = MediaPlayerTimeTextNode(textColor: bubblesPreviewForeground(theme), textFont: Font.with(size: 13.0, weight: .semibold, traits: .monospacedNumbers))
         self.durationLabel.alignment = .right
         self.durationLabel.mode = .normal
         self.durationLabel.showDurationIfNotStarted = true
@@ -161,8 +161,8 @@ final class PlayButtonNode: ASDisplayNode {
     func update(theme: PresentationTheme, size: CGSize, transition: ContainedViewLayoutTransition) {
         if self.theme !== theme {
             self.theme = theme
-            self.playPauseIconNode.customColor = theme.list.itemCheckColors.foregroundColor
-            self.durationLabel.textColor = theme.list.itemCheckColors.foregroundColor
+            self.playPauseIconNode.customColor = bubblesPreviewForeground(theme)
+            self.durationLabel.textColor = bubblesPreviewForeground(theme)
         }
         
         var buttonSize = CGSize(width: 63.0, height: 22.0)
@@ -173,7 +173,7 @@ final class PlayButtonNode: ASDisplayNode {
         let backgroundFrame = buttonSize.centered(in: CGRect(origin: .zero, size: size))
         transition.updateFrame(view: self.backgroundView, frame: backgroundFrame)
         // On the strip's own colour, which its foreground colour reads on.
-        self.backgroundView.update(size: backgroundFrame.size, color: theme.list.itemCheckColors.fillColor, transition: transition)
+        self.backgroundView.update(size: backgroundFrame.size, color: bubblesPreviewFill(theme), transition: transition)
                 
         self.playPauseIconNode.frame = CGRect(origin: CGPoint(x: 3.0, y: 1.0 - UIScreenPixel), size: CGSize(width: 21.0, height: 21.0))
                                
@@ -310,7 +310,7 @@ public final class ChatRecordingPreviewInputPanelNodeImpl: ChatInputPanelNode {
         self.waveformBackgroundNodeImpl.isLayerBacked = true
         self.waveformBackgroundNodeImpl.displaysAsynchronously = false
         self.waveformBackgroundNodeImpl.displayWithoutProcessing = true
-        self.waveformBackgroundNodeImpl.image = generateStretchableFilledCircleImage(diameter: 40.0 - 2.0 * 2.0, color: theme.list.itemCheckColors.fillColor)
+        self.waveformBackgroundNodeImpl.image = generateStretchableFilledCircleImage(diameter: 40.0 - 2.0 * 2.0, color: bubblesPreviewFill(theme))
         self.waveformHighlightLayer = TintedGlassHighlightLayer()
         
         self.waveformButton = ASButtonNode()
@@ -481,12 +481,12 @@ public final class ChatRecordingPreviewInputPanelNodeImpl: ChatInputPanelNode {
                     
                     if updateWaveform || themeUpdated {
                         self.waveformNode.waveformNode.setup(color: interfaceState.theme.chat.inputPanel.panelControlColor.withMultipliedAlpha(0.4), gravity: .center, waveform: audio.waveform)
-                        self.waveformNode.foregroundWaveformNode.setup(color: interfaceState.theme.list.itemCheckColors.foregroundColor.withMultipliedAlpha(0.5), gravity: .center, waveform: audio.waveform)
+                        self.waveformNode.foregroundWaveformNode.setup(color: bubblesPreviewForeground(interfaceState.theme).withMultipliedAlpha(0.5), gravity: .center, waveform: audio.waveform)
                         self.tintWaveformNode.setup(color: UIColor(white: 0.0, alpha: 0.5), gravity: .center, waveform: audio.waveform)
-                        self.waveformForegroundNode.setup(color: interfaceState.theme.list.itemCheckColors.foregroundColor, gravity: .center, waveform: audio.waveform)
+                        self.waveformForegroundNode.setup(color: bubblesPreviewForeground(interfaceState.theme), gravity: .center, waveform: audio.waveform)
                     }
                     if themeUpdated {
-                        self.waveformBackgroundNodeImpl.image = generateStretchableFilledCircleImage(diameter: 40.0 - 2.0 * 2.0, color: interfaceState.theme.list.itemCheckColors.fillColor)
+                        self.waveformBackgroundNodeImpl.image = generateStretchableFilledCircleImage(diameter: 40.0 - 2.0 * 2.0, color: bubblesPreviewFill(interfaceState.theme))
                     }
                     if updateWaveform {
                         if self.mediaPlayer != nil {
@@ -793,4 +793,15 @@ private final class PlayPauseIconNode: ManagedAnimationNode {
                 }
         }
     }
+}
+
+
+/// Bubbles: the recorded voice message waits in the outgoing bubble's blue, white on it, whatever the (monochrome)
+/// accent is.
+private func bubblesPreviewFill(_ theme: PresentationTheme) -> UIColor {
+    return theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
+}
+
+private func bubblesPreviewForeground(_ theme: PresentationTheme) -> UIColor {
+    return theme.chat.message.outgoing.primaryTextColor
 }

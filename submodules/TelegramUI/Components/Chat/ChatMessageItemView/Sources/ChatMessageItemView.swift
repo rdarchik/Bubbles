@@ -825,6 +825,79 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
 
     private var bubblesReceiptNode: ImmediateTextNode?
 
+    private var bubblesTapbackView: BubblesTapbackView?
+
+    /// Bubbles: where a chosen reaction flies to, when the message shows a tapback.
+    public var bubblesTapbackTargetView: UIView? {
+        return self.bubblesTapbackView?.targetView
+    }
+
+    /// Bubbles: Messages-style tapback over the top corner of `anchorFrame` (the bubble) — away from the tail side —
+    /// or removes it when `reactions` is empty. Tapping it opens the reactions list.
+    public func bubblesUpdateTapback(reactions: [MessageReaction], anchorFrame: CGRect, item: ChatMessageItem, animation: ListViewItemUpdateAnimation) {
+        let animated = animation.isAnimated
+        if reactions.isEmpty {
+            if let view = self.bubblesTapbackView {
+                self.bubblesTapbackView = nil
+                if animated {
+                    view.layer.animateScale(from: 1.0, to: 0.01, duration: 0.2, removeOnCompletion: false)
+                    view.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false, completion: { [weak view] _ in
+                        view?.removeFromSuperview()
+                    })
+                } else {
+                    view.removeFromSuperview()
+                }
+            }
+            return
+        }
+        let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
+        let view: BubblesTapbackView
+        var isNew = false
+        if let current = self.bubblesTapbackView {
+            view = current
+        } else {
+            view = BubblesTapbackView()
+            self.bubblesTapbackView = view
+            self.view.addSubview(view)
+            isNew = true
+        }
+        view.action = { [weak self, weak view] in
+            guard let self, let view, let item = self.item, let first = reactions.first else {
+                return
+            }
+            item.controllerInteraction.openMessageReactionContextMenu(item.message, view.containerView, nil, first.value)
+        }
+        let theme = item.presentationData.theme.theme
+        let isSelected = reactions.contains(where: { $0.isSelected })
+        let fillColor: UIColor
+        let textColor: UIColor
+        if isSelected {
+            fillColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
+            textColor = theme.chat.message.outgoing.primaryTextColor
+        } else {
+            fillColor = theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0xe9e9eb)
+            textColor = theme.chat.message.incoming.primaryTextColor
+        }
+        let size = view.update(reactions: reactions, fillColor: fillColor, strokeColor: theme.list.plainBackgroundColor, textColor: textColor, incoming: incoming)
+        let x: CGFloat
+        // Over the corner away from the tail, mostly outside the bubble, its tail dots on the bubble's edge.
+        if incoming {
+            x = anchorFrame.maxX - size.width + 22.0
+        } else {
+            x = anchorFrame.minX - 22.0
+        }
+        let frame = CGRect(origin: CGPoint(x: x, y: anchorFrame.minY - bubblesTapbackTopInset - 4.0), size: size)
+        if isNew {
+            view.frame = frame
+        } else {
+            animation.transition.updateFrame(view: view, frame: frame)
+        }
+        if isNew && animated {
+            view.layer.animateSpring(from: 0.01 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.45)
+        }
+        self.view.bringSubviewToFront(view)
+    }
+
     /// Bubbles: shows `text` (Delivered/Read) right-aligned under `anchorFrame`, or removes it when nil.
     public func bubblesUpdateReceipt(text: String?, anchorFrame: CGRect, item: ChatMessageItem) {
         guard let text else {

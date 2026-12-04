@@ -16,4 +16,18 @@ public enum BubblesTabSettings {
             NotificationCenter.default.post(name: didChangeNotification, object: nil)
         }
     }
+
+    private static let showFolderTabsKey = "bubbles.showFolderTabs"
+
+    /// Whether the chat list shows Telegram's folder tabs above the chats. Off by default: folders switch from the
+    /// filter button's menu at the top right, as in Messages.
+    public static var showFolderTabs: Bool {
+        get {
+            return UserDefaults.standard.object(forKey: showFolderTabsKey) as? Bool ?? false
+        }
+        set {
+            UserDefaults.standard.set(newValue, forKey: showFolderTabsKey)
+            NotificationCenter.default.post(name: didChangeNotification, object: nil)
+        }
+    }
 }

@@ -515,7 +515,7 @@ private func contentNodeMessagesAndClassesForItem(_ item: ChatMessageItem) -> ([
         }
     }
     
-    if !reactionsAreInline && !hideAllAdditionalInfo, let reactionsAttribute = mergedMessageReactions(attributes: firstMessage.attributes, isTags: firstMessage.areReactionsTags(accountPeerId: item.context.account.peerId)), !reactionsAttribute.reactions.isEmpty {
+    if !reactionsAreInline && !hideAllAdditionalInfo && bubblesTapbackReactions(item: item).isEmpty, let reactionsAttribute = mergedMessageReactions(attributes: firstMessage.attributes, isTags: firstMessage.areReactionsTags(accountPeerId: item.context.account.peerId)), !reactionsAttribute.reactions.isEmpty {
         if result.last?.1 == ChatMessageTextBubbleContentNode.self {
         } else if item.bubbleStyle == .bubblelessCard && result.last?.1 != ChatMessageCommentFooterContentNode.self {
             // Without bubbles a card keeps its reactions under its outline, as a message without a card does.
@@ -2672,7 +2672,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         var bottomNodeMergeStatus: ChatMessageBubbleMergeStatus = mergedBottom.merged ? (incoming ? .Left : .Right) : .None(incoming ? .Incoming : .Outgoing)
         
         let bubbleReactions: ReactionsMessageAttribute
-        if needReactions || forceReactionsOutside {
+        if (needReactions || forceReactionsOutside) && bubblesTapbackReactions(item: item).isEmpty {
             bubbleReactions = mergedMessageReactions(attributes: item.message.attributes, isTags: item.message.areReactionsTags(accountPeerId: item.context.account.peerId)) ?? ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [], recentPeers: [], topPeers: [])
         } else {
             bubbleReactions = ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [], recentPeers: [], topPeers: [])
@@ -4257,6 +4257,15 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             }
         }
         
+        // Bubbles: reactions ride on the bubble's top corner as a Messages tapback.
+        var bubblesTapback: [MessageReaction] = []
+        if bubbleStyle == .bubble {
+            bubblesTapback = bubblesTapbackReactions(item: item)
+            if !bubblesTapback.isEmpty {
+                layoutInsets.top += bubblesTapbackTopInset
+            }
+        }
+        
         layoutSize.height += layoutInsets.top + layoutInsets.bottom
         
         let layout = ListViewItemNodeLayout(contentSize: layoutSize, insets: UIEdgeInsets())
@@ -4283,6 +4292,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         return (layout, { animation, applyInfo, synchronousLoads in
             defer {
                 selfReference.value?.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: bubblesReceiptBubbleFrame, item: item)
+                selfReference.value?.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: bubblesReceiptBubbleFrame, item: item, animation: animation)
             }
             return ChatMessageBubbleItemNode.applyLayout(selfReference: selfReference, animation, synchronousLoads,
                 inputParams: (item, params, mergedTop, mergedBottom, dateHeaderAtBottom),
@@ -8685,6 +8695,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     }
     
     override public func targetReactionView(value: MessageReaction.Reaction) -> UIView? {
+        if let result = self.bubblesTapbackTargetView {
+            return result
+        }
         if let result = self.reactionButtonsNode?.reactionTargetView(value: value) {
             return result
         }

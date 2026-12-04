@@ -407,6 +407,13 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
         let reactionButtonsContainer = self.reactionButtonsContainer
         
         return { [weak self] arguments in
+            // Bubbles: reactions show as a Messages tapback over the message (ChatMessageItemView), not here; saved
+            // message tags keep Telegram's buttons.
+            var arguments = arguments
+            if !arguments.areReactionsTags {
+                arguments.reactions = []
+                arguments.reactionPeers = []
+            }
             let dateColor: UIColor
             var backgroundImage: UIImage?
             var blurredBackgroundColor: (UIColor, Bool)?

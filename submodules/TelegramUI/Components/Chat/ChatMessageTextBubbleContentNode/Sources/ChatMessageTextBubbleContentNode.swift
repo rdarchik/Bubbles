@@ -345,10 +345,10 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                 }
                 // Bubbles: as in Messages, a plain message carries no time (a swipe left shows it, and the last
                 // outgoing one says Delivered/Read under it). Anything else the status line shows keeps it: sending
-                // or failed, edits, views, replies, paid stars, reactions, a pin, an effect, a timer.
+                // or failed, edits, views, replies, paid stars, saved tags (reactions are a tapback), a pin, an effect, a timer.
                 if displayStatus && !item.presentationData.isPreview && item.associatedData.subject == nil {
                     let sendingOrFailed = !incoming && (message.flags.contains(.Failed) || (message.flags.isSending && !message.isSentOrAcknowledged) || item.attributes.updatingMedia != nil)
-                    let carriesMore = edited || viewCount != nil || dateReplies != 0 || (starsCount ?? 0) != 0 || !dateReactionsAndPeers.reactions.isEmpty || item.message.tags.contains(.pinned) || item.topMessage.messageEffect(availableMessageEffects: item.associatedData.availableMessageEffects) != nil || item.message.isSelfExpiring
+                    let carriesMore = edited || viewCount != nil || dateReplies != 0 || (starsCount ?? 0) != 0 || (!dateReactionsAndPeers.reactions.isEmpty && item.message.areReactionsTags(accountPeerId: item.context.account.peerId)) || item.message.tags.contains(.pinned) || item.topMessage.messageEffect(availableMessageEffects: item.associatedData.availableMessageEffects) != nil || item.message.isSelfExpiring
                     if !sendingOrFailed && !carriesMore {
                         displayStatus = false
                     }

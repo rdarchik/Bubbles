@@ -246,7 +246,8 @@ public func bubblesHidesMessageTime(context: AccountContext, message: EngineRawM
             return false
         } else if let attribute = attribute as? ReplyThreadMessageAttribute, attribute.count != 0 {
             return false
-        } else if let attribute = attribute as? ReactionsMessageAttribute, !attribute.reactions.isEmpty {
+        } else if let attribute = attribute as? ReactionsMessageAttribute, !attribute.reactions.isEmpty, message.areReactionsTags(accountPeerId: context.account.peerId) {
+            // Saved message tags show as Telegram's buttons beside the time; other reactions are a tapback.
             return false
         }
     }
@@ -281,3 +282,22 @@ public func bubblesReceiptString(item: ChatMessageItem, isNewest: Bool) -> Strin
 
 /// Bubbles: the room the receipt line takes under a message.
 public let bubblesReceiptHeight: CGFloat = 18.0
+
+/// Bubbles: the room a tapback takes above a message.
+public let bubblesTapbackTopInset: CGFloat = 22.0
+
+/// Bubbles: the reactions a message shows as a Messages tapback instead of Telegram's reaction buttons; empty for saved
+/// message tags (which keep Telegram's tag buttons), previews and messages without reactions.
+public func bubblesTapbackReactions(item: ChatMessageItem) -> [MessageReaction] {
+    if item.presentationData.isPreview {
+        return []
+    }
+    let message = item.content.firstMessage
+    if message.areReactionsTags(accountPeerId: item.context.account.peerId) {
+        return []
+    }
+    guard let attribute = mergedMessageReactions(attributes: message.attributes, isTags: false) else {
+        return []
+    }
+    return attribute.reactions.filter { $0.count > 0 }
+}

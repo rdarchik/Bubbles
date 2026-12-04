@@ -81,6 +81,7 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
     var folderEmissionTokens = ChatListV2LatestToken()
     let foldersVersion = ValuePromise<Int>(0, ignoreRepeated: true)
     private var foldersDisposable: Disposable?
+    private var bubblesSettingsObserver: NSObjectProtocol?
 
     /// The header's panels' sources: the chat list notice, the player, live locations (`GlobalControlPanelsContext`).
     let globalControlPanelsContext: GlobalControlPanelsContext
@@ -320,6 +321,14 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
         })
         if !previewing, case .chatList(groupId: .root) = location {
             self.foldersDisposable = self.reloadFolders()
+            // Bubbles: the folder tabs come and go with Settings ▸ Bubbles ▸ Folders Above Chats.
+            self.bubblesSettingsObserver = NotificationCenter.default.addObserver(forName: BubblesTabSettings.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
+                guard let self else {
+                    return
+                }
+                self.shared.onFoldersUpdated?(ComponentTransition(animation: .curve(duration: 0.25, curve: .easeInOut)))
+                (self.parent as? TabBarController)?.updateLayout(transition: .immediate)
+            })
         } else {
             self.foldersReady.set(.single(true))
         }
@@ -381,6 +390,9 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
         self.actionDisposables.dispose()
         self.joinForumDisposable.dispose()
         self.foldersDisposable?.dispose()
+        if let bubblesSettingsObserver = self.bubblesSettingsObserver {
+            NotificationCenter.default.removeObserver(bubblesSettingsObserver)
+        }
         self.openMessageFromSearchDisposable.dispose()
         self.storyPostingAvailabilityDisposable?.dispose()
         self.globalControlPanelsContextStateDisposable?.dispose()

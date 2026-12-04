@@ -271,6 +271,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     /// A long press on the greyed mic in a chat that doesn't accept voice messages asked for a recording: it is pinned
     /// as soon as its recorder is up, also when the finger has already lifted (the user, 2026-11-26).
     private var locksRecordingOnStart = false
+    private var bubblesRecordingPill: BubblesRecordingPillView?
     public var audioRecordingTimeNode: ChatTextInputAudioRecordingTimeNode?
     public var audioRecordingCancelIndicator: ChatTextInputAudioRecordingCancelIndicator?
     
@@ -2218,12 +2219,15 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         // Once a recording is locked its words are written out live over the chat (the drag-to-dictate target is off,
         // `ChatTextInputMediaRecordingButton.offersDictationDrag`), so a target would not stay.
-        self.mediaActionButtons.micButton.transcribesWhenLocked = canDictate
+        // Bubbles: a pinned voice message records in the Messages pill, without the live transcript card (that stays
+        // for chats that don't take voice, where the words are the point).
+        let bubblesLiveCard = canDictate && !interfaceState.voiceMessagesAvailable
+        self.mediaActionButtons.micButton.transcribesWhenLocked = bubblesLiveCard
         if case let .audio(recorder, isLocked) = interfaceState.inputTextPanelState.mediaRecordingState {
             if couldDictate {
                 self.dictation.prepareLanguageModel(recorder: recorder)
             }
-            self.dictation.recordingUpdated(recorder: recorder, isLocked: isLocked, canDictate: canDictate)
+            self.dictation.recordingUpdated(recorder: recorder, isLocked: isLocked, canDictate: bubblesLiveCard)
         } else {
             self.dictationStorage?.recordingUpdated(recorder: nil, isLocked: false, canDictate: false)
         }
@@ -4440,6 +4444,14 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 viewOnceOverCard = true
             }
         }
+        // Bubbles: as in Messages, no floating buttons over the recording pill, and no "record more" over the draft
+        // (send once stays there, in private chats).
+        if interfaceState.voiceMessagesAvailable {
+            recordMoreIsVisible = false
+            if interfaceState.interfaceState.mediaDraftState == nil {
+                viewOnceIsVisible = false
+            }
+        }
                 
         /*var clippingDelta: CGFloat = 0.0
         if case let .media(_, _, focused) = interfaceState.inputMode, focused {
@@ -4650,6 +4662,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
         }
 
+        self.bubblesUpdateRecordingPill(interfaceState: interfaceState, fieldFrame: textInputContainerBackgroundFrame, leftX: leftInset + leftMenuInset + 8.0)
+
         let containerFrame = CGRect(origin: CGPoint(), size: CGSize(width: width, height: contentHeight + 64.0))
         transition.updateFrame(view: self.glassBackgroundContainer, frame: containerFrame)
         self.glassBackgroundContainer.update(size: containerFrame.size, isDark: interfaceState.theme.overallDarkAppearance, transition: ComponentTransition(transition))
@@ -4665,6 +4679,59 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         return contentHeight
     }
     
+    /// Bubbles: while a voice message records, a Messages pill (waveform, time, stop) covers the composer and
+    /// stands in for Telegram's big circle, its lock and its "cancel" line. Stop leaves the recording as a draft to play
+    /// back, send or delete.
+    private func bubblesUpdateRecordingPill(interfaceState: ChatPresentationInterfaceState, fieldFrame: CGRect, leftX: CGFloat) {
+        var recorder: ManagedAudioRecorder?
+        var isLocked = false
+        if case let .audio(value, locked) = interfaceState.inputTextPanelState.mediaRecordingState, interfaceState.voiceMessagesAvailable {
+            recorder = value
+            isLocked = locked
+        }
+        guard let recorder else {
+            self.mediaActionButtons.micButton.bubblesHidesPresentation = false
+            if let pill = self.bubblesRecordingPill {
+                self.bubblesRecordingPill = nil
+                pill.animateOut(completion: { [weak pill] in
+                    pill?.removeFromSuperview()
+                })
+            }
+            return
+        }
+        // While the press is held, Telegram's circle stays under the finger (release sends, up locks, left cancels);
+        // once locked the pill's own stop takes over.
+        self.mediaActionButtons.micButton.bubblesHidesPresentation = isLocked
+        let pill: BubblesRecordingPillView
+        var isNew = false
+        if let current = self.bubblesRecordingPill {
+            pill = current
+        } else {
+            pill = BubblesRecordingPillView()
+            pill.stop = { [weak self] in
+                self?.mediaActionButtons.micButton.micButtonInteractionStopped()
+            }
+            self.bubblesRecordingPill = pill
+            self.view.addSubview(pill)
+            isNew = true
+        }
+        let isDark = interfaceState.theme.overallDarkAppearance
+        pill.update(
+            recorder: recorder,
+            showsStop: isLocked,
+            backgroundColor: isDark ? UIColor(white: 0.19, alpha: 1.0) : UIColor(white: 0.95, alpha: 1.0),
+            strokeColor: isDark ? UIColor(white: 1.0, alpha: 0.12) : UIColor(white: 0.0, alpha: 0.08)
+        )
+        let height = max(fieldFrame.height, 52.0)
+        let rightX = fieldFrame.maxX
+        let containerOrigin = self.glassBackgroundContainer.frame.origin
+        pill.frame = CGRect(x: containerOrigin.x + leftX, y: containerOrigin.y + fieldFrame.maxY - height, width: rightX - leftX, height: height)
+        self.view.bringSubviewToFront(pill)
+        if isNew {
+            pill.animateIn()
+        }
+    }
+
     private func overscrollIslandAnchor() -> (container: UIView, anchorFrame: CGRect) {
         let container = self.glassBackgroundContainer.contentView
         return (container, self.textInputContainerBackgroundView.convert(self.textInputContainerBackgroundView.bounds, to: container))
