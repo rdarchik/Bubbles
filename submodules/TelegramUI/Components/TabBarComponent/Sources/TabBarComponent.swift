@@ -691,11 +691,10 @@ public final class TabBarComponent: Component {
         private var selectionGestureState: (start: CGFloat, current: CGFloat, itemLength: CGFloat, itemId: AnyHashable)?
         private var overrideSelectedItemId: AnyHashable?
         private var pendingDoubleTapItem: (id: AnyHashable, previouslySelectedId: AnyHashable?, timer: Foundation.Timer)?
-        /// Bubbles: holding a finger on a tab shows its name over it (the bar has icons only); sliding along the bar
-        /// moves the name to the tab under the finger.
-        private var bubblesHintView: BubblesTabHintView?
+        /// Bubbles: holding a finger on the icon-only bar puffs it up and shows every tab's name, as the iPhone Duo's
+        /// bar does; it shrinks back when the finger lifts.
         private var bubblesHintTimer: Foundation.Timer?
-        private var bubblesHintItemId: AnyHashable?
+        private var bubblesExpanded = false
 
         public var currentSearchNode: ASDisplayNode? {
             return self.searchView?.searchBarNode
@@ -733,6 +732,10 @@ public final class TabBarComponent: Component {
                     return false
                 }
                 if self.isBubblesCollapsed {
+                    return false
+                }
+                // Bubbles: in the icon-only bar a hold shows the tab's name instead of its menu.
+                if component.axis == .horizontal && component.isCompact {
                     return false
                 }
                 
@@ -839,8 +842,8 @@ public final class TabBarComponent: Component {
                     let translation = recognizer.translation(in: self)
                     selectionGestureState.current = selectionGestureState.start + (component.axis == .horizontal ? translation.x : translation.y)
                     if let location = recognizer.trackedLocation(in: self), let itemId = self.item(at: location) {
-                        if selectionGestureState.itemId != itemId && self.bubblesHintView?.alpha ?? 0.0 > 0.0 {
-                            self.bubblesShowHint(itemId: itemId)
+                        if selectionGestureState.itemId != itemId && self.bubblesExpanded {
+                            UISelectionFeedbackGenerator().selectionChanged()
                         }
                         selectionGestureState.itemId = itemId
                     }
@@ -917,74 +920,29 @@ public final class TabBarComponent: Component {
                     return
                 }
                 self.bubblesHintTimer = nil
-                let currentId = self.selectionGestureState?.itemId ?? itemId
-                self.bubblesShowHint(itemId: currentId)
+                self.bubblesShowHint()
             })
         }
 
-        private func bubblesShowHint(itemId: AnyHashable) {
-            guard let component = self.component, component.axis == .horizontal, let item = component.items.first(where: { $0.id == itemId }), let itemView = self.itemViews[itemId]?.view else {
+        private func bubblesShowHint() {
+            guard let component = self.component, component.axis == .horizontal, component.isCompact, !self.bubblesExpanded, self.selectionGestureState != nil else {
                 return
             }
-            let title: String
-            switch item.content {
-            case let .tabBarItem(tabBarItem):
-                title = tabBarItem.title ?? ""
-            case let .customItem(customItem):
-                title = customItem.title
-            }
-            if title.isEmpty {
-                return
-            }
-            let hintView: BubblesTabHintView
-            var isNew = false
-            if let current = self.bubblesHintView {
-                hintView = current
-            } else {
-                hintView = BubblesTabHintView()
-                hintView.alpha = 0.0
-                self.addSubview(hintView)
-                self.bubblesHintView = hintView
-                isNew = true
-            }
-            let itemFrame = self.convert(itemView.bounds, from: itemView)
-            let size = hintView.update(title: title, theme: component.theme)
-            var x = itemFrame.midX - size.width / 2.0
-            x = max(-8.0, min(self.bounds.width + 8.0 - size.width, x))
-            let frame = CGRect(x: x, y: -size.height - 10.0, width: size.width, height: size.height)
-            let changed = self.bubblesHintItemId != itemId
-            self.bubblesHintItemId = itemId
-            if isNew || hintView.alpha == 0.0 {
-                hintView.layer.removeAllAnimations()
-                hintView.transform = .identity
-                hintView.frame = frame
-                hintView.transform = CGAffineTransform(scaleX: 0.6, y: 0.6).translatedBy(x: 0.0, y: 20.0)
-                UIView.animate(withDuration: 0.35, delay: 0.0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
-                    hintView.alpha = 1.0
-                    hintView.transform = .identity
-                })
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            } else if changed {
-                UIView.animate(withDuration: 0.25, delay: 0.0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
-                    hintView.frame = frame
-                })
-                UISelectionFeedbackGenerator().selectionChanged()
-            }
+            self.bubblesExpanded = true
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            self.state?.updated(transition: .spring(duration: 0.45), isLocal: true)
         }
 
         private func bubblesHideHint() {
             self.bubblesHintTimer?.invalidate()
             self.bubblesHintTimer = nil
-            self.bubblesHintItemId = nil
-            guard let hintView = self.bubblesHintView, hintView.alpha > 0.0 else {
+            guard self.bubblesExpanded else {
                 return
             }
-            UIView.animate(withDuration: 0.2, delay: 0.0, options: [.beginFromCurrentState], animations: {
-                hintView.alpha = 0.0
-                hintView.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
-            })
+            self.bubblesExpanded = false
+            self.state?.updated(transition: .spring(duration: 0.45), isLocal: true)
         }
-        
+
         /// The tap without the gesture: what activating an item from VoiceOver does.
         private func select(item: Item) {
             self.overrideSelectedItemId = item.id
@@ -1147,8 +1105,27 @@ public final class TabBarComponent: Component {
             if search != nil {
                 availableLength -= barHeight + 8.0
             }
-            let itemsLayout: TabBarItemsLayout
-            if isSystemLayout {
+            // Bubbles: the puffed-up bar grows past the bounds the host gave it (up and to the sides), so the host keeps
+            // its frame and the content above is not relaid out.
+            let bubblesExpanded = self.bubblesExpanded && !isSystemLayout && component.axis == .horizontal && component.isCompact && !bubblesCollapsed && search?.isActive != true
+            var bubblesExpansionOffset = CGPoint()
+            if bubblesExpanded {
+                bubblesExpansionOffset = CGPoint(x: -bubblesExpandedGrowth, y: -(bubblesExpandedItemThickness - tabBarCompactItemThickness))
+            }
+            var itemsLayout: TabBarItemsLayout
+            if !isSystemLayout && component.axis == .horizontal && component.isCompact && !component.items.isEmpty {
+                // Bubbles: the icon-only bar spans its whole width, the tabs sharing it equally.
+                // Held, it puffs up (the iPhone Duo's bar): taller and a little wider, every tab named.
+                let count = CGFloat(component.items.count)
+                let growth: CGFloat = bubblesExpanded ? bubblesExpandedGrowth : 0.0
+                let itemLength = floorToScreenPixels((availableLength + growth * 2.0 - tabBarInnerInset * 2.0) / count)
+                let itemThickness = bubblesExpanded ? bubblesExpandedItemThickness : tabBarCompactItemThickness
+                var frames: [CGRect] = []
+                for index in 0 ..< component.items.count {
+                    frames.append(CGRect(x: tabBarInnerInset + CGFloat(index) * itemLength, y: tabBarInnerInset, width: itemLength, height: itemThickness))
+                }
+                itemsLayout = TabBarItemsLayout(size: CGSize(width: itemLength * count + tabBarInnerInset * 2.0, height: itemThickness + tabBarInnerInset * 2.0), itemFrames: frames)
+            } else if isSystemLayout {
                 itemsLayout = tabBarSystemItemsLayout(fittedItemWidths: titleWidths, availableLength: availableLength, hasAccessory: search != nil)
             } else {
                 itemsLayout = tabBarItemsLayout(axis: component.axis, isCompact: component.isCompact, unboundItemWidths: titleWidths.map { $0 + 10.0 * 2.0 }, availableLength: availableLength)
@@ -1194,7 +1171,7 @@ public final class TabBarComponent: Component {
                         item: item,
                         theme: component.theme,
                         isSearchActive: search?.isActive == true || bubblesCollapsed,
-                        showsTitle: !component.isCompact,
+                        showsTitle: !component.isCompact || bubblesExpanded,
                         isSelected: false,
                         tintSelectedItem: component.tintSelectedItem,
                         isSystemLayout: isSystemLayout,
@@ -1209,7 +1186,7 @@ public final class TabBarComponent: Component {
                         item: item,
                         theme: component.theme,
                         isSearchActive: search?.isActive == true || bubblesCollapsed,
-                        showsTitle: !component.isCompact,
+                        showsTitle: !component.isCompact || bubblesExpanded,
                         isSelected: true,
                         tintSelectedItem: component.tintSelectedItem,
                         isSystemLayout: isSystemLayout,
@@ -1380,7 +1357,7 @@ public final class TabBarComponent: Component {
                 } else {
                     searchSize = CGSize(width: barHeight, height: barHeight)
                     size.width += barHeight + 8.0
-                    searchFrame = CGRect(origin: CGPoint(x: tabBarSearchButtonOrigin(tabsLength: tabsSize.width, availableLength: availableSize.width, buttonLength: searchSize.width, isCompact: component.isCompact && component.axis == .horizontal), y: 0.0), size: searchSize)
+                    searchFrame = CGRect(origin: CGPoint(x: tabBarSearchButtonOrigin(tabsLength: tabsSize.width, availableLength: availableSize.width, buttonLength: searchSize.width, isCompact: component.isCompact && component.axis == .horizontal), y: -bubblesExpansionOffset.y), size: searchSize)
                 }
 
                 let searchView: NavigationSearchView
@@ -1433,9 +1410,14 @@ public final class TabBarComponent: Component {
                 }
             }
 
-            transition.setFrame(view: self.backgroundContainer, frame: CGRect(origin: CGPoint(), size: size))
-            self.backgroundContainer.update(size: size, isDark: component.theme.overallDarkAppearance, transition: transition)
+            // Puffed up, the glass covers the grown tabs; the size the host lays out stays the resting one.
+            let backgroundFrame = bubblesExpanded ? CGRect(x: 0.0, y: 0.0, width: size.width - bubblesExpansionOffset.x * 2.0, height: size.height - bubblesExpansionOffset.y) : CGRect(origin: CGPoint(), size: size)
+            transition.setFrame(view: self.backgroundContainer, frame: backgroundFrame.offsetBy(dx: bubblesExpansionOffset.x, dy: bubblesExpansionOffset.y))
+            self.backgroundContainer.update(size: backgroundFrame.size, isDark: component.theme.overallDarkAppearance, transition: transition)
 
+            if bubblesExpanded {
+                size = CGSize(width: size.width - bubblesExpandedGrowth * 2.0, height: size.height - (bubblesExpandedItemThickness - tabBarCompactItemThickness))
+            }
             return size
         }
     }
@@ -1875,36 +1857,6 @@ private final class ItemComponent: Component {
     }
 }
 
-
-/// Bubbles: the name of a held tab, in a glass capsule over the icon-only bar.
-private final class BubblesTabHintView: UIView {
-    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
-    private let label = UILabel()
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        self.isUserInteractionEnabled = false
-        self.blurView.clipsToBounds = true
-        self.addSubview(self.blurView)
-        self.blurView.contentView.addSubview(self.label)
-        self.layer.shadowColor = UIColor.black.cgColor
-        self.layer.shadowOpacity = 0.15
-        self.layer.shadowRadius = 10.0
-        self.layer.shadowOffset = CGSize(width: 0.0, height: 3.0)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    func update(title: String, theme: PresentationTheme) -> CGSize {
-        self.blurView.effect = UIBlurEffect(style: theme.overallDarkAppearance ? .systemMaterialDark : .systemMaterialLight)
-        self.label.attributedText = NSAttributedString(string: title, attributes: [.font: UIFont.systemFont(ofSize: 15.0, weight: .semibold), .foregroundColor: theme.rootController.tabBar.selectedTextColor])
-        let textSize = self.label.sizeThatFits(CGSize(width: 240.0, height: 40.0))
-        let size = CGSize(width: ceil(textSize.width) + 28.0, height: 36.0)
-        self.blurView.frame = CGRect(origin: .zero, size: size)
-        self.blurView.layer.cornerRadius = size.height / 2.0
-        self.label.frame = CGRect(x: 14.0, y: floor((size.height - ceil(textSize.height)) / 2.0), width: ceil(textSize.width), height: ceil(textSize.height))
-        return size
-    }
-}
+/// Bubbles: how far the held icon-only bar grows to each side, and its tabs' height with their names.
+private let bubblesExpandedGrowth: CGFloat = 6.0
+private let bubblesExpandedItemThickness: CGFloat = 56.0
