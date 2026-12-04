@@ -525,6 +525,8 @@ public class ChatListItem: ListViewItem {
     public var baseTheme: PresentationTheme?
     
     static let sideListInlineAvatarDiameter: CGFloat = 18.0
+    /// Bubbles: Messages-sized avatars in the chat list (Telegram's are 60).
+    static let bubblesAvatarDiameter: CGFloat = 48.0
     /// The side list's content inset from the list's edges: 12pt inside the highlighted plate (inset 8pt).
     static let sideListContentInset: CGFloat = 18.0
     
@@ -2291,7 +2293,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             }
             
-            var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0))
+            var avatarDiameter = min(ChatListItem.bubblesAvatarDiameter, floor(item.presentationData.fontSize.baseDisplaySize * ChatListItem.bubblesAvatarDiameter / 17.0))
             
             if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.commandPrefix != nil {
                 avatarDiameter = 40.0
@@ -2598,10 +2600,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         let currentCustomTextEntities = self.cachedCustomTextEntities
         
         return { [weak self] item, params, first, last, firstWithHeader, nextIsPinned, nextHasActiveRevealControls in
-            let titleFont = Font.semibold(floor(item.presentationData.fontSize.itemListBaseFontSize * 16.0 / 17.0))
+            let titleFont = Font.semibold(floor(item.presentationData.fontSize.itemListBaseFontSize * 17.0 / 17.0))
             let textFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
             let italicTextFont = Font.italic(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
-            let dateFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 14.0 / 17.0))
+            let dateFont = Font.regular(floor(item.presentationData.fontSize.itemListBaseFontSize * 15.0 / 17.0))
             let badgeFont = Font.with(size: floor(item.presentationData.fontSize.itemListBaseFontSize * 12.0 / 17.0), design: .regular, weight: .semibold, traits: [.monospacedNumbers])
             let avatarBadgeFont = Font.with(size: floor(item.presentationData.fontSize.itemListBaseFontSize * 16.0 / 17.0), design: .regular, weight: .regular, traits: [.monospacedNumbers])
             
@@ -2871,7 +2873,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             let enableChatListPhotos = true
             
             // if changed, adjust setupItem accordingly
-            var avatarDiameter = min(60.0, floor(item.presentationData.fontSize.baseDisplaySize * 60.0 / 17.0))
+            var avatarDiameter = min(ChatListItem.bubblesAvatarDiameter, floor(item.presentationData.fontSize.baseDisplaySize * ChatListItem.bubblesAvatarDiameter / 17.0))
             let avatarLeftEdgeInset: CGFloat = item.useCommunityViewLayout ? 10.0 : 16.0
             let avatarLeftInset: CGFloat
             
@@ -4064,6 +4066,15 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             let layoutOffset: CGFloat = 0.0
             
             let rawContentWidth = params.width - leftInset - params.rightInset - 18.0 - editingOffset - (item.interaction.isSideListMode ? ChatListItem.sideListContentInset - 12.0 : 0.0)
+            // Bubbles: Messages shows a chevron after the time on every chat row.
+            var showsDateDisclosure = false
+            if case let .peer(peerData) = item.content {
+                if let customMessageListData = peerData.customMessageListData, customMessageListData.messageCount != nil, customMessageListData.commandPrefix == nil {
+                    showsDateDisclosure = true
+                } else if !item.editing, !item.interaction.isSideListMode, item.peerSelection == nil {
+                    showsDateDisclosure = true
+                }
+            }
             
             // `tintsText`: white, its colour the layer's tint (`TextNodeTint`).
             let tintedDate = TextNodeTint.white(dateAttributedString, enabled: item.tintsText)
@@ -4249,7 +4260,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 titleAttributedString = NSAttributedString(string: " ", font: titleFont, textColor: theme.titleColor)
             }
                         
-            var titleRectWidth = rawContentWidth - dateLayout.size.width - 10.0 - statusWidth - titleIconsWidth - titleLeftOffset
+            var titleRectWidth = rawContentWidth - dateLayout.size.width - 10.0 - (showsDateDisclosure ? 12.0 : 0.0) - statusWidth - titleIconsWidth - titleLeftOffset
             var titleCutout: TextNodeCutout?
             if !titleLeftCutout.isZero {
                 titleCutout = TextNodeCutout(topLeft: CGSize(width: titleLeftCutout, height: 10.0), topRight: nil, bottomRight: nil)
@@ -5008,8 +5019,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     
                     var dateFrame = CGRect(origin: CGPoint(x: contentRect.maxX - dateLayout.size.width, y: contentRect.origin.y + 2.0), size: dateLayout.size)
                     
-                    if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.messageCount != nil, customMessageListData.commandPrefix == nil {
-                        dateFrame.origin.x -= 10.0
+                    if showsDateDisclosure {
+                        dateFrame.origin.x -= 12.0
                         
                         let dateDisclosureIconView: UIImageView
                         if let current = strongSelf.dateDisclosureIconView {
@@ -5047,9 +5058,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         }
                         dateStatusIconNode.image = dateIconImage
                         
-                        var dateStatusX: CGFloat = contentRect.origin.x
-                        dateStatusX += contentRect.size.width
-                        dateStatusX += -dateLayout.size.width - 4.0 - dateIconImage.size.width
+                        let dateStatusX: CGFloat = dateFrame.minX - 4.0 - dateIconImage.size.width
                         
                         var dateStatusY: CGFloat = contentRect.origin.y + 2.0 + UIScreenPixel
                         dateStatusY += -UIScreenPixel + floor((dateLayout.size.height - dateIconImage.size.height) / 2.0)
@@ -5062,9 +5071,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     
                     let statusSize = CGSize(width: 24.0, height: 24.0)
                     
-                    var statusX: CGFloat = contentRect.origin.x
-                    statusX += contentRect.size.width
-                    statusX += -dateLayout.size.width - statusSize.width - statusOffset
+                    let statusX: CGFloat = dateFrame.minX - statusSize.width - statusOffset
                     
                     strongSelf.statusNode.frame = CGRect(origin: CGPoint(x: statusX, y: contentRect.origin.y + 2.0 - UIScreenPixel + floor((dateLayout.size.height - statusSize.height) / 2.0)), size: statusSize)
                     strongSelf.statusNode.fontSize = item.presentationData.fontSize.itemListBaseFontSize

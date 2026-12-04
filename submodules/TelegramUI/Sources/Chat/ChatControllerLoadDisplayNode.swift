@@ -239,9 +239,11 @@ extension ChatControllerImpl {
             switch infoAvatar {
             case let .peer(peer, imageOverride, contextActionIsEnabled, accessibilityLabel):
                 (self.chatInfoNavigationButton?.buttonItem.customDisplayNode as? ChatAvatarNavigationNode)?.setPeer(context: self.context, theme: self.presentationData.theme, peer: peer, overrideImage: imageOverride, synchronousLoad: synchronous)
+                self.bubblesUpdateHeaderAvatar(peer: peer, imageOverride: imageOverride, synchronous: synchronous)
                 (self.chatInfoNavigationButton?.buttonItem.customDisplayNode as? ChatAvatarNavigationNode)?.contextActionIsEnabled = contextActionIsEnabled
                 self.chatInfoNavigationButton?.buttonItem.accessibilityLabel = accessibilityLabel
             case let .emojiStatus(content, contextActionIsEnabled):
+                self.bubblesRemoveHeaderAvatar()
                 (self.chatInfoNavigationButton?.buttonItem.customDisplayNode as? ChatAvatarNavigationNode)?.setStatus(context: self.context, content: content)
                 (self.chatInfoNavigationButton?.buttonItem.customDisplayNode as? ChatAvatarNavigationNode)?.contextActionIsEnabled = contextActionIsEnabled
                 self.chatInfoNavigationButton?.buttonItem.accessibilityLabel = self.presentationData.strings.Conversation_ContextMenuOpenProfile
@@ -1276,7 +1278,7 @@ extension ChatControllerImpl {
                     strongSelf.presentAttachmentMenu(subject: .edit(mediaOptions: editMediaOptions, mediaReference: originalMediaReference))
                 })
             } else {
-                strongSelf.presentAttachmentMenu(subject: .default)
+                strongSelf.bubblesPresentAttachMenu()
             }
         }
         self.chatDisplayNode.paste = { [weak self] data in
@@ -5765,5 +5767,35 @@ extension ChatControllerImpl {
             }
             return nil
         }))
+    }
+}
+
+
+// MARK: Bubbles — Messages-style chat header
+
+extension ChatControllerImpl {
+    /// The peer's avatar above the name pill (in the title view), the bar taller by the pill's drop. Peer chats only: a
+    /// thread keeps Telegram's header.
+    func bubblesUpdateHeaderAvatar(peer: EnginePeer?, imageOverride: AvatarNodeImageOverride?, synchronous: Bool) {
+        guard case .peer = self.chatLocation, let titleView = self.chatTitleView, let navigationBar = self.navigationBar else {
+            self.bubblesRemoveHeaderAvatar()
+            return
+        }
+        let hadAvatar = titleView.hasBubblesAvatar
+        titleView.setBubblesAvatar(context: self.context, theme: self.presentationData.theme, peer: peer, overrideImage: imageOverride, synchronousLoad: synchronous)
+        if !hadAvatar {
+            navigationBar.secondaryContentHeight = ChatNavigationBarTitleView.bubblesExtraHeight
+            navigationBar.setSecondaryContentNode(ASDisplayNode(), animated: false)
+            self.requestLayout(transition: .immediate)
+        }
+    }
+
+    func bubblesRemoveHeaderAvatar() {
+        guard let titleView = self.chatTitleView, titleView.hasBubblesAvatar else {
+            return
+        }
+        titleView.removeBubblesAvatar()
+        self.navigationBar?.setSecondaryContentNode(nil, animated: false)
+        self.requestLayout(transition: .immediate)
     }
 }

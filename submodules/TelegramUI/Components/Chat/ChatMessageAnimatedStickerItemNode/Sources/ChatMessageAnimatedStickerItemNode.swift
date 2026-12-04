@@ -367,8 +367,8 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
         let replyRecognizer = ChatSwipeToReplyRecognizer(target: self, action: #selector(self.swipeToReplyGesture(_:)))
         if let item = self.item {
             let _ = item
-            replyRecognizer.allowBothDirections = false//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
-            self.view.disablesInteractiveTransitionGestureRecognizer = false
+            replyRecognizer.allowBothDirections = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+            self.view.disablesInteractiveTransitionGestureRecognizer = true
         }
         replyRecognizer.shouldBegin = { [weak self] in
             if let strongSelf = self, let item = strongSelf.item {
@@ -382,11 +382,8 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                 
                 let action = item.controllerInteraction.canSetupReply(item.message)
                 strongSelf.currentSwipeAction = action
-                if case .none = action {
-                    return false
-                } else {
-                    return true
-                }
+                // Bubbles: a left swipe reveals the times even when reply is unavailable.
+                return true
             }
             return false
         }
@@ -423,9 +420,9 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
     
     private var setupTimestamp: Double?
     private func setupNode(item: ChatMessageItem) {
-        self.replyRecognizer?.allowBothDirections = false//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+        self.replyRecognizer?.allowBothDirections = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
         if self.isNodeLoaded {
-            self.view.disablesInteractiveTransitionGestureRecognizer = false//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+            self.view.disablesInteractiveTransitionGestureRecognizer = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
         }
         
         guard self.animationNode == nil else {
@@ -1138,6 +1135,11 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                     layoutInsets.top += layoutConstants.timestampHeaderHeight
                 }
             }
+            // Bubbles: Delivered/Read under the newest own message.
+            let bubblesReceiptText = item.bubbleStyle == .bubble ? bubblesReceiptString(item: item, isNewest: dateHeaderAtBottom.bubblesIsNewest) : nil
+            if bubblesReceiptText != nil {
+                layoutInsets.bottom += bubblesReceiptHeight
+            }
             
             var deliveryFailedInset: CGFloat = 0.0
             if isFailed {
@@ -1783,6 +1785,7 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                     animation.animator.updateFrame(layer: strongSelf.imageNode.layer, frame: updatedContentFrame, completion: nil)
                     
                     strongSelf.contextSourceNode.contentRect = contextContentFrame
+                    strongSelf.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: updatedContentFrame, item: item)
                     strongSelf.containerNode.targetNodeForActivationProgressContentRect = strongSelf.contextSourceNode.contentRect
                     
                     var animationNodeFrame = updatedContentFrame.insetBy(dx: imageInset, dy: imageInset)
@@ -1862,6 +1865,10 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                     if case .customChatContents = item.associatedData.subject {
                         strongSelf.dateAndStatusNode.isHidden = true
                     } else if hidesStatusForBubbleless {
+                        strongSelf.hidesStatusWithoutBubbles = true
+                        strongSelf.dateAndStatusNode.isHidden = true
+                    } else if bubblesHidesMessageTime(item: item) {
+                        // Bubbles: no time on a plain message (a swipe left shows it).
                         strongSelf.hidesStatusWithoutBubbles = true
                         strongSelf.dateAndStatusNode.isHidden = true
                     } else if strongSelf.hidesStatusWithoutBubbles {
@@ -2805,6 +2812,8 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
     }
     
     private var playedSwipeToReplyHaptic = false
+    private var bubblesSwipeIsTimeReveal: Bool?
+
     @objc private func swipeToReplyGesture(_ recognizer: ChatSwipeToReplyRecognizer) {
         var offset: CGFloat = 0.0
         var leftOffset: CGFloat = 0.0
@@ -2821,6 +2830,7 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
         
         switch recognizer.state {
             case .began:
+                self.bubblesSwipeIsTimeReveal = nil
                 self.playedSwipeToReplyHaptic = false
                 self.currentSwipeToReplyTranslation = 0.0
                 if self.swipeToReplyFeedback == nil {
@@ -2830,6 +2840,19 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                 self.item?.controllerInteraction.cancelInteractiveKeyboardGestures()
             case .changed:
                 var translation = recognizer.translation(in: self.view)
+                if self.bubblesSwipeIsTimeReveal == nil, translation.x != 0.0 {
+                    self.bubblesSwipeIsTimeReveal = translation.x < 0.0
+                }
+                if self.bubblesSwipeIsTimeReveal == true {
+                    self.item?.controllerInteraction.bubblesTimeReveal(min(0.0, translation.x), false)
+                    return
+                }
+                if translation.x < 0.0 {
+                    translation.x = 0.0
+                }
+                if let currentSwipeAction = self.currentSwipeAction, case .none = currentSwipeAction {
+                    return
+                }
                 func rubberBandingOffset(offset: CGFloat, bandingStart: CGFloat) -> CGFloat {
                     let bandedOffset = offset - bandingStart
                     if offset < bandingStart {
@@ -2888,12 +2911,18 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                 }
             case .cancelled, .ended:
                 self.swipeToReplyFeedback = nil
+                if self.bubblesSwipeIsTimeReveal == true {
+                    self.bubblesSwipeIsTimeReveal = nil
+                    self.item?.controllerInteraction.bubblesTimeReveal(0.0, true)
+                    return
+                }
+                self.bubblesSwipeIsTimeReveal = nil
                 
                 let translation = recognizer.translation(in: self.view)
                 
                 let gestureRecognized: Bool
                 if recognizer.allowBothDirections {
-                    gestureRecognized = abs(translation.x) > swipeOffset
+                    gestureRecognized = translation.x > swipeOffset
                 } else {
                     gestureRecognized = translation.x < -swipeOffset
                 }

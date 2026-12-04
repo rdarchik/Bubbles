@@ -449,6 +449,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
         var mergedTop: ChatMessageMerge = .none
         var mergedBottom: ChatMessageMerge = .none
         var dateAtBottom = ChatMessageHeaderSpec(hasDate: false, hasTopic: false)
+        dateAtBottom.bubblesIsNewest = top == nil
 
         if case let .message(topDateHeaderId, _, topMerge, _) = top {
             if topDateHeaderId != self.dateHeader.id && !isWelcomeMessage {

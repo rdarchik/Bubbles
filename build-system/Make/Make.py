@@ -281,6 +281,8 @@ class BazelCommandLine:
                 # rather than as part of the compilation.
                 '--features=swift.split_derived_files_generation',
             ]
+        if self.additional_args is not None:
+            combined_arguments += self.additional_args.split()
 
         return combined_arguments
 
@@ -634,6 +636,9 @@ def build(bazel, arguments):
         override_xcode_version=arguments.overrideXcodeVersion,
         bazel_user_root=arguments.bazelUserRoot
     )
+
+    if arguments.bazelArguments is not None:
+        bazel_command_line.add_additional_args(arguments.bazelArguments)
 
     if arguments.lock:
         bazel_command_line.set_lock(True)

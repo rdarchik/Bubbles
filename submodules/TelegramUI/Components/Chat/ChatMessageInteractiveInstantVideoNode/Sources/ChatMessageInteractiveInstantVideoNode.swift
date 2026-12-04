@@ -22,6 +22,7 @@ import ChatMessageForwardInfoNode
 import ChatMessageDateAndStatusNode
 import ChatMessageItemCommon
 import ChatMessageBubbleContentNode
+import ChatMessageItem
 import ChatMessageReplyInfoNode
 import InstantVideoRadialStatusNode
 import ChatInstantVideoMessageDurationNode
@@ -1002,6 +1003,10 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                         strongSelf.dateAndStatusNode.isHidden = true
                     } else if item.bubbleStyle.hidesIncomingStatus {
                         // Without bubbles the time of an incoming round video is in its author header.
+                        strongSelf.hidesDateWithoutBubbles = true
+                        strongSelf.dateAndStatusNode.isHidden = true
+                    } else if bubblesHidesMessageTime(context: item.context, message: item.message, presentationData: item.presentationData, associatedData: item.associatedData, attributes: item.attributes) {
+                        // Bubbles: no time on a plain message (a swipe left shows it).
                         strongSelf.hidesDateWithoutBubbles = true
                         strongSelf.dateAndStatusNode.isHidden = true
                     } else if strongSelf.hidesDateWithoutBubbles {

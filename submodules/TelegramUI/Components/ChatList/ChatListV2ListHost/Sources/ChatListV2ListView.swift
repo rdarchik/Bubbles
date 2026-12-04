@@ -210,7 +210,7 @@ public final class ChatListV2ListView: UIView {
         // never go under the header (`ChatListNode.keepMinimalScrollHeightWithTopInset` made the content the viewport's
         // height, so such a list scrolled by both insets). The resting insets: the stories pull adds nothing. Handed to
         // the pass, which reads it with the size and insets it applies.
-        let minimumContentHeight = self.keepsMinimalScrollHeight ? max(0.0, size.height - insets.top - insets.bottom + ChatListV2HeaderMetrics.searchFold) : 0.0
+        let minimumContentHeight = self.keepsMinimalScrollHeight ? max(0.0, size.height - insets.top - insets.bottom + ChatListV2HeaderMetrics.collapse) : 0.0
         self.items = items
         self.insets = insets
         let target: CoreListScrollTarget?

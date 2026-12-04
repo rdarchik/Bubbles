@@ -176,7 +176,9 @@ final class ChatListV2HeaderHost {
                 sideColumn: self.sideColumn,
                 openSideColumnOverflow: { [weak self] sourceView, items in
                     self?.onOpenSideColumnOverflow?(sourceView, items)
-                }
+                },
+                // Bubbles: the chat lists' Messages-style large title (a forum keeps its title component).
+                largeTitle: (self.model?.screen?.isSideList == true || self.model?.chatTitleComponent != nil) ? nil : title
             ))
         // What the pass draws: the bar's component (closures aside, its `==` compares everything it lays out), its size
         // and the stories' expansion, which the pass reads beside them.

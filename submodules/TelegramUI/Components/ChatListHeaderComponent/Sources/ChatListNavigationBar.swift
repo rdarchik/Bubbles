@@ -91,6 +91,9 @@ public final class ChatListNavigationBar: Component {
     /// host's origin); nil keeps every button in the row.
     public let sideColumn: SideColumnRegion?
     public let openSideColumnOverflow: ((UIView, [NavigationBarComponent.OverflowItem]) -> Void)?
+    /// Bubbles: a Messages-style large title under the button row. It folds after the search field, over
+    /// `largeTitleHeight` more points of scroll, and the row's small title fades in as it does.
+    public let largeTitle: String?
     
     public init(
         context: AccountContext,
@@ -122,8 +125,10 @@ public final class ChatListNavigationBar: Component {
         openStatusSetup: @escaping (UIView) -> Void,
         allowAutomaticOrder: @escaping () -> Void,
         sideColumn: SideColumnRegion? = nil,
-        openSideColumnOverflow: ((UIView, [NavigationBarComponent.OverflowItem]) -> Void)? = nil
+        openSideColumnOverflow: ((UIView, [NavigationBarComponent.OverflowItem]) -> Void)? = nil,
+        largeTitle: String? = nil
     ) {
+        self.largeTitle = largeTitle
         self.context = context
         self.theme = theme
         self.strings = strings
@@ -235,6 +240,9 @@ public final class ChatListNavigationBar: Component {
         if lhs.sideColumn != rhs.sideColumn {
             return false
         }
+        if lhs.largeTitle != rhs.largeTitle {
+            return false
+        }
         return true
     }
     
@@ -248,6 +256,8 @@ public final class ChatListNavigationBar: Component {
     
     public static let searchScrollHeight: CGFloat = searchScrollHeightValue()
     public static let storiesScrollHeight: CGFloat = storiesHeightValue()
+    /// Bubbles: the large title's band (`largeTitle`).
+    public static let largeTitleHeight: CGFloat = 52.0
 
     public final class View: UIView {
         private let edgeEffectView: EdgeEffectView
@@ -292,6 +302,7 @@ public final class ChatListNavigationBar: Component {
         public private(set) var storiesUnlocked: Bool = false
         
         private let bottomContentsContainer: UIView
+        private var largeTitleView: UILabel?
         
         private var tabsNode: ASDisplayNode?
         private var tabsNodeIsSearch: Bool = false
@@ -495,11 +506,15 @@ public final class ChatListNavigationBar: Component {
             
             let searchOffsetDistance: CGFloat = ChatListNavigationBar.searchScrollHeight
             
-            let minContentOffset: CGFloat
+            var minContentOffset: CGFloat
             if component.search != nil {
                 minContentOffset = ChatListNavigationBar.searchScrollHeight
             } else {
                 minContentOffset = 0.0
+            }
+            let hasLargeTitle = component.largeTitle != nil && component.activeSearch == nil
+            if hasLargeTitle {
+                minContentOffset += ChatListNavigationBar.largeTitleHeight
             }
             
             let clippedScrollOffset = min(minContentOffset, offset)
@@ -671,7 +686,42 @@ public final class ChatListNavigationBar: Component {
                 }
             } else if component.activeSearch != nil {
             }
+            // Bubbles: the folded large title's band is the list's again.
+            let largeTitleFoldDistance: CGFloat = hasLargeTitle ? max(0.0, min(ChatListNavigationBar.largeTitleHeight, clippedScrollOffset - (component.search != nil ? ChatListNavigationBar.searchScrollHeight : 0.0))) : 0.0
+            edgeEffectHeight -= largeTitleFoldDistance
             edgeEffectHeight = max(0.0, edgeEffectHeight)
+            
+            if let largeTitle = component.largeTitle {
+                let largeTitleView: UILabel
+                if let current = self.largeTitleView {
+                    largeTitleView = current
+                } else {
+                    largeTitleView = UILabel()
+                    largeTitleView.font = UIFont.systemFont(ofSize: 34.0, weight: .bold)
+                    largeTitleView.adjustsFontSizeToFitWidth = true
+                    largeTitleView.minimumScaleFactor = 0.6
+                    largeTitleView.layer.anchorPoint = CGPoint()
+                    self.largeTitleView = largeTitleView
+                    // Over the edge effect's blur, under the button row's glass.
+                    if self.edgeEffectView.superview === self.contentView {
+                        self.contentView.insertSubview(largeTitleView, aboveSubview: self.edgeEffectView)
+                    } else {
+                        self.contentView.insertSubview(largeTitleView, at: 0)
+                    }
+                }
+                largeTitleView.text = largeTitle
+                largeTitleView.textColor = component.theme.rootController.navigationBar.primaryTextColor
+                let largeTitleFold = largeTitleFoldDistance / ChatListNavigationBar.largeTitleHeight
+                let largeTitleFrame = CGRect(
+                    origin: CGPoint(x: component.leftInset + 20.0, y: component.statusBarHeight + 56.0 - largeTitleFoldDistance),
+                    size: CGSize(width: max(0.0, currentLayout.size.width - component.leftInset - component.rightInset - 40.0), height: ChatListNavigationBar.largeTitleHeight - 6.0)
+                )
+                transition.setFrameWithAdditivePosition(view: largeTitleView, frame: largeTitleFrame)
+                transition.setAlpha(view: largeTitleView, alpha: hasLargeTitle ? max(0.0, 1.0 - largeTitleFold * 1.6) : 0.0)
+            } else if let largeTitleView = self.largeTitleView {
+                self.largeTitleView = nil
+                largeTitleView.removeFromSuperview()
+            }
             let edgeEffectFrame = CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: currentLayout.size.width, height: edgeEffectHeight))
             transition.setFrame(view: self.edgeEffectView, frame: edgeEffectFrame)
             self.edgeEffectView.update(content: nil, blur: true, alpha: ChatListNavigationBar.View.edgeEffectTintAlpha, rect: edgeEffectFrame, edge: .top, edgeSize: min(ChatListNavigationBar.View.edgeEffectEdgeLength, edgeEffectHeight), transition: transition)
@@ -736,7 +786,8 @@ public final class ChatListNavigationBar: Component {
                     component.context.sharedContext.appLockContext.lock()
                 },
                 sideColumnLength: component.sideColumn?.frame.height,
-                openSideColumnOverflow: component.openSideColumnOverflow
+                openSideColumnOverflow: component.openSideColumnOverflow,
+                primaryTitleAlpha: hasLargeTitle ? max(0.0, min(1.0, (largeTitleFoldDistance / ChatListNavigationBar.largeTitleHeight - 0.5) * 2.0)) : 1.0
             )
             
             let animationHint = transition.userData(AnimationHint.self)
@@ -983,7 +1034,8 @@ public final class ChatListNavigationBar: Component {
                     openStatusSetup: component.openStatusSetup,
                     allowAutomaticOrder: component.allowAutomaticOrder,
                     sideColumn: component.sideColumn,
-                    openSideColumnOverflow: component.openSideColumnOverflow
+                    openSideColumnOverflow: component.openSideColumnOverflow,
+                    largeTitle: component.largeTitle
                 )
                 if let currentLayout = self.currentLayout, let headerComponent = self.currentHeaderComponent {
                     let headerComponent = ChatListHeaderComponent(
@@ -1004,7 +1056,8 @@ public final class ChatListNavigationBar: Component {
                         openStatusSetup: headerComponent.openStatusSetup,
                         toggleIsLocked: headerComponent.toggleIsLocked,
                         sideColumnLength: headerComponent.sideColumnLength,
-                        openSideColumnOverflow: headerComponent.openSideColumnOverflow
+                        openSideColumnOverflow: headerComponent.openSideColumnOverflow,
+                        primaryTitleAlpha: headerComponent.primaryTitleAlpha
                     )
                     self.currentHeaderComponent = headerComponent
                     
@@ -1073,6 +1126,10 @@ public final class ChatListNavigationBar: Component {
             } else {
                 contentHeight += 44.0
                 contentHeight += 9.0
+                
+                if component.largeTitle != nil {
+                    contentHeight += ChatListNavigationBar.largeTitleHeight
+                }
                 
                 if component.search != nil {
                     contentHeight += navigationBarSearchContentHeight + 2.0

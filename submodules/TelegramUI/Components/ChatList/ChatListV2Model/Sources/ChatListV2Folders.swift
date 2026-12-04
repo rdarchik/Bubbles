@@ -197,14 +197,14 @@ public func chatListV2MatchedOffset(current: ChatListV2ScrollOffset, other: Chat
         return nil
     }
     let header = chatListV2HeaderInput(current)
-    if header < ChatListV2HeaderMetrics.searchFold {
+    if header < ChatListV2HeaderMetrics.collapse {
         if case let .known(value) = other, abs(value - header) < 0.5 {
             return nil
         }
         return header
     }
-    if case let .known(value) = other, value < ChatListV2HeaderMetrics.searchFold {
-        return ChatListV2HeaderMetrics.searchFold
+    if case let .known(value) = other, value < ChatListV2HeaderMetrics.collapse {
+        return ChatListV2HeaderMetrics.collapse
     }
     return nil
 }

@@ -1741,6 +1741,12 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         return (accessoryButtonsWidth, textFieldHeight, isOverflow)
     }
     
+    /// Bubbles: as in Messages, the mic stands inside the field at its trailing end, in the slot the send button takes
+    /// once there is text, instead of a glass circle of its own beside it.
+    private var bubblesMicInField: Bool {
+        return !self.isAgentLayout && self.customRightAction == nil
+    }
+
     private func textFieldInsets(metrics: LayoutMetrics, bottomInset: CGFloat) -> UIEdgeInsets {
         var insets = UIEdgeInsets(top: 0.0, left: 8.0, bottom: 0.0, right: 8.0)
         if self.isAgentLayout {
@@ -3001,7 +3007,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             // The agent composer's send capsule is 42x36 (the design's), not fitted to the field.
             self.sendActionButtons.sendButtonWidth = isAgentLayout ? 42.0 : 40.0
             sendActionButtonsSize = self.sendActionButtons.updateLayout(size: CGSize(width: 40.0, height: isAgentLayout ? 36.0 + 3.0 * 2.0 : minimalHeight), isMediaInputExpanded: isMediaInputExpanded, showTitle: showTitle, currentMessageEffectId: presentationInterfaceState.interfaceState.sendMessageEffect, transition: transition, interfaceState: presentationInterfaceState)
-            self.mediaActionButtons.hidesMicBackground = isAgentLayout
+            self.mediaActionButtons.hidesMicBackground = isAgentLayout || self.bubblesMicInField
+            self.mediaActionButtons.micButton.bubblesSymbolIcon = self.bubblesMicInField
             mediaActionButtonsSize = self.mediaActionButtons.updateLayout(size: CGSize(width: 40.0, height: 40.0), isMediaInputExpanded: isMediaInputExpanded, showTitle: false, currentMessageEffectId: presentationInterfaceState.interfaceState.sendMessageEffect, transition: transition, interfaceState: presentationInterfaceState)
         }
         
@@ -3121,6 +3128,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 textFieldInsets.right = 14.0 + starReactionButtonSize.width
             } else if let liveMicrophoneButtonSize {
                 textFieldInsets.right = 14.0 + liveMicrophoneButtonSize.width + 6.0 + liveMicrophoneButtonSize.width
+            } else if self.bubblesMicInField {
+                textFieldInsets.right = 8.0
             } else {
                 textFieldInsets.right = 54.0
             }
@@ -3528,9 +3537,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             // empty the send button is hidden (scaled to ~0), so reserving its width over-insets the field;
             // the right inset then only needs to clear the in-field accessory buttons.
             let sendButtonShown = inputHasText || hasMediaDraft || hasForward || isEditingMedia
-            let actionControlsWidth = chatTextInputActionControlsWidth(isAgentLayout: isAgentLayout, agentTextRightReserve: self.agentTextRightReserve, sendButtonShown: sendButtonShown, sendButtonWidth: sendActionButtonsSize.width)
+            let actionControlsWidth = chatTextInputActionControlsWidth(isAgentLayout: isAgentLayout, agentTextRightReserve: self.agentTextRightReserve, sendButtonShown: sendButtonShown || self.bubblesMicInField, sendButtonWidth: sendActionButtonsSize.width)
             textInputViewRealInsets = calculateTextFieldRealInsets(presentationInterfaceState: presentationInterfaceState, accessoryButtonsWidth: isAgentLayout ? 0.0 : accessoryButtonsWidth, actionControlsWidth: actionControlsWidth)
-            if !sendButtonShown && !isAgentLayout {
+            if !sendButtonShown && !isAgentLayout && !self.bubblesMicInField {
                 // Empty state: the accessory-button clearance alone still over-insets slightly; trim 10pt more.
                 textInputViewRealInsets.right = max(0.0, textInputViewRealInsets.right - 10.0)
             }
@@ -3865,7 +3874,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         } else if self.extendedSearchLayout {
             nextButtonTopRight.x -= 46.0
         } else if hasSlowmodeButton {
-        } else if inputHasText || hasMediaDraft || hasForward || isEditingMedia {
+        } else if inputHasText || hasMediaDraft || hasForward || isEditingMedia || self.bubblesMicInField {
             nextButtonTopRight.x -= sendActionButtonsSize.width
         }
         // Dictation's stop button stands where the field's last accessory button (32 pt wide) puts its glyph.
@@ -4083,13 +4092,16 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let mediaActionButtonsHidden = inputHasText || self.extendedSearchLayout || hasMediaDraft || interfaceState.interfaceState.forwardMessageIds != nil || hasSlowmodeButton || isEditingMedia
         if isAgentLayout {
             mediaActionButtonsFrame.origin = CGPoint(x: textInputContainerBackgroundFrame.maxX - 25.0 - mediaActionButtonsSize.width * 0.5, y: floor(agentRowMidY - mediaActionButtonsSize.height * 0.5))
+        } else if self.bubblesMicInField {
+            mediaActionButtonsFrame.origin = CGPoint(x: floorToScreenPixels(textInputContainerBackgroundFrame.maxX - sendActionButtonsSize.width * 0.5 - mediaActionButtonsSize.width * 0.5), y: floorToScreenPixels(textInputContainerBackgroundFrame.maxY - minimalInputHeight * 0.5 - mediaActionButtonsSize.height * 0.5))
         } else if mediaActionButtonsHidden {
             mediaActionButtonsFrame.origin.x = width + 8.0
         }
         // In the agent layout the mic and send buttons sit inside the input container, so they go on its glass and
         // follow it when it is pressed and stretches. Their frames stay in the panel's space and are offset into it.
-        let mediaActionButtonsParent: UIView = isAgentLayout ? self.textInputContainerBackgroundView.contentView : self.glassBackgroundContainer.contentView
-        let mediaActionButtonsOffset: CGPoint = isAgentLayout ? textInputContainerBackgroundFrame.origin : CGPoint()
+        let mediaActionButtonsInField = isAgentLayout || self.bubblesMicInField
+        let mediaActionButtonsParent: UIView = mediaActionButtonsInField ? self.textInputContainerBackgroundView.contentView : self.glassBackgroundContainer.contentView
+        let mediaActionButtonsOffset: CGPoint = mediaActionButtonsInField ? textInputContainerBackgroundFrame.origin : CGPoint()
         var mediaActionButtonsTransition = transition
         if self.mediaActionButtons.view.superview !== mediaActionButtonsParent {
             mediaActionButtonsParent.addSubview(self.mediaActionButtons.view)
@@ -4113,7 +4125,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             sendActionButtonsTransition = .immediate
         }
         
-        let mediaActionButtonsScale: CGFloat = (isAgentLayout && mediaActionButtonsHidden) ? 0.001 : 1.0
+        let mediaActionButtonsScale: CGFloat = (mediaActionButtonsInField && mediaActionButtonsHidden) ? 0.001 : 1.0
         transition.updateTransformScale(node: self.mediaActionButtons, scale: mediaActionButtonsScale)
         mediaActionButtonsTransition.updatePosition(node: self.mediaActionButtons, position: mediaActionButtonsFrame.offsetBy(dx: -mediaActionButtonsOffset.x, dy: -mediaActionButtonsOffset.y).center)
         transition.updateBounds(node: self.mediaActionButtons, bounds: CGRect(origin: CGPoint(), size: mediaActionButtonsFrame.size))

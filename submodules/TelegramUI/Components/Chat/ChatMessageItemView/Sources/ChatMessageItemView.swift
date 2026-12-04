@@ -768,6 +768,92 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         }
     }
     
+    /// Bubbles: shows the message's time beside it, the list slid left by `offset` (0 hides it).
+    open func bubblesApplyTimeReveal(offset: CGFloat, transition: ContainedViewLayoutTransition) {
+        guard let item = self.item else {
+            return
+        }
+        if item.message.media.contains(where: { $0 is TelegramMediaAction }) {
+            // Service messages stay centered and carry no time, like in Messages.
+            return
+        }
+        let revealWidth: CGFloat = 64.0
+        var clamped = offset
+        if clamped < -revealWidth {
+            // Rubber-band past the reveal.
+            clamped = -revealWidth - (1.0 - 1.0 / ((-clamped - revealWidth) * 0.4 / 100.0 + 1.0)) * 100.0
+        }
+        clamped = min(0.0, clamped)
+        let progress = min(1.0, -clamped / revealWidth)
+        let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
+
+        if !incoming {
+            var bounds = self.bounds
+            bounds.origin.x = -clamped
+            transition.updateBounds(node: self, bounds: bounds)
+            for node in self.bubblesTimeRevealShiftedNodes {
+                var nodeBounds = node.bounds
+                nodeBounds.origin.x = -clamped
+                transition.updateBounds(node: node, bounds: nodeBounds)
+            }
+        }
+
+        if progress <= 0.0 && self.bubblesTimeLabel == nil {
+            return
+        }
+        let label: ImmediateTextNode
+        if let current = self.bubblesTimeLabel {
+            label = current
+        } else {
+            label = ImmediateTextNode()
+            label.displaysAsynchronously = false
+            label.isUserInteractionEnabled = false
+            label.alpha = 0.0
+            self.bubblesTimeLabel = label
+            self.addSubnode(label)
+        }
+        let timeString = stringForMessageTimestamp(timestamp: item.message.timestamp, dateTimeFormat: item.presentationData.dateTimeFormat)
+        label.attributedText = NSAttributedString(string: timeString, font: Font.regular(12.0), textColor: item.presentationData.theme.theme.list.itemSecondaryTextColor)
+        let size = label.updateLayout(CGSize(width: 100.0, height: 20.0))
+        let x = self.bounds.width + 8.0 + (incoming ? clamped : 0.0)
+        let y = floorToScreenPixels((self.bounds.height - size.height) / 2.0)
+        transition.updateFrame(node: label, frame: CGRect(origin: CGPoint(x: x, y: y), size: size))
+        transition.updateAlpha(node: label, alpha: progress)
+    }
+
+    private var bubblesTimeLabel: ImmediateTextNode?
+
+    private var bubblesReceiptNode: ImmediateTextNode?
+
+    /// Bubbles: shows `text` (Delivered/Read) right-aligned under `anchorFrame`, or removes it when nil.
+    public func bubblesUpdateReceipt(text: String?, anchorFrame: CGRect, item: ChatMessageItem) {
+        guard let text else {
+            if let node = self.bubblesReceiptNode {
+                self.bubblesReceiptNode = nil
+                node.removeFromSupernode()
+            }
+            return
+        }
+        let node: ImmediateTextNode
+        if let current = self.bubblesReceiptNode {
+            node = current
+        } else {
+            node = ImmediateTextNode()
+            node.displaysAsynchronously = false
+            node.isUserInteractionEnabled = false
+            self.bubblesReceiptNode = node
+            self.addSubnode(node)
+        }
+        node.attributedText = NSAttributedString(string: text, font: Font.semibold(11.0), textColor: item.presentationData.theme.theme.list.itemSecondaryTextColor)
+        let size = node.updateLayout(CGSize(width: 200.0, height: 20.0))
+        node.frame = CGRect(origin: CGPoint(x: anchorFrame.maxX - size.width - 8.0, y: anchorFrame.maxY + 3.0), size: size)
+    }
+
+    /// Nodes outside this view's subtree (a bubble's shadow) that slide with it during the time reveal.
+    open var bubblesTimeRevealShiftedNodes: [ASDisplayNode] {
+        return []
+    }
+    
     open func cancelInsertionAnimations() {
     }
     

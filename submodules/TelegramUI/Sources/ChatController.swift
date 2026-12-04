@@ -425,6 +425,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var recordingModeFeedback: HapticFeedback?
     var recorderFeedback: HapticFeedback?
     var audioRecorderValue: ManagedAudioRecorder?
+    /// Bubbles: the tab the next attachment sheet opens on, chosen in the "+" menu (`BubblesAttachMenu.swift`).
+    var bubblesAttachInitialButton: AttachmentButtonType?
+    var bubblesAttachMenuView: BubblesAttachMenuView?
     var audioRecorder = Promise<ManagedAudioRecorder?>()
     var audioRecorderDisposable: Disposable?
     var audioRecorderStatusDisposable: Disposable?
@@ -6057,6 +6060,15 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         }
         controllerInteraction.requestWalletTransferArrival = { [weak self] message in
             self?.walletTransferAnimationCoordinator().requestArrival(message)
+        }
+        controllerInteraction.bubblesTimeReveal = { [weak self] offset, ended in
+            guard let self, self.isNodeLoaded else {
+                return
+            }
+            let transition: ContainedViewLayoutTransition = ended ? .animated(duration: 0.35, curve: .spring) : .immediate
+            self.chatDisplayNode.historyNode.forEachItemNode { itemNode in
+                (itemNode as? ChatMessageItemView)?.bubblesApplyTimeReveal(offset: ended ? 0.0 : offset, transition: transition)
+            }
         }
         controllerInteraction.walletTransferArrivalState = { [weak self] id in
             self?.walletTransferAnimation?.arrivalState(id)

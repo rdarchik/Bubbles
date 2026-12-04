@@ -118,6 +118,8 @@ public struct ChatMessageHeaderSpec: Equatable {
     public var selectedAbove: Bool
     /// The same for the message right below this one.
     public var selectedBelow: Bool
+    /// Bubbles: nothing is below this item (the chat's newest row), where Messages says Delivered/Read.
+    public var bubblesIsNewest: Bool = false
     
     public init(hasDate: Bool, hasTopic: Bool, hasBubbleAbove: Bool = false, hasBubbleBelow: Bool = false, selectedAbove: Bool = false, selectedBelow: Bool = false) {
         self.hasDate = hasDate
@@ -217,3 +219,65 @@ public func hasCommentButton(item: ChatMessageItem) -> Bool {
     }
     return false
 }
+
+/// Bubbles: as in Messages, a plain message carries no time in its bubble (a swipe left shows it, and the last outgoing
+/// one says Delivered/Read under it). Anything else the status line shows keeps it: sending or failed, edits, views,
+/// replies, paid stars, reactions, a pin, an effect, a timer.
+public func bubblesHidesMessageTime(item: ChatMessageItem) -> Bool {
+    return bubblesHidesMessageTime(context: item.context, message: item.message, presentationData: item.presentationData, associatedData: item.associatedData, attributes: item.content.firstMessageAttributes)
+}
+
+public func bubblesHidesMessageTime(context: AccountContext, message: EngineRawMessage, presentationData: ChatPresentationData, associatedData: ChatMessageItemAssociatedData, attributes: ChatMessageEntryAttributes) -> Bool {
+    if presentationData.isPreview || associatedData.subject != nil {
+        return false
+    }
+    if !message.effectivelyIncoming(context.account.peerId) {
+        if message.flags.contains(.Failed) || (message.flags.isSending && !message.isSentOrAcknowledged) || attributes.updatingMedia != nil {
+            return false
+        }
+    }
+    if message.tags.contains(.pinned) || message.isSelfExpiring {
+        return false
+    }
+    for attribute in message.attributes {
+        if let attribute = attribute as? EditedMessageAttribute, !attribute.isHidden {
+            return false
+        } else if attribute is ViewCountMessageAttribute || attribute is EffectMessageAttribute || attribute is PaidStarsMessageAttribute {
+            return false
+        } else if let attribute = attribute as? ReplyThreadMessageAttribute, attribute.count != 0 {
+            return false
+        } else if let attribute = attribute as? ReactionsMessageAttribute, !attribute.reactions.isEmpty {
+            return false
+        }
+    }
+    return true
+}
+
+/// Bubbles: Delivered/Read under the chat's newest message when it is one's own (Messages); nil where none goes.
+public func bubblesReceiptString(item: ChatMessageItem, isNewest: Bool) -> String? {
+    guard isNewest, item.associatedData.subject == nil, !item.presentationData.isPreview else {
+        return nil
+    }
+    let message = item.message
+    if message.effectivelyIncoming(item.context.account.peerId) {
+        return nil
+    }
+    if let channel = message.peers[message.id.peerId] as? TelegramChannel, case .broadcast = channel.info {
+        return nil
+    }
+    if message.flags.contains(.Failed) || (message.flags.isSending && !message.isSentOrAcknowledged) {
+        return nil
+    }
+    if message.id.peerId == item.context.account.peerId || message.id.namespace != Namespaces.Message.Cloud {
+        return nil
+    }
+    let isRussian = item.presentationData.strings.baseLanguageCode.hasPrefix("ru") || item.presentationData.strings.baseLanguageCode.hasPrefix("uk")
+    if item.read {
+        return isRussian ? "Прочитано" : "Read"
+    } else {
+        return isRussian ? "Доставлено" : "Delivered"
+    }
+}
+
+/// Bubbles: the room the receipt line takes under a message.
+public let bubblesReceiptHeight: CGFloat = 18.0

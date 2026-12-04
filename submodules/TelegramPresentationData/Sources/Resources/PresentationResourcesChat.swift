@@ -396,7 +396,8 @@ public struct PresentationResourcesChat {
                     color = theme.chat.inputPanel.actionControlForegroundColor
                 }
                 
-                if let image = generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Text/SendIcon"), color: color) {
+                // Bubbles: an up arrow, as Messages' send button has.
+                if let image = generateTintedImage(image: UIImage(systemName: "arrow.up", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17.0, weight: .bold)), color: color) {
                     image.draw(in: CGRect(origin: CGPoint(x: floorToScreenPixels((size.width - image.size.width) * 0.5), y: floorToScreenPixels((size.height - image.size.height) * 0.5)), size: image.size))
                 }
             })
@@ -508,7 +509,8 @@ public struct PresentationResourcesChat {
     
     public static func chatInputPanelAttachmentButtonImage(_ theme: PresentationTheme) -> UIImage? {
         return theme.image(PresentationResourceKey.chatInputPanelAttachmentButtonImage.rawValue, { theme in
-            return generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Text/IconAttachment"), color: .white)?.withRenderingMode(.alwaysTemplate)
+            // Bubbles: a plus, as in Messages, in place of Telegram's paperclip (same 30 pt canvas).
+            return bubblesComposerPlusImage()
         })
     }
     
@@ -1623,4 +1625,18 @@ public struct PresentationResourcesChat {
             return generateTintedImage(image: UIImage(bundleImageName: "Chat/Message/SuggestPostChange"), color: .white)
         })
     }
+}
+
+/// Bubbles: the composer's attach button draws a plus, as Messages does. 30x30 pt like the paperclip it replaces, white
+/// and template-rendered so the button tints it.
+func bubblesComposerPlusImage() -> UIImage? {
+    let configuration = UIImage.SymbolConfiguration(pointSize: 21.0, weight: .medium)
+    guard let symbol = UIImage(systemName: "plus", withConfiguration: configuration)?.withTintColor(.white, renderingMode: .alwaysOriginal) else {
+        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Text/IconAttachment"), color: .white)?.withRenderingMode(.alwaysTemplate)
+    }
+    let size = CGSize(width: 30.0, height: 30.0)
+    let image = UIGraphicsImageRenderer(size: size).image { _ in
+        symbol.draw(in: CGRect(origin: CGPoint(x: floor((size.width - symbol.size.width) / 2.0), y: floor((size.height - symbol.size.height) / 2.0)), size: symbol.size))
+    }
+    return image.withRenderingMode(.alwaysTemplate)
 }

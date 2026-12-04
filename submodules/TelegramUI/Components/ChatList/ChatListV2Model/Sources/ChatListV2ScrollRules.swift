@@ -28,14 +28,19 @@ public enum ChatListV2HeaderMetrics {
     public static let snapMidpoint: CGFloat = 27.0
     /// The list opens with the search field folded.
     public static let initialOffset: CGFloat = 54.0
+    /// Bubbles: the large title (`ChatListNavigationBar.largeTitleHeight`) folds after the search field, over
+    /// offsets 54...106.
+    public static let largeTitleFold: CGFloat = 52.0
+    /// Where the header is fully folded.
+    public static let collapse: CGFloat = searchFold + largeTitleFold
 
     /// The offsets where the header's pose bends: a recording inserts a vertex where the content crosses one, so the
     /// header's linear keyframes stay on its pose between the flight's vertices.
     public static func kinks(allowsAvatarsExpansion: Bool) -> [CGFloat] {
         if allowsAvatarsExpansion {
-            return [searchFold, 0.0, storiesRelock, storiesUnlock, -storiesHeight]
+            return [collapse, searchFold, 0.0, storiesRelock, storiesUnlock, -storiesHeight]
         } else {
-            return [searchFold, 0.0]
+            return [collapse, searchFold, 0.0]
         }
     }
 }
@@ -57,13 +62,13 @@ public func chatListV2ReferenceOffset(insetEdgeOffset: CGFloat, firstRowLoaded: 
 public func chatListV2HeaderInput(_ offset: ChatListV2ScrollOffset) -> CGFloat {
     switch offset {
     case let .known(value):
-        let clamped = min(value, ChatListV2HeaderMetrics.searchFold)
+        let clamped = min(value, ChatListV2HeaderMetrics.collapse)
         if abs(clamped) < 0.1 {
             return 0.0
         }
         return clamped
     case .unknown, .none:
-        return ChatListV2HeaderMetrics.searchFold
+        return ChatListV2HeaderMetrics.collapse
     }
 }
 
@@ -74,7 +79,7 @@ public func chatListV2ReleaseStops(offset: ChatListV2ScrollOffset, velocityPoint
         return false
     }
     let clipped = chatListV2HeaderInput(offset)
-    if clipped > 0.0 && clipped < ChatListV2HeaderMetrics.searchFold {
+    if clipped > 0.0 && clipped < ChatListV2HeaderMetrics.collapse && clipped != ChatListV2HeaderMetrics.searchFold {
         return true
     }
     if clipped < 0.0 && clipped > -storiesInset {
@@ -92,6 +97,14 @@ public func chatListV2SnapTarget(offset: ChatListV2ScrollOffset, storiesInset: C
             return 0.0
         } else {
             return ChatListV2HeaderMetrics.searchFold
+        }
+    }
+    // Bubbles: the large title snaps open or folded at its midpoint.
+    if clipped > ChatListV2HeaderMetrics.searchFold && clipped < ChatListV2HeaderMetrics.collapse {
+        if clipped < ChatListV2HeaderMetrics.searchFold + ChatListV2HeaderMetrics.largeTitleFold * 0.5 {
+            return ChatListV2HeaderMetrics.searchFold
+        } else {
+            return ChatListV2HeaderMetrics.collapse
         }
     }
     if clipped < 0.0 && clipped > -storiesInset {
@@ -187,7 +200,7 @@ public func chatListV2RestPin(offset: ChatListV2ScrollOffset, isMoving: Bool) ->
     guard case let .known(value) = offset else {
         return nil
     }
-    if value > 0.0 && value <= ChatListV2HeaderMetrics.searchFold + 0.5 {
+    if value > 0.0 && value <= ChatListV2HeaderMetrics.collapse + 0.5 {
         return value
     }
     return nil

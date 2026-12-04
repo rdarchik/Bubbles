@@ -226,18 +226,15 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                 
                 let action = item.controllerInteraction.canSetupReply(item.message)
                 strongSelf.currentSwipeAction = action
-                if case .none = action {
-                    return false
-                } else {
-                    return true
-                }
+                // Bubbles: a left swipe reveals the times even when reply is unavailable.
+                return true
             }
             return false
         }
         if let item = self.item {
             let _ = item
-            replyRecognizer.allowBothDirections = false//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
-            self.view.disablesInteractiveTransitionGestureRecognizer = false//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+            replyRecognizer.allowBothDirections = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+            self.view.disablesInteractiveTransitionGestureRecognizer = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
         }
         self.replyRecognizer = replyRecognizer
         self.view.addGestureRecognizer(replyRecognizer)
@@ -409,6 +406,11 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                 if dateHeaderAtBottom.hasTopic {
                     layoutInsets.top += layoutConstants.timestampHeaderHeight
                 }
+            }
+            // Bubbles: Delivered/Read under the newest own message.
+            let bubblesReceiptText = item.bubbleStyle == .bubble ? bubblesReceiptString(item: item, isNewest: dateHeaderAtBottom.bubblesIsNewest) : nil
+            if bubblesReceiptText != nil {
+                layoutInsets.bottom += bubblesReceiptHeight
             }
             
             var deliveryFailedInset: CGFloat = 0.0
@@ -673,8 +675,8 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                     strongSelf.appliedCurrentlyPlaying = isPlaying
                     strongSelf.appliedAutomaticDownload = automaticDownload
                     
-                    strongSelf.replyRecognizer?.allowBothDirections = false//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
-                    strongSelf.view.disablesInteractiveTransitionGestureRecognizer = false//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+                    strongSelf.replyRecognizer?.allowBothDirections = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+                    strongSelf.view.disablesInteractiveTransitionGestureRecognizer = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
                     
                     strongSelf.updateAccessibilityData(accessibilityData)
 
@@ -692,6 +694,7 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                         strongSelf.interactiveVideoNode.frame = videoFrame
                         videoApply(videoLayoutData, animation)
                     }
+                    strongSelf.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: videoFrame, item: item)
                     
                     if currentPlaying != isPlaying {
                         if isPlaying {
@@ -1086,6 +1089,8 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
     }
         
     private var playedSwipeToReplyHaptic = false
+    private var bubblesSwipeIsTimeReveal: Bool?
+
     @objc private func swipeToReplyGesture(_ recognizer: ChatSwipeToReplyRecognizer) {
         var offset: CGFloat = 0.0
         var leftOffset: CGFloat = 0.0
@@ -1101,6 +1106,7 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
         
         switch recognizer.state {
             case .began:
+                self.bubblesSwipeIsTimeReveal = nil
                 self.playedSwipeToReplyHaptic = false
                 self.currentSwipeToReplyTranslation = 0.0
                 if self.swipeToReplyFeedback == nil {
@@ -1109,6 +1115,17 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                 }
                 self.item?.controllerInteraction.cancelInteractiveKeyboardGestures()
             case .changed:
+                let bubblesRawTranslation = recognizer.translation(in: self.view)
+                if self.bubblesSwipeIsTimeReveal == nil, bubblesRawTranslation.x != 0.0 {
+                    self.bubblesSwipeIsTimeReveal = bubblesRawTranslation.x < 0.0
+                }
+                if self.bubblesSwipeIsTimeReveal == true {
+                    self.item?.controllerInteraction.bubblesTimeReveal(min(0.0, bubblesRawTranslation.x), false)
+                    return
+                }
+                if let currentSwipeAction = self.currentSwipeAction, case .none = currentSwipeAction {
+                    return
+                }
                 func rubberBandingOffset(offset: CGFloat, bandingStart: CGFloat) -> CGFloat {
                     let bandedOffset = offset - bandingStart
                     if offset < bandingStart {
@@ -1120,6 +1137,7 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                 }
             
                 var translation = recognizer.translation(in: self.view)
+                translation.x = max(0.0, translation.x)
                 if translation.x < 0.0 {
                     translation.x = max(-80.0, min(0.0, -rubberBandingOffset(offset: abs(translation.x), bandingStart: swipeOffset)))
                 } else {
@@ -1168,11 +1186,17 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                 }
             case .cancelled, .ended:
                 self.swipeToReplyFeedback = nil
+                if self.bubblesSwipeIsTimeReveal == true {
+                    self.bubblesSwipeIsTimeReveal = nil
+                    self.item?.controllerInteraction.bubblesTimeReveal(0.0, true)
+                    return
+                }
+                self.bubblesSwipeIsTimeReveal = nil
                 
                 let translation = recognizer.translation(in: self.view)
                 let gestureRecognized: Bool
                 if recognizer.allowBothDirections {
-                    gestureRecognized = abs(translation.x) > swipeOffset
+                    gestureRecognized = translation.x > swipeOffset
                 } else {
                     gestureRecognized = translation.x < -swipeOffset
                 }

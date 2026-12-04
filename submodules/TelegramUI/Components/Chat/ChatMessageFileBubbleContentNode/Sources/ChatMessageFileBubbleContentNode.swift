@@ -10,6 +10,7 @@ import AudioTranscriptionButtonComponent
 import ChatMessageDateAndStatusNode
 import ChatMessageBubbleContentNode
 import ChatMessageItemCommon
+import ChatMessageItem
 import ChatMessageInteractiveFileNode
 import ChatControllerInteraction
 
@@ -123,7 +124,7 @@ public class ChatMessageFileBubbleContentNode: ChatMessageBubbleContentNode {
             if let subject = item.associatedData.subject, case let .messageOptions(_, _, info) = subject, case .forward = info {
                 incoming = false
             }
-            let statusType: ChatMessageDateAndStatusType?
+            var statusType: ChatMessageDateAndStatusType?
             if case .customChatContents = item.associatedData.subject {
                 statusType = nil
             } else if item.message.timestamp == 0 {
@@ -147,6 +148,10 @@ public class ChatMessageFileBubbleContentNode: ChatMessageBubbleContentNode {
                 }
             }
             
+            if statusType != nil && bubblesHidesMessageTime(context: item.context, message: item.message, presentationData: item.presentationData, associatedData: item.associatedData, attributes: item.attributes) {
+                statusType = nil
+            }
+
             // Without bubbles a file sits on the page like text: on the text column, keeping half of the block gap above
             // and below it.
             let isBubbleless = item.bubbleStyle == .bubbleless

@@ -10,11 +10,11 @@ final class ChatListV2ScrollRulesTests: XCTestCase {
     }
 
     func test_headerInput_clampsAndSnapsNearZero() {
-        XCTAssertEqual(chatListV2HeaderInput(.known(120)), 54)
+        XCTAssertEqual(chatListV2HeaderInput(.known(120)), 106)
         XCTAssertEqual(chatListV2HeaderInput(.known(0.05)), 0)
         XCTAssertEqual(chatListV2HeaderInput(.known(-30)), -30)
-        XCTAssertEqual(chatListV2HeaderInput(.unknown), 54)
-        XCTAssertEqual(chatListV2HeaderInput(ChatListV2ScrollOffset.none), 54)
+        XCTAssertEqual(chatListV2HeaderInput(.unknown), 106)
+        XCTAssertEqual(chatListV2HeaderInput(ChatListV2ScrollOffset.none), 106)
     }
 
     func test_releaseStops_slowInsideFoldOrStrip() {

@@ -576,7 +576,8 @@ public struct PresentationChatBubbleSettings: Codable, Equatable {
     // Message text in New York instead of the system font, picked in Text Size (both modes).
     public var serifMessageFont: Bool
     
-    public static var `default`: PresentationChatBubbleSettings = PresentationChatBubbleSettings(mainRadius: 16, auxiliaryRadius: 8, mergeBubbleCorners: true)
+    // Bubbles: Messages-like bubbles, fully rounded also where a group's bubbles meet (Telegram: 16 / 8).
+    public static var `default`: PresentationChatBubbleSettings = PresentationChatBubbleSettings(mainRadius: 18, auxiliaryRadius: 18, mergeBubbleCorners: true)
     
     public init(mainRadius: Int32, auxiliaryRadius: Int32, mergeBubbleCorners: Bool, bubbleMode: Bool = true, bubblelessTheme: PresentationThemeReference? = nil, bubblelessAutomaticTheme: PresentationThemeReference? = nil, serifMessageFont: Bool = false) {
         self.mainRadius = mainRadius
@@ -721,7 +722,14 @@ public struct PresentationThemeSettings: Codable {
     #endif
 
     public static var defaultSettings: PresentationThemeSettings {
-        return PresentationThemeSettings(theme: .builtin(.dayClassic), themePreferredBaseTheme: [:], themeSpecificAccentColors: [:], themeSpecificChatWallpapers: [:], useSystemFont: defaultUseSystemFont, fontSize: .regular, listsFontSize: .regular, chatBubbleSettings: .default, automaticThemeSwitchSetting: AutomaticThemeSwitchSetting(force: false, trigger: .system, theme: .builtin(.night)), largeEmoji: true, reduceMotion: false)
+        // Bubbles: the Messages-like look out of the box. Day by day and Night by night, both on a plain background,
+        // with Bubbles' own blue outgoing bubbles. Still ordinary theme settings, so Appearance can change them.
+        let bubblesOutgoingBubbleColors: [UInt32] = [0x5280ff, 0x3361fa]
+        let themeSpecificAccentColors: [Int64: PresentationThemeAccentColor] = [
+            PresentationThemeReference.builtin(.day).index: PresentationThemeAccentColor(index: -1, baseColor: .custom, accentColor: 0x3361fa, bubbleColors: bubblesOutgoingBubbleColors),
+            PresentationThemeReference.builtin(.night).index: PresentationThemeAccentColor(index: -1, baseColor: .custom, accentColor: 0x3e88f7, bubbleColors: bubblesOutgoingBubbleColors, wallpaper: .color(0x000000))
+        ]
+        return PresentationThemeSettings(theme: .builtin(.day), themePreferredBaseTheme: [:], themeSpecificAccentColors: themeSpecificAccentColors, themeSpecificChatWallpapers: [:], useSystemFont: defaultUseSystemFont, fontSize: .regular, listsFontSize: .regular, chatBubbleSettings: .default, automaticThemeSwitchSetting: AutomaticThemeSwitchSetting(force: false, trigger: .system, theme: .builtin(.night)), largeEmoji: true, reduceMotion: false)
     }
     
     public init(theme: PresentationThemeReference, themePreferredBaseTheme: [Int64: TelegramBaseTheme], themeSpecificAccentColors: [Int64: PresentationThemeAccentColor], themeSpecificChatWallpapers: [Int64: TelegramWallpaper], useSystemFont: Bool, fontSize: PresentationFontSize, listsFontSize: PresentationFontSize, chatBubbleSettings: PresentationChatBubbleSettings, automaticThemeSwitchSetting: AutomaticThemeSwitchSetting, largeEmoji: Bool, reduceMotion: Bool) {

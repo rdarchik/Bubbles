@@ -212,6 +212,18 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
     private var modeTimeoutTimer: SwiftSignalKit.Timer?
     
     private let animationView: ComponentView<Empty>
+    
+    /// Bubbles: a static SF Symbol (a waveform, as in Messages; a camera in video mode) in the field's control gray
+    /// instead of the white mic animation. It is laid on the animation's view, which goes clear, so it follows every
+    /// transform the recording applies to that view.
+    public var bubblesSymbolIcon: Bool = false {
+        didSet {
+            if self.bubblesSymbolIcon != oldValue {
+                self.updateAnimation(previousMode: self.mode)
+            }
+        }
+    }
+    private var bubblesIconView: UIImageView?
     public var animationOutput: UIImageView? {
         didSet {
             if let view = self.animationView.view as? LottieComponent.View {
@@ -484,7 +496,7 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
                 animationName = "anim_micToVideo"
         }
 
-        let animationTintColor = self.useDarkTheme ? .white : self.theme.chat.inputPanel.panelControlColor
+        let animationTintColor: UIColor = self.bubblesSymbolIcon ? .clear : (self.useDarkTheme ? .white : self.theme.chat.inputPanel.panelControlColor)
         let _ = self.animationView.update(
             transition: .immediate,
             component: AnyComponent(LottieComponent(
@@ -504,6 +516,36 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
             }
             view.setMonochromaticEffect(tintColor: animationTintColor)
             view.frame = animationFrame
+            
+            if self.bubblesSymbolIcon {
+                let iconView: UIImageView
+                if let current = self.bubblesIconView {
+                    iconView = current
+                } else {
+                    iconView = UIImageView()
+                    iconView.contentMode = .center
+                    iconView.isUserInteractionEnabled = false
+                    self.bubblesIconView = iconView
+                }
+                if iconView.superview !== view {
+                    view.addSubview(iconView)
+                }
+                let symbolName: String
+                switch self.mode {
+                case .audio:
+                    symbolName = "waveform"
+                case .video:
+                    symbolName = "video"
+                }
+                iconView.image = UIImage(systemName: symbolName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.0, weight: .medium))?.withRenderingMode(.alwaysTemplate)
+                let controlColor = self.theme.chat.inputPanel.inputControlColor
+                iconView.tintColor = controlColor.withAlphaComponent(1.0)
+                iconView.alpha = controlColor.alpha
+                iconView.frame = CGRect(origin: CGPoint(), size: animationFrame.size)
+            } else if let iconView = self.bubblesIconView {
+                self.bubblesIconView = nil
+                iconView.removeFromSuperview()
+            }
             
             if previousMode != mode {
                 view.playOnce()

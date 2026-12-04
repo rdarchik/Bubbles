@@ -90,6 +90,8 @@ public final class ChatListHeaderComponent: Component {
     /// status island beside the bar (`ContainerViewLayout.navigationBarTrailingButtonsInset`). The title keeps
     /// centering on the bar.
     public let trailingButtonsInset: CGFloat
+    /// Bubbles: the small centered title's opacity; a large title below the row shows it only once folded.
+    public let primaryTitleAlpha: CGFloat
 
     public init(
         leftInset: CGFloat,
@@ -109,8 +111,10 @@ public final class ChatListHeaderComponent: Component {
         openStatusSetup: @escaping (UIView) -> Void,
         toggleIsLocked: @escaping () -> Void,
         sideColumnLength: CGFloat? = nil,
-        openSideColumnOverflow: ((UIView, [NavigationBarComponent.OverflowItem]) -> Void)? = nil
+        openSideColumnOverflow: ((UIView, [NavigationBarComponent.OverflowItem]) -> Void)? = nil,
+        primaryTitleAlpha: CGFloat = 1.0
     ) {
+        self.primaryTitleAlpha = primaryTitleAlpha
         self.leftInset = leftInset
         self.rightInset = rightInset
         self.trailingButtonsInset = trailingButtonsInset
@@ -175,6 +179,9 @@ public final class ChatListHeaderComponent: Component {
             return false
         }
         if lhs.sideColumnLength != rhs.sideColumnLength {
+            return false
+        }
+        if lhs.primaryTitleAlpha != rhs.primaryTitleAlpha {
             return false
         }
         return true
@@ -563,6 +570,8 @@ public final class ChatListHeaderComponent: Component {
                     storyListNormalAlpha = min(1.0, max(0.0, component.storiesFraction))
                 }
                 #endif
+                // Bubbles: pulling the stories open shows the list whatever the large title does.
+                storyListNormalAlpha *= max(component.primaryTitleAlpha, min(1.0, max(0.0, component.storiesFraction)))
                 let storyListAlpha: CGFloat = pow(1.0 - component.secondaryTransition, 2.0) * storyListNormalAlpha
                 storyListTransition.setAlpha(view: storyPeerListComponentView, alpha: storyListAlpha)
             }

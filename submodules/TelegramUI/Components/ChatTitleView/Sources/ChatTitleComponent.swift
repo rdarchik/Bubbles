@@ -173,6 +173,60 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
     public func animateLayoutTransition() {
     }
 
+    // MARK: Bubbles — Messages-style header: the peer's avatar centered in the bar's row, the name pill under it.
+
+    /// The avatar's side.
+    public static let bubblesAvatarSize: CGFloat = 56.0
+    /// How much the pill overlaps the avatar's bottom, as in Messages.
+    public static let bubblesPillOverlap: CGFloat = 8.0
+    /// What the bar grows by to hold the pill under the avatar.
+    public static let bubblesExtraHeight: CGFloat = 48.0
+
+    private var bubblesAvatarNode: AvatarNode?
+
+    public var hasBubblesAvatar: Bool {
+        return self.bubblesAvatarNode != nil
+    }
+
+    public func setBubblesAvatar(context: AccountContext, theme: PresentationTheme, peer: EnginePeer?, overrideImage: AvatarNodeImageOverride?, synchronousLoad: Bool) {
+        let avatarNode: AvatarNode
+        if let current = self.bubblesAvatarNode {
+            avatarNode = current
+        } else {
+            avatarNode = AvatarNode(font: avatarPlaceholderFont(size: 22.0))
+            avatarNode.view.isUserInteractionEnabled = true
+            avatarNode.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.bubblesAvatarTapped)))
+            self.bubblesAvatarNode = avatarNode
+            self.insertSubview(avatarNode.view, at: 0)
+        }
+        let size = ChatNavigationBarTitleView.bubblesAvatarSize
+        avatarNode.setPeer(context: context, theme: theme, peer: peer, overrideImage: overrideImage, emptyColor: theme.list.mediaPlaceholderColor, synchronousLoad: synchronousLoad, displayDimensions: CGSize(width: size, height: size))
+    }
+
+    public func removeBubblesAvatar() {
+        if let avatarNode = self.bubblesAvatarNode {
+            self.bubblesAvatarNode = nil
+            avatarNode.view.removeFromSuperview()
+        }
+    }
+
+    @objc private func bubblesAvatarTapped() {
+        self.lastTapTime = CACurrentMediaTime()
+        self.tapAction?()
+    }
+
+    override public func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        if super.point(inside: point, with: event) {
+            return true
+        }
+        for subview in self.subviews where !subview.isHidden && subview.alpha > 0.01 {
+            if subview.frame.contains(point) {
+                return true
+            }
+        }
+        return false
+    }
+
     /// The header's glass pill: in a navigation transition it is the bar's second right platter, which the transition
     /// draws (showing what it shows, lent live) while this view hides it.
     public var glassPillFrame: CGRect? {
@@ -325,7 +379,17 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                     self.addSubview(titleView)
                 }
                 (titleView as? ChatTitleComponent.View)?.isGlassPillDetached = self.isGlassPillDetached
-                transition.setFrame(view: titleView, frame: CGRect(origin: CGPoint(), size: titleSize))
+                // Bubbles: the bar centres this view on its row; with an avatar the avatar takes the row's top and the
+                // pill hangs below it.
+                var titleY: CGFloat = 0.0
+                if let avatarNode = self.bubblesAvatarNode {
+                    let rowOriginY = floorToScreenPixels((availableSize.height - titleSize.height) / 2.0)
+                    let avatarSize = ChatNavigationBarTitleView.bubblesAvatarSize
+                    let avatarY: CGFloat = -rowOriginY - 4.0
+                    titleY = avatarY + avatarSize - ChatNavigationBarTitleView.bubblesPillOverlap
+                    transition.containedViewLayoutTransition.updateFrame(node: avatarNode, frame: CGRect(origin: CGPoint(x: floorToScreenPixels((titleSize.width - avatarSize) / 2.0), y: avatarY), size: CGSize(width: avatarSize, height: avatarSize)))
+                }
+                transition.setFrame(view: titleView, frame: CGRect(origin: CGPoint(x: 0.0, y: titleY), size: titleSize))
             }
             return titleSize
         } else {

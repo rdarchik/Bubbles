@@ -377,6 +377,9 @@ public final class ChatControllerInteraction: ChatControllerInteractionProtocol 
     public var playNextOutgoingGift: Bool = false
     public var recommendedChannelsOpenUp: Bool = false
     public var enableFullTranslucency: Bool = true
+    /// Bubbles: a swipe left on a message slides the whole list to show every message's time (Messages). The offset
+    /// is negative while dragging; `ended` springs it back.
+    public var bubblesTimeReveal: (_ offset: CGFloat, _ ended: Bool) -> Void = { _, _ in }
     public var chatIsRotated: Bool = true
     public var canReadHistory: Bool = false
     public var summarizedMessageIds: Set<EngineMessage.Id> = Set()

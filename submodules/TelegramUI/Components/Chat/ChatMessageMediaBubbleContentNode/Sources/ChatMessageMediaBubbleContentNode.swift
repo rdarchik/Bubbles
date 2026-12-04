@@ -12,6 +12,7 @@ import ChatControllerInteraction
 import ChatMessageDateAndStatusNode
 import ChatMessageBubbleContentNode
 import ChatMessageItemCommon
+import ChatMessageItem
 import ChatMessageInteractiveMediaNode
 import ChatControllerInteraction
 import InvisibleInkDustNode
@@ -380,7 +381,7 @@ public class ChatMessageMediaBubbleContentNode: ChatMessageBubbleContentNode {
             }
             let dateText = stringForMessageTimestampStatus(context: item.context, message: EngineMessage(item.message), dateTimeFormat: item.presentationData.dateTimeFormat, nameDisplayOrder: item.presentationData.nameDisplayOrder, strings: item.presentationData.strings, format: dateFormat, associatedData: item.associatedData)
 
-            let statusType: ChatMessageDateAndStatusType?
+            var statusType: ChatMessageDateAndStatusType?
             if case .customChatContents = item.associatedData.subject {
                 statusType = nil
             } else if item.message.timestamp == 0 {
@@ -404,6 +405,10 @@ public class ChatMessageMediaBubbleContentNode: ChatMessageBubbleContentNode {
                 default:
                     statusType = nil
                 }
+            }
+
+            if statusType != nil && bubblesHidesMessageTime(context: item.context, message: item.message, presentationData: item.presentationData, associatedData: item.associatedData, attributes: item.attributes) {
+                statusType = nil
             }
 
             var isReplyThread = false

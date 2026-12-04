@@ -282,6 +282,10 @@ func rightNavigationButtonForChatInterfaceState(context: AccountContext, present
         }
     }
 
+    // Bubbles: a peer chat shows its avatar above the name pill (Messages), not as a right button.
+    if case .peer = presentationInterfaceState.chatLocation, sideListKind == nil {
+        return nil
+    }
     return chatInfoNavigationButton
 }
 

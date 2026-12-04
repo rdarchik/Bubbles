@@ -417,6 +417,12 @@ extension ChatControllerImpl {
                 }
                 
                 var (buttons, allButtons, initialButton) = buttonsAndInitialButton
+                if let bubblesButton = strongSelf.bubblesAttachInitialButton {
+                    strongSelf.bubblesAttachInitialButton = nil
+                    if buttons.contains(bubblesButton) {
+                        initialButton = bubblesButton
+                    }
+                }
                 if !isEditingMessage {
                     if !premiumGiftOptions.isEmpty {
                         buttons.insert(.gift, at: 1)
