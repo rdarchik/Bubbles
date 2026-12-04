@@ -2095,6 +2095,10 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
         } else if case .secretTimeout = state {
             showBlobs = true
         }
+        // Bubbles: the play glyph has no disc, so Telegram's level blobs around it would only leave a ghost ring.
+        if bubblesVoiceStyle && isVoice {
+            showBlobs = false
+        }
         if showBlobs, isVoice, self.playbackAudioLevelNode == nil, effectsEnabled {
             let blobFrame = progressFrame.insetBy(dx: -12.0, dy: -12.0)
             let playbackAudioLevelNode = VoiceBlobNode(
