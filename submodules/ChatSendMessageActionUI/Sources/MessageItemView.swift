@@ -341,6 +341,15 @@ final class MessageItemView: UIView {
         }
         
         let themeGraphics = PresentationResourcesChat.principalGraphics(theme: presentationData.theme, wallpaper: presentationData.chatWallpaper, bubbleCorners: presentationData.chatBubbleCorners)
+        // Bubbles: fill the preview with the bubble's own colour; the wallpaper's bubble gradient is not drawn here, so
+        // the preview showed only an outline.
+        if presentationData.chatBubbleCorners.bubbleMode {
+            let fill = presentationData.theme.chat.message.outgoing.bubble.withWallpaper.fill
+            self.backgroundWallpaperNode.solidFill = fill.first
+        }
+        // Its image is knocked out against the wallpaper (an opaque rectangle with only the outline) when the wallpaper
+        // is meant to draw the bubble; the backdrop's masked fill above is the bubble here.
+        self.backgroundNode.view.isHidden = presentationData.chatBubbleCorners.bubbleMode
         self.backgroundWallpaperNode.setType(
             type: .outgoing(.None),
             theme: chatTheme,

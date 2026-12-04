@@ -178,6 +178,8 @@ final class ChatSendMessageContextScreenComponent: Component {
         private var internalWallpaperBackgroundNode: WallpaperBackgroundNode?
         private var actionsStackNode: ContextControllerActionsStackNode?
         private var reactionContextNode: ReactionContextNode?
+        // Bubbles: Messages' "Send with Effect" list, in place of the effects strip.
+        private var bubblesEffectListView: BubblesEffectListView?
         
         private let scrollView: UIScrollView
         
@@ -1396,6 +1398,46 @@ final class ChatSendMessageContextScreenComponent: Component {
                     reactionContextNode.animateIn(from: reactionsAnchorRect)
                 } else if self.presentationAnimationState.key == .animatedOut && previousAnimationState.key == .animatedIn {
                     reactionContextNode.animateOut(to: nil, animatingOutToReaction: false)
+                }
+                
+                // Bubbles: the effects as Messages lists them — named rows beside the message — rather than a strip.
+                let isRussian = presentationData.strings.baseLanguageCode.hasPrefix("ru") || presentationData.strings.baseLanguageCode.hasPrefix("uk")
+                var bubblesItems: [BubblesEffectListView.Item] = []
+                if presentationData.chatBubbleCorners.bubbleMode, isMessageVisible, mediaPreview == nil, let availableMessageEffects = component.availableMessageEffects {
+                    for effect in availableMessageEffects.messageEffects {
+                        if effect.isPremium && !component.isPremium {
+                            continue
+                        }
+                        guard let title = BubblesEffectListView.title(emoticon: effect.emoticon, isRussian: isRussian) else {
+                            continue
+                        }
+                        if bubblesItems.contains(where: { $0.title == title }) {
+                            continue
+                        }
+                        bubblesItems.append(BubblesEffectListView.Item(id: effect.id, emoji: effect.emoticon, title: title))
+                    }
+                }
+                if !bubblesItems.isEmpty {
+                    reactionContextNode.view.isHidden = true
+                    let listView: BubblesEffectListView
+                    if let current = self.bubblesEffectListView {
+                        listView = current
+                    } else {
+                        listView = BubblesEffectListView()
+                        listView.alpha = 0.0
+                        self.bubblesEffectListView = listView
+                        self.addSubview(listView)
+                    }
+                    listView.selected = { [weak self] item in
+                        guard let self, let reactionContextNode = self.reactionContextNode else {
+                            return
+                        }
+                        reactionContextNode.reactionSelected?(.custom(fileId: item.id, file: nil), false)
+                    }
+                    listView.frame = CGRect(origin: .zero, size: availableSize)
+                    let accent = presentationData.theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? presentationData.theme.list.itemAccentColor
+                    listView.update(items: bubblesItems, selectedId: self.selectedMessageEffect?.id, title: isRussian ? "Отправить с эффектом" : "Send with Effect", accentColor: accent, width: availableSize.width, titleY: environment.fullStatusBarHeight + 8.0, rightX: messageItemFrame.maxX, bottomY: messageItemFrame.minY - 16.0)
+                    transition.setAlpha(view: listView, alpha: self.presentationAnimationState.key == .animatedIn ? 1.0 : 0.0)
                 }
             }
             if case .animatedOut = self.presentationAnimationState {
