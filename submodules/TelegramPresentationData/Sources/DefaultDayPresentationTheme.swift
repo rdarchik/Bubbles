@@ -360,9 +360,10 @@ public func customizeDefaultDayTheme(theme: PresentationTheme, editing: Bool, ti
             actionControlFillColor: bubblesActionControlColor(accentColor),
             actionControlForegroundColor: bubblesActionControlColor(accentColor) == accentColor ? nil : UIColor(rgb: 0xffffff),
             mediaRecordingControl: chat.inputPanel.mediaRecordingControl.withUpdated(
-                buttonColor: bubblesActionControlColor(accentColor),
-                micLevelColor: bubblesActionControlColor(accentColor)?.withAlphaComponent(0.2),
-                activeIconColor: bubblesActionControlColor(accentColor) == accentColor ? nil : UIColor(rgb: 0xffffff)
+                // Bubbles: recording is red, as in Messages (the round video's circle; the voice one is hidden).
+                buttonColor: UIColor(rgb: 0xff3b30),
+                micLevelColor: UIColor(rgb: 0xff3b30).withAlphaComponent(0.2),
+                activeIconColor: UIColor(rgb: 0xffffff)
             )
         ),
         historyNavigation: chat.historyNavigation.withUpdated(

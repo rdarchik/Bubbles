@@ -4700,9 +4700,11 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
             return
         }
-        // While the press is held, Telegram's circle stays under the finger (release sends, up locks, left cancels);
-        // once locked the pill's own stop takes over.
-        self.mediaActionButtons.micButton.bubblesHidesPresentation = isLocked
+        // Telegram's big circle never shows: the pill stands in for it. The held press still works as Telegram's
+        // (release sends, up locks, left cancels) — the mic button tracks it, not the circle — and once locked the
+        // pill's own stop takes over.
+        let _ = isLocked
+        self.mediaActionButtons.micButton.bubblesHidesPresentation = true
         let pill: BubblesRecordingPillView
         var isNew = false
         if let current = self.bubblesRecordingPill {
