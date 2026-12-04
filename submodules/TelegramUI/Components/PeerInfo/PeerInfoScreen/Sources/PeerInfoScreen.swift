@@ -171,6 +171,7 @@ enum PeerInfoSettingsSection {
     case stories
     case savedMessages
     case recentCalls
+    case archivedChats
     case contacts
     case devices
     case chatFolders

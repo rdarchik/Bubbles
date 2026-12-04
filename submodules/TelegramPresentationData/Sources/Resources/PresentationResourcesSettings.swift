@@ -145,6 +145,21 @@ public struct PresentationResourcesSettings {
             }
         }
     }()
+    /// Bubbles: Archived Chats, moved from the chat list into Settings: an archive box on grey, as the archive's avatar.
+    public static let archivedChats: UIImage? = {
+        let size = CGSize(width: 30.0, height: 30.0)
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { rendererContext in
+            UIBezierPath(roundedRect: CGRect(origin: CGPoint(), size: size), cornerRadius: 7.0).addClip()
+            UIColor(rgb: 0x8e8e93).setFill()
+            rendererContext.fill(CGRect(origin: CGPoint(), size: size))
+            if let symbol = UIImage(systemName: "archivebox.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14.0, weight: .semibold))?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+                let symbolSize = symbol.size
+                symbol.draw(in: CGRect(x: floor((size.width - symbolSize.width) * 0.5), y: floor((size.height - symbolSize.height) * 0.5), width: symbolSize.width, height: symbolSize.height))
+            }
+        }
+    }()
     public static let appearance = renderSettingsIcon(name: "Item List/Icons/Appearance", backgroundColors: [colorLightBlue])
     public static let language = renderSettingsIcon(name: "Item List/Icons/Language", backgroundColors: [colorPurple])
     public static let powerSaving = renderSettingsIcon(name: "Item List/Icons/PowerSaving", backgroundColors: [colorOrange])

@@ -230,6 +230,10 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 2, text: presentationData.strings.CallSettings_RecentCalls, icon: PresentationResourcesSettings.recentCalls, action: {
         interaction.openSettings(.recentCalls)
     }))
+    // Bubbles: the archive lives here, not at the top of the chat list.
+    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 30, text: presentationData.strings.ChatList_ArchivedChatsTitle, icon: PresentationResourcesSettings.archivedChats, action: {
+        interaction.openSettings(.archivedChats)
+    }))
     // Premium from the settings data's own account peer, which rebuilds these rows: `context.isPremium` follows it later,
     // so a purchase made here would leave Contacts' row out while the tab bar already swapped Contacts for News.
     var isAccountPremium = context.isPremium
