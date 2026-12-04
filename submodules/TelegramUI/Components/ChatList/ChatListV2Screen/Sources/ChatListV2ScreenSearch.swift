@@ -129,6 +129,8 @@ extension ChatListV2Screen {
                 }, fieldStyle: placeholderNode?.fieldStyle ?? .modern, searchBarIsExternal: bubblesSearchBar != nil)
                 if let bubblesSearchBar {
                     v2SearchDisplayController.setSearchBar(bubblesSearchBar)
+                    // The same gap as between the field and its close button.
+                    contentNode.bubblesFiltersBottomSpacing = 8.0
                 }
                 self.v2SearchDisplayController = v2SearchDisplayController
                 self.componentView?.setPagesAccessibilityHidden(true)

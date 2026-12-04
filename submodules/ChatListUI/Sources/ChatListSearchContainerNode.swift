@@ -133,6 +133,8 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
     private let edgeEffectView: EdgeEffectView
     
     private let filterContainerNode: ChatListSearchFiltersContainerNode
+    /// Bubbles: extra room between the filters and the search field under them (the tab bar's field at the bottom).
+    public var bubblesFiltersBottomSpacing: CGFloat = 0.0
     private let paneContainerNode: ChatListSearchPaneContainerNode
     private var selectionPanelNode: ChatListSearchMessageSelectionPanelNode?
     
@@ -851,6 +853,7 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
         if self.stateValue.selectedMessageIds != nil {
             filtersInsets.bottom += 48.0
         }
+        filtersInsets.bottom += self.bubblesFiltersBottomSpacing
         let height: CGFloat = 40.0
         let minY = layout.size.height - filtersInsets.bottom - height
         let sideInsets = layout.sideInsets(forBandFrom: minY, to: minY + height)
