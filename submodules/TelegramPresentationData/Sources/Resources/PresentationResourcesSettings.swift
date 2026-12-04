@@ -127,7 +127,8 @@ public struct PresentationResourcesSettings {
     public static let notifications = renderSettingsIcon(name: "Item List/Icons/Notifications", backgroundColors: [colorRed])
     public static let security = renderSettingsIcon(name: "Item List/Icons/Privacy", backgroundColors: [colorGray])
     public static let dataAndStorage = renderSettingsIcon(name: "Item List/Icons/Data", backgroundColors: [colorGreen])
-    /// Bubbles' own settings: two speech bubbles on the app's blue.
+    /// Bubbles' own settings: the app icon (Telegram/Telegram-iOS/Bubbles.icon), a white bubble with a green plane on
+    /// green, drawn from its 180pt artwork.
     public static let bubbles: UIImage? = {
         let size = CGSize(width: 30.0, height: 30.0)
         let format = UIGraphicsImageRendererFormat()
@@ -135,14 +136,43 @@ public struct PresentationResourcesSettings {
         return UIGraphicsImageRenderer(size: size, format: format).image { rendererContext in
             let context = rendererContext.cgContext
             UIBezierPath(roundedRect: CGRect(origin: CGPoint(), size: size), cornerRadius: 7.0).addClip()
-            let colors = [UIColor(rgb: 0x5280ff).cgColor, UIColor(rgb: 0x3361fa).cgColor] as CFArray
+            let colors = [UIColor(rgb: 0x5bf675).cgColor, UIColor(rgb: 0x0cbd2a).cgColor] as CFArray
             if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.0, 1.0]) {
                 context.drawLinearGradient(gradient, start: CGPoint(), end: CGPoint(x: 0.0, y: size.height), options: [])
             }
-            if let symbol = UIImage(systemName: "bubble.left.and.bubble.right.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13.0, weight: .semibold))?.withTintColor(.white, renderingMode: .alwaysOriginal) {
-                let symbolSize = symbol.size
-                symbol.draw(in: CGRect(x: floor((size.width - symbolSize.width) * 0.5), y: floor((size.height - symbolSize.height) * 0.5), width: symbolSize.width, height: symbolSize.height))
-            }
+            let bubble = UIBezierPath()
+            bubble.move(to: CGPoint(x: 90, y: 42))
+            bubble.addCurve(to: CGPoint(x: 34, y: 87), controlPoint1: CGPoint(x: 59, y: 42), controlPoint2: CGPoint(x: 34, y: 62))
+            bubble.addCurve(to: CGPoint(x: 55, y: 122), controlPoint1: CGPoint(x: 34, y: 101), controlPoint2: CGPoint(x: 42, y: 114))
+            bubble.addCurve(to: CGPoint(x: 44, y: 142), controlPoint1: CGPoint(x: 54, y: 130), controlPoint2: CGPoint(x: 50, y: 137))
+            bubble.addCurve(to: CGPoint(x: 72, y: 132), controlPoint1: CGPoint(x: 55, y: 142), controlPoint2: CGPoint(x: 65, y: 138))
+            bubble.addCurve(to: CGPoint(x: 90, y: 134), controlPoint1: CGPoint(x: 78, y: 133), controlPoint2: CGPoint(x: 84, y: 134))
+            bubble.addCurve(to: CGPoint(x: 146, y: 87), controlPoint1: CGPoint(x: 121, y: 134), controlPoint2: CGPoint(x: 146, y: 114))
+            bubble.addCurve(to: CGPoint(x: 90, y: 42), controlPoint1: CGPoint(x: 146, y: 60), controlPoint2: CGPoint(x: 121, y: 42))
+            bubble.close()
+            let plane = UIBezierPath()
+            plane.move(to: CGPoint(x: 62, y: 86))
+            plane.addLine(to: CGPoint(x: 114, y: 65))
+            plane.addCurve(to: CGPoint(x: 118, y: 69), controlPoint1: CGPoint(x: 117, y: 64), controlPoint2: CGPoint(x: 119, y: 66))
+            plane.addLine(to: CGPoint(x: 109, y: 110))
+            plane.addCurve(to: CGPoint(x: 103, y: 112), controlPoint1: CGPoint(x: 108, y: 113), controlPoint2: CGPoint(x: 105, y: 114))
+            plane.addLine(to: CGPoint(x: 89, y: 102))
+            plane.addLine(to: CGPoint(x: 82, y: 109))
+            plane.addCurve(to: CGPoint(x: 79, y: 108), controlPoint1: CGPoint(x: 81, y: 110), controlPoint2: CGPoint(x: 79, y: 110))
+            plane.addLine(to: CGPoint(x: 80, y: 97))
+            plane.addLine(to: CGPoint(x: 105, y: 74))
+            plane.addLine(to: CGPoint(x: 74, y: 93))
+            plane.addLine(to: CGPoint(x: 62, y: 89))
+            plane.addCurve(to: CGPoint(x: 62, y: 86), controlPoint1: CGPoint(x: 59, y: 88), controlPoint2: CGPoint(x: 59, y: 86))
+            plane.close()
+            let scale = size.width / 180.0
+            let transform = CGAffineTransform(scaleX: scale, y: scale)
+            bubble.apply(transform)
+            plane.apply(transform)
+            UIColor.white.setFill()
+            bubble.fill()
+            UIColor(rgb: 0x16c93a).setFill()
+            plane.fill()
         }
     }()
     /// Bubbles: Archived Chats, moved from the chat list into Settings: an archive box on grey, as the archive's avatar.
