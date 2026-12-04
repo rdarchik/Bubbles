@@ -246,7 +246,7 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
                 var titleText: [CompositeTextNode.Component] = []
                 if let peer = message?.peers[strongSelf.messageId.peerId] as? TelegramChannel, case .broadcast = peer.info {
                     let icon: UIImage?
-                    icon = generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/PanelTextChannelIcon"), color: theme.chat.inputPanel.panelControlAccentColor)
+                    icon = generateTintedImage(image: UIImage(bundleImageName: "Chat/Input/Accessory Panels/PanelTextChannelIcon"), color: theme.chat.inputPanel.secondaryTextColor)
                     
                     if let icon {
                         let rawString: PresentationStrings.FormattedString
@@ -260,31 +260,31 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
                             
                             let rawNsString = rawString.string as NSString
                             if nameRange.range.lowerBound != 0 {
-                                titleText.append(.text(NSAttributedString(string: rawNsString.substring(with: NSRange(location: 0, length: nameRange.range.lowerBound)), font: Font.medium(15.0), textColor: strongSelf.theme.chat.inputPanel.panelControlAccentColor)))
+                                titleText.append(.text(NSAttributedString(string: rawNsString.substring(with: NSRange(location: 0, length: nameRange.range.lowerBound)), font: Font.medium(13.0), textColor: strongSelf.theme.chat.inputPanel.secondaryTextColor)))
                             }
                             titleText.append(.icon(icon, .zero))
-                            titleText.append(.text(NSAttributedString(string: peer.debugDisplayTitle, font: Font.medium(15.0), textColor: strongSelf.theme.chat.inputPanel.panelControlAccentColor)))
+                            titleText.append(.text(NSAttributedString(string: peer.debugDisplayTitle, font: Font.medium(13.0), textColor: strongSelf.theme.chat.inputPanel.secondaryTextColor)))
                             
                             if nameRange.range.upperBound != rawNsString.length {
-                                titleText.append(.text(NSAttributedString(string: rawNsString.substring(with: NSRange(location: nameRange.range.upperBound, length: rawNsString.length - nameRange.range.upperBound)), font: Font.medium(15.0), textColor: strongSelf.theme.chat.inputPanel.panelControlAccentColor)))
+                                titleText.append(.text(NSAttributedString(string: rawNsString.substring(with: NSRange(location: nameRange.range.upperBound, length: rawNsString.length - nameRange.range.upperBound)), font: Font.medium(13.0), textColor: strongSelf.theme.chat.inputPanel.secondaryTextColor)))
                             }
                         } else {
-                            titleText.append(.text(NSAttributedString(string: rawString.string, font: Font.medium(15.0), textColor: strongSelf.theme.chat.inputPanel.panelControlAccentColor)))
+                            titleText.append(.text(NSAttributedString(string: rawString.string, font: Font.medium(13.0), textColor: strongSelf.theme.chat.inputPanel.secondaryTextColor)))
                         }
                     }
                 } else {
                     if case .todoItem = strongSelf.innerSubject {
                         let string = strongSelf.strings.Chat_ReplyPanel_ReplyToTodoItem
-                        titleText = [.text(NSAttributedString(string: string, font: Font.medium(15.0), textColor: strongSelf.theme.chat.inputPanel.panelControlAccentColor))]
+                        titleText = [.text(NSAttributedString(string: string, font: Font.medium(13.0), textColor: strongSelf.theme.chat.inputPanel.secondaryTextColor))]
                     } else if case .pollOption = strongSelf.innerSubject {
                         let string = strongSelf.strings.Chat_ReplyPanel_ReplyToPollOption
-                        titleText = [.text(NSAttributedString(string: string, font: Font.medium(15.0), textColor: strongSelf.theme.chat.inputPanel.panelControlAccentColor))]
+                        titleText = [.text(NSAttributedString(string: string, font: Font.medium(13.0), textColor: strongSelf.theme.chat.inputPanel.secondaryTextColor))]
                     } else if let _ = strongSelf.quote {
                         let string = strongSelf.strings.Chat_ReplyPanel_ReplyToQuoteBy(authorName).string
-                        titleText = [.text(NSAttributedString(string: string, font: Font.medium(15.0), textColor: strongSelf.theme.chat.inputPanel.panelControlAccentColor))]
+                        titleText = [.text(NSAttributedString(string: string, font: Font.medium(13.0), textColor: strongSelf.theme.chat.inputPanel.secondaryTextColor))]
                     } else {
                         let string = strongSelf.strings.Conversation_ReplyMessagePanelTitle(authorName).string
-                        titleText = [.text(NSAttributedString(string: string, font: Font.medium(15.0), textColor: strongSelf.theme.chat.inputPanel.panelControlAccentColor))]
+                        titleText = [.text(NSAttributedString(string: string, font: Font.medium(13.0), textColor: strongSelf.theme.chat.inputPanel.secondaryTextColor))]
                     }
                     
                     if strongSelf.messageId.peerId != strongSelf.chatPeerId {
@@ -295,9 +295,9 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
                             } else {
                                 icon = UIImage(bundleImageName: "Chat/Input/Accessory Panels/PanelTextGroupIcon")
                             }
-                            if let iconImage = generateTintedImage(image: icon, color: strongSelf.theme.chat.inputPanel.panelControlAccentColor) {
+                            if let iconImage = generateTintedImage(image: icon, color: strongSelf.theme.chat.inputPanel.secondaryTextColor) {
                                 titleText.append(.icon(iconImage, .zero))
-                                titleText.append(.text(NSAttributedString(string: peer.debugDisplayTitle, font: Font.medium(15.0), textColor: theme.chat.inputPanel.panelControlAccentColor)))
+                                titleText.append(.text(NSAttributedString(string: peer.debugDisplayTitle, font: Font.medium(13.0), textColor: theme.chat.inputPanel.secondaryTextColor)))
                             }
                         }
                     }
@@ -418,10 +418,10 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
                 switch item {
                 case let .text(text):
                     let updatedText = NSMutableAttributedString(attributedString: text)
-                    updatedText.addAttribute(.foregroundColor, value: theme.chat.inputPanel.panelControlAccentColor, range: NSRange(location: 0, length: updatedText.length))
+                    updatedText.addAttribute(.foregroundColor, value: theme.chat.inputPanel.secondaryTextColor, range: NSRange(location: 0, length: updatedText.length))
                     return .text(updatedText)
                 case let .icon(icon, offset):
-                    if let iconImage = generateTintedImage(image: icon, color: theme.chat.inputPanel.panelControlAccentColor) {
+                    if let iconImage = generateTintedImage(image: icon, color: theme.chat.inputPanel.secondaryTextColor) {
                         return .icon(iconImage, offset)
                     } else {
                         return .icon(icon, offset)
@@ -451,7 +451,9 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
         
         let bounds = CGRect(origin: CGPoint(), size: CGSize(width: size.width, height: 45.0))
         let leftInset: CGFloat = 55.0 + inset
-        let textLineInset: CGFloat = 10.0
+        // Bubbles: no accent line; the caption and text start where it was.
+        let textLineInset: CGFloat = 0.0
+        self.lineNode.isHidden = true
         let rightInset: CGFloat = 55.0
         let textRightInset: CGFloat = 20.0
         
@@ -479,11 +481,11 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
         
         let titleSize = self.titleNode.update(constrainedSize: CGSize(width: bounds.size.width - leftInset - textLineInset - rightInset - textRightInset - imageTextInset, height: bounds.size.height))
         if self.titleNode.supernode == self {
-            self.titleNode.frame = CGRect(origin: CGPoint(x: leftInset + textLineInset + imageTextInset, y: 7.0), size: titleSize)
+            self.titleNode.frame = CGRect(origin: CGPoint(x: leftInset + textLineInset + imageTextInset, y: 8.0), size: titleSize)
         }
         
         let textSize = self.textNode.updateLayout(CGSize(width: bounds.size.width - leftInset - textLineInset - rightInset - textRightInset - imageTextInset, height: bounds.size.height))
-        let textFrame = CGRect(origin: CGPoint(x: leftInset + textLineInset + imageTextInset - self.textNode.insets.left, y: 25.0 - self.textNode.insets.top), size: textSize)
+        let textFrame = CGRect(origin: CGPoint(x: leftInset + textLineInset + imageTextInset - self.textNode.insets.left, y: 24.0 - self.textNode.insets.top), size: textSize)
         if self.textNode.supernode == self {
             self.textNode.frame = textFrame
         }
