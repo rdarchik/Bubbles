@@ -881,12 +881,14 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         let size = view.update(reactions: reactions, fillColor: fillColor, strokeColor: theme.list.plainBackgroundColor, textColor: textColor, incoming: incoming)
         let x: CGFloat
         // Over the corner away from the tail, mostly outside the bubble, its tail dots on the bubble's edge.
+        // The pill sits outside the bubble, only its inner end (and the tail dots) on the bubble's edge.
+        let edgeOverlap: CGFloat = 14.0
         if incoming {
-            x = anchorFrame.maxX - size.width + 22.0
+            x = anchorFrame.maxX - edgeOverlap - BubblesTapbackView.tailWidth
         } else {
-            x = anchorFrame.minX - 22.0
+            x = anchorFrame.minX + edgeOverlap - (size.width - BubblesTapbackView.tailWidth)
         }
-        let frame = CGRect(origin: CGPoint(x: x, y: anchorFrame.minY - bubblesTapbackTopInset - 4.0), size: size)
+        let frame = CGRect(origin: CGPoint(x: x, y: anchorFrame.minY - BubblesTapbackView.height + 3.0), size: size)
         if isNew {
             view.frame = frame
         } else {

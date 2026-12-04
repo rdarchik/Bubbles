@@ -4691,6 +4691,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         guard let recorder else {
             self.mediaActionButtons.micButton.bubblesHidesPresentation = false
+            self.bubblesSetComposerHidden(false)
             if let pill = self.bubblesRecordingPill {
                 self.bubblesRecordingPill = nil
                 pill.animateOut(completion: { [weak pill] in
@@ -4712,24 +4713,33 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 self?.mediaActionButtons.micButton.micButtonInteractionStopped()
             }
             self.bubblesRecordingPill = pill
-            self.view.addSubview(pill)
+            // In the glass container, so it merges and refracts as the field it replaces.
+            self.glassBackgroundContainer.contentView.addSubview(pill)
             isNew = true
         }
-        let isDark = interfaceState.theme.overallDarkAppearance
-        pill.update(
-            recorder: recorder,
-            showsStop: isLocked,
-            backgroundColor: isDark ? UIColor(white: 0.19, alpha: 1.0) : UIColor(white: 0.95, alpha: 1.0),
-            strokeColor: isDark ? UIColor(white: 1.0, alpha: 0.12) : UIColor(white: 0.0, alpha: 0.08)
-        )
+        let glassTint: GlassBackgroundView.TintColor
+        if case .clear = interfaceState.preferredGlassType {
+            glassTint = .init(kind: .clear)
+        } else {
+            glassTint = .init(kind: .panel)
+        }
+        pill.update(recorder: recorder, showsStop: isLocked, isDark: interfaceState.theme.overallDarkAppearance, tintColor: glassTint)
         let height = max(fieldFrame.height, 52.0)
         let rightX = fieldFrame.maxX
-        let containerOrigin = self.glassBackgroundContainer.frame.origin
-        pill.frame = CGRect(x: containerOrigin.x + leftX, y: containerOrigin.y + fieldFrame.maxY - height, width: rightX - leftX, height: height)
-        self.view.bringSubviewToFront(pill)
+        pill.frame = CGRect(x: leftX, y: fieldFrame.maxY - height, width: rightX - leftX, height: height)
+        self.glassBackgroundContainer.contentView.bringSubviewToFront(pill)
+        // The pill is the composer now: the field, "+" and Telegram's dot, time and "slide to cancel" step aside.
+        self.bubblesSetComposerHidden(true)
         if isNew {
             pill.animateIn()
         }
+    }
+
+    private func bubblesSetComposerHidden(_ hidden: Bool) {
+        self.textInputContainerBackgroundView.isHidden = hidden
+        self.attachmentButtonBackground.isHidden = hidden
+        self.audioRecordingInfoContainerNode?.view.isHidden = hidden
+        self.audioRecordingDotView?.isHidden = hidden
     }
 
     private func overscrollIslandAnchor() -> (container: UIView, anchorFrame: CGRect) {

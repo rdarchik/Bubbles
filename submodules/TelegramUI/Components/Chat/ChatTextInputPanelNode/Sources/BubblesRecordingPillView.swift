@@ -3,11 +3,13 @@ import UIKit
 import Display
 import SwiftSignalKit
 import AccountContext
+import ComponentFlow
+import GlassBackgroundComponent
 
-/// Bubbles: the Messages voice recorder — a pill over the composer with a red waveform scrolling in from the right
+/// Bubbles: the Messages voice recorder — a glass pill that takes the composer's place with a red waveform scrolling in from the right
 /// (dots for quiet, bars as loud as the mic), the red time and a round stop button.
 final class BubblesRecordingPillView: UIView {
-    private let backgroundView = UIView()
+    private let backgroundView = GlassBackgroundView()
     private let waveformView = WaveformView()
     private let timeLabel = UILabel()
     private let stopButton = HighlightTrackingButton()
@@ -27,12 +29,13 @@ final class BubblesRecordingPillView: UIView {
         super.init(frame: frame)
 
         self.addSubview(self.backgroundView)
-        self.addSubview(self.waveformView)
+        let content = self.backgroundView.contentView
+        content.addSubview(self.waveformView)
 
         self.timeLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 17.0, weight: .regular)
         self.timeLabel.textColor = BubblesRecordingPillView.tint
         self.timeLabel.text = "0:00"
-        self.addSubview(self.timeLabel)
+        content.addSubview(self.timeLabel)
 
         self.stopBackground.backgroundColor = BubblesRecordingPillView.tint.withAlphaComponent(0.25)
         self.stopBackground.isUserInteractionEnabled = false
@@ -46,7 +49,7 @@ final class BubblesRecordingPillView: UIView {
         self.stopButton.highligthedChanged = { [weak self] highlighted in
             self?.stopButton.alpha = highlighted ? 0.6 : 1.0
         }
-        self.addSubview(self.stopButton)
+        content.addSubview(self.stopButton)
     }
 
     required init?(coder: NSCoder) {
@@ -62,7 +65,9 @@ final class BubblesRecordingPillView: UIView {
         self.stop?()
     }
 
-    func update(recorder: ManagedAudioRecorder?, showsStop: Bool, backgroundColor: UIColor, strokeColor: UIColor) {
+    private var glassParams: (isDark: Bool, tintColor: GlassBackgroundView.TintColor)?
+
+    func update(recorder: ManagedAudioRecorder?, showsStop: Bool, isDark: Bool, tintColor: GlassBackgroundView.TintColor) {
         if self.showsStop != showsStop {
             self.showsStop = showsStop
             UIView.animate(withDuration: 0.2, animations: {
@@ -70,9 +75,7 @@ final class BubblesRecordingPillView: UIView {
             })
             self.stopButton.isUserInteractionEnabled = showsStop
         }
-        self.backgroundView.backgroundColor = backgroundColor
-        self.backgroundView.layer.borderColor = strokeColor.cgColor
-        self.backgroundView.layer.borderWidth = 1.0 / UIScreen.main.scale
+        self.glassParams = (isDark, tintColor)
         if recorder !== self.recorder {
             self.recorder = recorder
             self.waveformView.reset()
@@ -111,7 +114,9 @@ final class BubblesRecordingPillView: UIView {
         super.layoutSubviews()
         let size = self.bounds.size
         self.backgroundView.frame = CGRect(origin: .zero, size: size)
-        self.backgroundView.layer.cornerRadius = size.height / 2.0
+        if let glassParams = self.glassParams {
+            self.backgroundView.update(size: size, cornerRadius: size.height / 2.0, isDark: glassParams.isDark, tintColor: glassParams.tintColor, isInteractive: true, transition: .immediate)
+        }
 
         let stopSize = min(36.0, size.height - 6.0)
         let stopFrame = CGRect(x: size.width - stopSize - (size.height - stopSize) / 2.0, y: (size.height - stopSize) / 2.0, width: stopSize, height: stopSize)

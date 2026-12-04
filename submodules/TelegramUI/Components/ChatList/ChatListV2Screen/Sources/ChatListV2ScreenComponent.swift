@@ -957,11 +957,6 @@ final class ChatListV2ScreenComponent: Component {
         // MARK: The pager (CLCN:559-823)
 
         private func pagerDirections() -> InteractiveTransitionGestureRecognizerDirections {
-            // Bubbles: folders are Messages-style filters switched by their control; a horizontal swipe on the list is
-            // the row's (its actions), so the pager takes none.
-            if "".isEmpty {
-                return []
-            }
             guard let component = self.component, let page = self.page, self.inlinePage == nil else {
                 return []
             }
@@ -987,7 +982,18 @@ final class ChatListV2ScreenComponent: Component {
                 // outward swipes are the tab bar's; anywhere else as before, the story camera included.
                 leavesOutwardSwipesToTabs: (self.environment?.controller()?.parent as? TabBarController)?.takesSwipesBetweenTabs ?? false
             )
-            return ChatListV2ScreenComponent.View.recognizerDirections(directions)
+            // Bubbles: a swipe across the middle of the list is the row's (its actions); folders switch from a swipe
+            // that starts at the screen's edge.
+            var result = ChatListV2ScreenComponent.View.recognizerDirections(directions)
+            if result.contains(.leftCenter) {
+                result.remove(.leftCenter)
+                result.insert(.leftEdge)
+            }
+            if result.contains(.rightCenter) {
+                result.remove(.rightCenter)
+                result.insert(.rightEdge)
+            }
+            return result
         }
 
         private static func recognizerDirections(_ directions: ChatListV2PagerDirections) -> InteractiveTransitionGestureRecognizerDirections {

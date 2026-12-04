@@ -20,6 +20,7 @@ final class BubblesTapbackView: UIView {
     }
 
     static let height: CGFloat = 32.0
+    static let tailWidth: CGFloat = 8.0
     private static let ring: CGFloat = 2.5
 
     override init(frame: CGRect) {
@@ -95,7 +96,7 @@ final class BubblesTapbackView: UIView {
         let height = BubblesTapbackView.height
         let pillWidth = max(height + 8.0, ceil(textSize.width) + 20.0)
         let ring = BubblesTapbackView.ring
-        let tailBig: CGFloat = 8.0
+        let tailBig: CGFloat = BubblesTapbackView.tailWidth
         let tailSmall: CGFloat = 4.0
         let size = CGSize(width: pillWidth + tailBig, height: height + tailBig)
 
@@ -116,7 +117,7 @@ final class BubblesTapbackView: UIView {
 
         // The tail: a dot under the pill's inner corner, a smaller one past it, towards the message.
         let bigCenter = CGPoint(x: incoming ? pillFrame.minX + 3.0 : pillFrame.maxX - 3.0, y: pillFrame.maxY - 1.0)
-        let smallCenter = CGPoint(x: incoming ? bigCenter.x - 7.0 : bigCenter.x + 7.0, y: bigCenter.y + 6.0)
+        let smallCenter = CGPoint(x: incoming ? bigCenter.x - 4.0 : bigCenter.x + 4.0, y: bigCenter.y + 7.0)
         let centers = [bigCenter, smallCenter]
         let diameters = [tailBig, tailSmall]
         for i in 0 ..< 2 {
