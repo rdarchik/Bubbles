@@ -188,6 +188,11 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         return self.bubblesAvatarNode != nil
     }
 
+    /// The avatar over the pill: the chat → profile expansion flies it into the profile's avatar.
+    public var bubblesAvatar: AvatarNode? {
+        return self.bubblesAvatarNode
+    }
+
     public func setBubblesAvatar(context: AccountContext, theme: PresentationTheme, peer: EnginePeer?, overrideImage: AvatarNodeImageOverride?, synchronousLoad: Bool) {
         let avatarNode: AvatarNode
         if let current = self.bubblesAvatarNode {

@@ -28,7 +28,11 @@ final class ChatExpansionSource: NavigationExpansionSourceProviding {
     }
 
     var expansionBarExclusions: NavigationBarTransitionExclusions {
-        return NavigationBarTransitionExclusions(titlePill: true, nodes: self.avatarNode.flatMap { [$0] } ?? [])
+        var nodes: [ASDisplayNode] = self.avatarNode.flatMap { [$0] } ?? []
+        if let bubblesAvatar = self.titleView?.bubblesAvatar {
+            nodes.append(bubblesAvatar)
+        }
+        return NavigationBarTransitionExclusions(titlePill: true, nodes: nodes)
     }
 
     func lendExpansionSource(in screenView: UIView) -> NavigationExpansionSourceLoan? {
@@ -72,6 +76,12 @@ final class ChatExpansionSource: NavigationExpansionSourceProviding {
         }
         if let companion {
             press.companion = max(0.0, (companionPressScale - 1.0) / (ExpansionChoreography.liftPoints / companion.width))
+        }
+        // Bubbles: the avatar sits over the pill, with no glass circle of its own; it is the companion that flies into
+        // the profile's avatar (its circle exactly the photo, so no ring shows).
+        if companion == nil, let bubblesAvatar = titleView.bubblesAvatar, bubblesAvatar.view.superview != nil, bubblesAvatar.bounds.width > 0.0 {
+            let avatarFrame = bubblesAvatar.view.convert(bubblesAvatar.view.bounds, to: screenView)
+            return NavigationExpansionSourceLoan(origin: origin, originTint: .init(kind: self.preferClearGlass ? .clear : .panel), isDark: self.isDark, companion: avatarFrame, companionPhotoDiameter: avatarFrame.width, companionView: bubblesAvatar.view, labels: expansionLabels, press: press)
         }
         return NavigationExpansionSourceLoan(origin: origin, originTint: .init(kind: self.preferClearGlass ? .clear : .panel), isDark: self.isDark, companion: companion, companionPhotoDiameter: 38.0, companionView: self.avatarNode?.view, labels: expansionLabels, press: press)
     }
