@@ -452,6 +452,55 @@ public func topMessageReactions(context: AccountContext, message: EngineRawMessa
             }
         }
         
+        // Bubbles: the Messages tapbacks lead the row — heart, thumbs up and down, haha, emphasis, question — as the
+        // nearest Telegram reactions (Telegram has no ‼️ or ❓). Each only where the chat allows it; the rest follow.
+        do {
+            func normalized(_ value: String) -> String {
+                return value.replacingOccurrences(of: "\u{FE0F}", with: "")
+            }
+            var leading: [ReactionItem] = []
+            for emoji in ["❤", "👍", "👎", "🤣", "🤯", "🤔"] {
+                let key = normalized(emoji)
+                if let index = result.firstIndex(where: { item in
+                    if case let .builtin(value) = item.reaction.rawValue {
+                        return normalized(value) == key
+                    }
+                    return false
+                }) {
+                    leading.append(result.remove(at: index))
+                    continue
+                }
+                guard let reaction = availableReactions.reactions.first(where: { reaction in
+                    if case let .builtin(value) = reaction.value {
+                        return normalized(value) == key
+                    }
+                    return false
+                }), reaction.isEnabled, let centerAnimation = reaction.centerAnimation, let aroundAnimation = reaction.aroundAnimation else {
+                    continue
+                }
+                if case let .set(set) = allowedReactionsAndFiles.reactions, !set.contains(reaction.value) {
+                    continue
+                }
+                existingIds.insert(reaction.value)
+                leading.append(ReactionItem(
+                    reaction: ReactionItem.Reaction(rawValue: reaction.value),
+                    appearAnimation: reaction.appearAnimation,
+                    stillAnimation: reaction.selectAnimation,
+                    listAnimation: centerAnimation,
+                    largeListAnimation: reaction.activateAnimation,
+                    applicationAnimation: aroundAnimation,
+                    largeApplicationAnimation: reaction.effectAnimation,
+                    isCustom: false
+                ))
+            }
+            if leading.count == 6 {
+                // As in Messages, just the six; every other reaction is behind the row's expand button.
+                result = leading
+            } else {
+                result.insert(contentsOf: leading, at: 0)
+            }
+        }
+
         if allowedReactionsAndFiles.areStarsEnabled {
             result.removeAll(where: { $0.reaction.rawValue == .stars })
             if let reaction = availableReactions.reactions.first(where: { $0.value == .stars }) {
