@@ -1242,7 +1242,7 @@ public final class TabBarComponent: Component {
                     })
                     self.bubblesSearchPillView = pillView
                     self.backgroundContainer.contentView.insertSubview(pillView, at: 0)
-                    pillView.frame = bubblesCollapsed ? CGRect(x: 0.0, y: tabsSize.height - barHeight, width: pillWidth, height: barHeight) : CGRect(x: availableSize.width - barHeight, y: tabsSize.height - barHeight, width: barHeight, height: barHeight)
+                    pillView.frame = bubblesCollapsed ? CGRect(x: 0.0, y: tabsSize.height - barHeight, width: pillWidth, height: barHeight) : CGRect(x: tabsSize.width - barHeight, y: tabsSize.height - barHeight, width: barHeight, height: barHeight)
                     pillView.setContentAlpha(bubblesCollapsed ? 1.0 : 0.0, transition: .immediate)
                 }
                 let pillFrame: CGRect
@@ -1250,8 +1250,9 @@ public final class TabBarComponent: Component {
                     size.width = availableSize.width
                     pillFrame = CGRect(x: 0.0, y: tabsSize.height - barHeight, width: pillWidth, height: barHeight)
                 } else {
-                    // The field shrinks into the button as the tabs grow out of it (the glass merges the two).
-                    pillFrame = CGRect(x: availableSize.width - barHeight, y: tabsSize.height - barHeight, width: barHeight, height: barHeight)
+                    // The field shrinks into the button as the tabs grow out of it (the glass merges the two): at the
+                    // tabs' right end, which is short of the available width when they hug their items.
+                    pillFrame = CGRect(x: tabsSize.width - barHeight, y: tabsSize.height - barHeight, width: barHeight, height: barHeight)
                 }
                 pillView.isUserInteractionEnabled = bubblesCollapsed
                 pillView.update(size: pillFrame.size, title: bubblesSearchBar.title, theme: component.theme, transition: pillTransition)

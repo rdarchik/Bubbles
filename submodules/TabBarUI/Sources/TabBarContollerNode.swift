@@ -239,10 +239,12 @@ final class TabBarControllerNode: ASDisplayNode {
         panelsBottomInset = tabBarFloatingBottomInset(bottomInset: panelsBottomInset)
 
         let sidePlacement = self.sidePlacement(for: params.layout)
-        let isCompact = tabBarIsCompact(layout: params.layout, sidePlacement: sidePlacement)
         // Where iOS 27 would switch its tab bar to the wide variant (a vertically compact phone, the bar at least
         // 568pt wide), the bar keeps its own horizontal layout; elsewhere a horizontal bar takes iOS 27's portrait one.
         let isWide = params.layout.size.width > params.layout.size.height && params.layout.size.width >= 568.0
+        // Bubbles: a phone's bottom bar is the thin icon-only one, as low as iOS 27 floats its own.
+        let bubblesThinBar = sidePlacement == nil && !isWide
+        let isCompact = tabBarIsCompact(layout: params.layout, sidePlacement: sidePlacement) || bubblesThinBar
         let isSystemLayout = sidePlacement == nil && !isCompact && !isWide
 
         var keyboardBottomInset: CGFloat = 0.0
@@ -259,7 +261,7 @@ final class TabBarControllerNode: ASDisplayNode {
 
         let tabBarBottomInset: CGFloat
         let tabBarSideInset: CGFloat
-        if isSystemLayout {
+        if isSystemLayout || bubblesThinBar {
             // iOS 27 floats the bar at least 21pt above the bottom edge and from the sides (`minimumPlatterInsets`),
             // and higher by as much as the safe area reaches past the home affordance's 21pt allowance in a 34pt
             // portrait inset.
