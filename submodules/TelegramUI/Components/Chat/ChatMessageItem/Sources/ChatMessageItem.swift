@@ -240,9 +240,7 @@ public func bubblesHidesMessageTime(context: AccountContext, message: EngineRawM
         return false
     }
     for attribute in message.attributes {
-        if let attribute = attribute as? EditedMessageAttribute, !attribute.isHidden {
-            return false
-        } else if attribute is ViewCountMessageAttribute || attribute is EffectMessageAttribute || attribute is PaidStarsMessageAttribute {
+        if attribute is ViewCountMessageAttribute || attribute is EffectMessageAttribute || attribute is PaidStarsMessageAttribute {
             return false
         } else if let attribute = attribute as? ReplyThreadMessageAttribute, attribute.count != 0 {
             return false
@@ -279,6 +277,28 @@ public func bubblesReceiptString(item: ChatMessageItem, isNewest: Bool) -> Strin
         return isRussian ? "Доставлено" : "Delivered"
     }
 }
+
+/// Bubbles: "Edited" under an edited message, as Messages has it (the bubble itself shows no time); nil where none goes.
+public func bubblesEditedString(item: ChatMessageItem) -> String? {
+    if item.associatedData.subject != nil || item.presentationData.isPreview {
+        return nil
+    }
+    var isEdited = false
+    for attribute in item.message.attributes {
+        if let attribute = attribute as? EditedMessageAttribute, !attribute.isHidden {
+            isEdited = true
+            break
+        }
+    }
+    guard isEdited else {
+        return nil
+    }
+    let isRussian = item.presentationData.strings.baseLanguageCode.hasPrefix("ru") || item.presentationData.strings.baseLanguageCode.hasPrefix("uk")
+    return isRussian ? "Изменено" : "Edited"
+}
+
+/// Bubbles: the room the "Edited" line takes under a message.
+public let bubblesEditedHeight: CGFloat = 16.0
 
 /// Bubbles: the room the receipt line takes under a message.
 public let bubblesReceiptHeight: CGFloat = 18.0

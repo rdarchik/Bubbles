@@ -904,6 +904,36 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         self.view.bringSubviewToFront(view)
     }
 
+    private var bubblesEditedNode: ImmediateTextNode?
+
+    /// Bubbles: "Edited" under `anchorFrame` on the bubble's own side, in Messages' blue, or nothing when nil.
+    public func bubblesUpdateEdited(text: String?, anchorFrame: CGRect, item: ChatMessageItem) {
+        guard let text else {
+            if let node = self.bubblesEditedNode {
+                self.bubblesEditedNode = nil
+                node.removeFromSupernode()
+            }
+            return
+        }
+        let node: ImmediateTextNode
+        if let current = self.bubblesEditedNode {
+            node = current
+        } else {
+            node = ImmediateTextNode()
+            node.displaysAsynchronously = false
+            node.isUserInteractionEnabled = false
+            self.bubblesEditedNode = node
+            self.addSubnode(node)
+        }
+        // Messages' blue: the own bubble's colour (a monochrome theme's accent would be white).
+        let editedColor = item.presentationData.theme.theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? item.presentationData.theme.theme.list.itemAccentColor
+        node.attributedText = NSAttributedString(string: text, font: Font.semibold(11.0), textColor: editedColor)
+        let size = node.updateLayout(CGSize(width: 200.0, height: 20.0))
+        let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
+        let x = incoming ? anchorFrame.minX + 12.0 : anchorFrame.maxX - size.width - 8.0
+        node.frame = CGRect(origin: CGPoint(x: x, y: anchorFrame.maxY + 2.0), size: size)
+    }
+
     /// Bubbles: shows `text` (Delivered/Read) right-aligned under `anchorFrame`, or removes it when nil.
     public func bubblesUpdateReceipt(text: String?, anchorFrame: CGRect, item: ChatMessageItem) {
         guard let text else {
