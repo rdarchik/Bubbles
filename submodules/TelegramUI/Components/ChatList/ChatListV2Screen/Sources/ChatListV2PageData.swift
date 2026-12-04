@@ -377,18 +377,48 @@ final class ChatListV2PageData {
             let displayEntries = Array(entries.reversed())
             // The folders (their tags) and Premium changing lays every row out again (CLN's `forceAllUpdated`).
             let refreshRevision = rowRefresh.revision(for: ChatListV2RowRefreshInputs(chatListFilters: chatListFilters, isPremium: isPremium))
-            let listItems = chatListNodeItems(context: context, nodeInteraction: interaction, location: location, isPremium: isPremium, filterData: filterData, chatListFilters: chatListFilters, mode: mode, entries: displayEntries, presentationData: state.presentationData)
+            let rowListItems = chatListNodeItems(context: context, nodeInteraction: interaction, location: location, isPremium: isPremium, filterData: filterData, chatListFilters: chatListFilters, mode: mode, entries: displayEntries, presentationData: state.presentationData)
+            // Bubbles: the pinned chats of the root list are one grid of large avatars, as Messages shows its pins. The grid
+            // stands for its first pinned entry, so `entries` and `items` stay index-aligned.
+            var listItems: [ListViewItem] = rowListItems
+            var pageEntries: [ChatListNodeEntry] = displayEntries
+            var pinnedGridRange: Range<Int>?
+            if case .chatList = mode, case .chatList(.root) = location, !isSideList {
+                var start: Int?
+                var end = 0
+                for i in 0 ..< rowListItems.count {
+                    if let chatItem = rowListItems[i] as? ChatListItem, BubblesPinnedGridItem.isPinnedChat(chatItem) {
+                        if start == nil {
+                            start = i
+                        }
+                        end = i + 1
+                    } else if start != nil {
+                        break
+                    }
+                }
+                if let start {
+                    pinnedGridRange = start ..< end
+                    let gridItems = rowListItems[start ..< end].compactMap { $0 as? ChatListItem }
+                    listItems.replaceSubrange(start ..< end, with: [BubblesPinnedGridItem(items: gridItems)])
+                    pageEntries.replaceSubrange(start ..< end, with: [displayEntries[start]])
+                }
+            }
             var items: [CoreListItem] = []
-            items.reserveCapacity(displayEntries.count)
+            items.reserveCapacity(pageEntries.count)
             var chatIndices: [EngineChatList.Item.Index?] = []
-            chatIndices.reserveCapacity(displayEntries.count)
-            for index in 0 ..< displayEntries.count {
+            chatIndices.reserveCapacity(pageEntries.count)
+            for index in 0 ..< pageEntries.count {
                 let neighbors = ListViewItemNeighbors(
                     previous: index > 0 ? listItems[index - 1].neighborDescriptor : nil,
                     next: index + 1 < listItems.count ? listItems[index + 1].neighborDescriptor : nil
                 )
-                let entry = displayEntries[index]
-                items.append(ListViewItemCoreListItem(identity: AnyHashable(entry.stableId), content: AnyEquatable(ChatListV2RowContent(entry: entry, refreshRevision: refreshRevision)), listItem: listItems[index], neighbors: neighbors, leftInset: sideInsets.left, rightInset: sideInsets.right))
+                let entry = pageEntries[index]
+                if let pinnedGridRange, index == pinnedGridRange.lowerBound {
+                    let gridContent = BubblesPinnedGridContent(entries: Array(displayEntries[pinnedGridRange]), refreshRevision: refreshRevision)
+                    items.append(ListViewItemCoreListItem(identity: AnyHashable("bubblesPinnedGrid"), content: AnyEquatable(gridContent), listItem: listItems[index], neighbors: neighbors, leftInset: sideInsets.left, rightInset: sideInsets.right))
+                } else {
+                    items.append(ListViewItemCoreListItem(identity: AnyHashable(entry.stableId), content: AnyEquatable(ChatListV2RowContent(entry: entry, refreshRevision: refreshRevision)), listItem: listItems[index], neighbors: neighbors, leftInset: sideInsets.left, rightInset: sideInsets.right))
+                }
                 switch entry {
                 case let .PeerEntry(data):
                     chatIndices.append(data.index)
@@ -426,11 +456,11 @@ final class ChatListV2PageData {
 
             // The pinned colour above the first row (CLN:3618-3657).
             var topFillColor: UIColor?
-            if case .chatList = mode, chatListV2ShowsPinnedTopFill(topRows: chatListV2TopRows(displayEntries), isSideList: isSideList) {
+            if pinnedGridRange == nil, case .chatList = mode, chatListV2ShowsPinnedTopFill(topRows: chatListV2TopRows(displayEntries), isSideList: isSideList) {
                 topFillColor = state.presentationData.theme.chatList.pinnedItemBackgroundColor
             }
 
-            return (ChatListV2PageUpdate(items: items, entries: displayEntries, preloadItems: preloadItems, chatIndices: chatIndices, hasLater: update.list.hasLater, hasEarlier: update.list.hasEarlier, emptyState: emptyState, isAnimated: isAnimated, topFillColor: topFillColor), request)
+            return (ChatListV2PageUpdate(items: items, entries: pageEntries, preloadItems: preloadItems, chatIndices: chatIndices, hasLater: update.list.hasLater, hasEarlier: update.list.hasEarlier, emptyState: emptyState, isAnimated: isAnimated, topFillColor: topFillColor), request)
         }
         |> deliverOnMainQueue).startStrict(next: { [weak self] updateAndRequest in
             guard let self, let (update, request) = updateAndRequest else {
@@ -771,6 +801,12 @@ private func chatListV2NearestChatIndex(_ indices: [EngineChatList.Item.Index?],
 /// A row's content: its entry, and the revision that lays every row out again when the folders or Premium change
 /// (`ChatListV2RowRefresh`). State the rows read that neither carries is laid out by the page at once
 /// (`ChatListV2PageView.setInlineNavigationLocation`).
+/// Bubbles: what the pinned grid is built from.
+private struct BubblesPinnedGridContent: Equatable {
+    let entries: [ChatListNodeEntry]
+    let refreshRevision: Int
+}
+
 private struct ChatListV2RowContent: Equatable {
     let entry: ChatListNodeEntry
     let refreshRevision: Int
