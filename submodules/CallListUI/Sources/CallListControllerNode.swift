@@ -226,6 +226,8 @@ final class CallListControllerNode: ASDisplayNode {
     private let emptyTextNode: ImmediateTextNode
     private let emptyAnimationNode: AnimatedStickerNode
     private var emptyAnimationSize = CGSize()
+    // Bubbles: the Phone app's empty Recents has no mascot, only its text.
+    private let bubblesShowsEmptyAnimation = false
     private let emptyButtonNode: HighlightTrackingButtonNode
     private let emptyButtonIconNode: ASImageNode
     private let emptyButtonTextNode: ImmediateTextNode
@@ -916,7 +918,7 @@ final class CallListControllerNode: ASDisplayNode {
         let emptyButtonSize = self.emptyButtonTextNode.updateLayout(CGSize(width: contentRect.width - sideInset * 2.0, height: size.height))
         // From Settings, when the space below the settings rows can't hold the whole placeholder (landscape, large
         // text), the animation gives way so the text and the "Start New Call" button stay on screen.
-        let displayAnimation = self.mode != .navigation || self.emptyAnimationSize.height + 13.0 + emptyTextSize.height + emptyTextSpacing + emptyButtonSize.height <= contentRect.height
+        let displayAnimation = self.bubblesShowsEmptyAnimation && (self.mode != .navigation || self.emptyAnimationSize.height + 13.0 + emptyTextSize.height + emptyTextSpacing + emptyButtonSize.height <= contentRect.height)
         self.emptyAnimationNode.isHidden = !displayAnimation
         let emptyAnimationHeight = displayAnimation ? self.emptyAnimationSize.height : 0.0
         let emptyAnimationSpacing: CGFloat = displayAnimation ? 13.0 : 0.0

@@ -414,7 +414,9 @@ final class ContactsControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 openStatusSetup: { _ in
                 },
                 allowAutomaticOrder: {
-                }
+                },
+                // Bubbles: the Contacts app's large title, on the tab's root list.
+                largeTitle: self.controller?.mode == .navigation ? nil : self.presentationData.strings.Contacts_Title
             )),
             environment: {},
             containerSize: layout.size

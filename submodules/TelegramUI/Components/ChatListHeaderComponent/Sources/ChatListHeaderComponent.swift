@@ -458,6 +458,11 @@ public final class ChatListHeaderComponent: Component {
             let centeredContentFrame = navigationBarView.centeredContentFrame
             let symmetricInset = min(component.leftInset, component.rightInset)
 
+            // Bubbles: without a stories list (Contacts) the bar's own title is the large title's small form.
+            if component.storySubscriptions == nil, let primaryTitleView = navigationBarView.primaryTitleView {
+                transition.setAlpha(view: primaryTitleView, alpha: component.primaryTitleAlpha)
+            }
+
             var storyListTransition = transition
             if let storySubscriptions = component.storySubscriptions {
                 let storyPeerList: ComponentView<Empty>
