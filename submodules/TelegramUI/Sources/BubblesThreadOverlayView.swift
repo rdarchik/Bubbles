@@ -5,6 +5,10 @@ import Display
 import TelegramCore
 import TelegramPresentationData
 import ChatControllerInteraction
+import Postbox
+import SwiftSignalKit
+import AccountContext
+import PhotoResources
 
 /// Bubbles: the Messages reply thread screen — the chat blurred away, and over it only the thread: the message it
 /// started from and every reply to it (and to those replies), in order, with a Reply button under them.
@@ -13,6 +17,37 @@ final class BubblesThreadOverlayView: UIView {
         let id: EngineMessage.Id
         let text: String
         let incoming: Bool
+        /// Who wrote it, so replies of different people are told apart.
+        let authorId: EnginePeer.Id?
+        let authorName: String?
+        /// The message itself, for a photo or video preview.
+        let message: Message?
+
+        init(id: EngineMessage.Id, text: String, incoming: Bool, authorId: EnginePeer.Id? = nil, authorName: String? = nil, message: Message? = nil) {
+            self.id = id
+            self.text = text
+            self.incoming = incoming
+            self.authorId = authorId
+            self.authorName = authorName
+            self.message = message
+        }
+    }
+
+    /// One thread message: an optional photo/video preview above an optional text bubble, and the author's name
+    /// above it when a different person speaks.
+    private final class EntryView: UIView {
+        let bubble = UIView()
+        let label = UILabel()
+        let nameLabel = UILabel()
+        var imageNode: TransformImageNode?
+        var mediaDimensions: CGSize?
+        var hasText = false
+        var showsName = false
+        let disposable = MetaDisposable()
+
+        deinit {
+            self.disposable.dispose()
+        }
     }
 
     private let blurView: UIVisualEffectView
@@ -23,14 +58,16 @@ final class BubblesThreadOverlayView: UIView {
     private var bubbleViews: [UIView] = []
     private let entries: [Entry]
     private let theme: PresentationTheme
+    private let context: AccountContext?
 
     var dismissed: (() -> Void)?
     var replyTapped: ((EngineMessage.Id) -> Void)?
     var messageTapped: ((EngineMessage.Id) -> Void)?
 
-    init(entries: [Entry], theme: PresentationTheme, isRussian: Bool) {
+    init(entries: [Entry], theme: PresentationTheme, isRussian: Bool, context: AccountContext? = nil) {
         self.entries = entries
         self.theme = theme
+        self.context = context
         self.blurView = UIVisualEffectView(effect: nil)
         super.init(frame: .zero)
 
@@ -65,8 +102,14 @@ final class BubblesThreadOverlayView: UIView {
         self.titleLabel.textAlignment = .center
         self.scrollView.addSubview(self.titleLabel)
 
+        // Names are shown only when more than one person besides us speaks in the thread (a group thread).
+        let incomingAuthors = Set(entries.filter { $0.incoming }.compactMap { $0.authorId })
+        let showsNames = incomingAuthors.count > 1
+        var previousAuthor: EnginePeer.Id?
+        var previousIncoming: Bool?
         for entry in entries {
-            let bubble = UIView()
+            let view = EntryView()
+            let bubble = view.bubble
             bubble.layer.cornerRadius = 18.0
             bubble.layer.cornerCurve = .continuous
             if entry.incoming {
@@ -74,16 +117,64 @@ final class BubblesThreadOverlayView: UIView {
             } else {
                 bubble.backgroundColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
             }
-            let label = UILabel()
+            let label = view.label
             label.numberOfLines = 0
             let textColor = entry.incoming ? theme.chat.message.incoming.primaryTextColor : theme.chat.message.outgoing.primaryTextColor
-            label.attributedText = NSAttributedString(string: entry.text, attributes: [.font: UIFont.systemFont(ofSize: 17.0), .foregroundColor: textColor])
-            label.tag = 1
-            bubble.addSubview(label)
+
+            var visualMedia: Media?
+            if let message = entry.message, let context = context {
+                for media in message.media {
+                    if let image = media as? TelegramMediaImage, let largest = largestImageRepresentation(image.representations) {
+                        visualMedia = image
+                        view.mediaDimensions = largest.dimensions.cgSize
+                        let imageNode = TransformImageNode()
+                        imageNode.setSignal(chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image)))
+                        view.disposable.set(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: largest.resource, userInitiated: false, storeToDownloadsPeerId: nil).startStrict())
+                        view.imageNode = imageNode
+                        break
+                    } else if let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo, let dimensions = file.dimensions {
+                        visualMedia = file
+                        view.mediaDimensions = dimensions.cgSize
+                        let imageNode = TransformImageNode()
+                        imageNode.setSignal(mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file), autoFetchFullSizeThumbnail: true))
+                        view.imageNode = imageNode
+                        break
+                    }
+                }
+            }
+            let text: String
+            if visualMedia != nil {
+                text = entry.message?.text ?? ""
+            } else {
+                text = entry.text
+            }
+            view.hasText = !text.isEmpty
+            label.attributedText = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 17.0), .foregroundColor: textColor])
+            if let imageNode = view.imageNode {
+                imageNode.view.layer.cornerRadius = 18.0
+                imageNode.view.layer.cornerCurve = .continuous
+                imageNode.view.clipsToBounds = true
+                imageNode.view.backgroundColor = theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0x262628)
+                view.addSubview(imageNode.view)
+            }
+            if view.hasText {
+                bubble.addSubview(label)
+                view.addSubview(bubble)
+            }
+
+            // A new speaker: their name over their first message, in the Messages caption style.
+            if entry.incoming, showsNames, let name = entry.authorName, (previousIncoming != true || previousAuthor != entry.authorId) {
+                view.showsName = true
+                view.nameLabel.attributedText = NSAttributedString(string: name, attributes: [.font: UIFont.systemFont(ofSize: 12.0), .foregroundColor: theme.list.itemSecondaryTextColor])
+                view.addSubview(view.nameLabel)
+            }
+            previousAuthor = entry.authorId
+            previousIncoming = entry.incoming
+
             let tap = UITapGestureRecognizer(target: self, action: #selector(self.bubbleTapped(_:)))
-            bubble.addGestureRecognizer(tap)
-            self.scrollView.addSubview(bubble)
-            self.bubbleViews.append(bubble)
+            view.addGestureRecognizer(tap)
+            self.scrollView.addSubview(view)
+            self.bubbleViews.append(view)
         }
 
         let accent = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? theme.list.itemAccentColor
@@ -140,19 +231,61 @@ final class BubblesThreadOverlayView: UIView {
         let titleHeight: CGFloat = 18.0
         var frames: [CGRect] = []
         y += titleHeight + 12.0
-        for (index, bubble) in self.bubbleViews.enumerated() {
-            guard let label = bubble.viewWithTag(1) as? UILabel else {
+        let nameHeight: CGFloat = 16.0
+        let maxMediaWidth: CGFloat = min(240.0, maxBubbleWidth)
+        for (index, view) in self.bubbleViews.enumerated() {
+            guard let view = view as? EntryView else {
                 continue
             }
-            let textSize = label.sizeThatFits(CGSize(width: maxBubbleWidth - 28.0, height: .greatestFiniteMagnitude))
-            let bubbleSize = CGSize(width: ceil(textSize.width) + 28.0, height: max(36.0, ceil(textSize.height) + 16.0))
-            let x = self.entries[index].incoming ? sideInset : size.width - sideInset - bubbleSize.width
-            if index > 0 {
-                y += self.entries[index - 1].incoming == self.entries[index].incoming ? 4.0 : 12.0
+            let entry = self.entries[index]
+            var localY: CGFloat = 0.0
+            var width: CGFloat = 0.0
+            if view.showsName {
+                view.nameLabel.frame = CGRect(x: 12.0, y: 0.0, width: maxBubbleWidth, height: nameHeight)
+                localY += nameHeight + 2.0
             }
-            let frame = CGRect(x: x, y: y, width: bubbleSize.width, height: bubbleSize.height)
+            var mediaFrame: CGRect?
+            if let imageNode = view.imageNode, let dimensions = view.mediaDimensions, dimensions.width > 0.0, dimensions.height > 0.0 {
+                var mediaSize = dimensions.aspectFitted(CGSize(width: maxMediaWidth, height: 300.0))
+                mediaSize.width = max(120.0, floor(mediaSize.width))
+                mediaSize.height = max(80.0, floor(mediaSize.height))
+                let frame = CGRect(x: 0.0, y: localY, width: mediaSize.width, height: mediaSize.height)
+                mediaFrame = frame
+                imageNode.frame = frame
+                let apply = imageNode.asyncLayout()(TransformImageArguments(corners: ImageCorners(), imageSize: dimensions.aspectFilled(mediaSize), boundingSize: mediaSize, intrinsicInsets: UIEdgeInsets()))
+                apply()
+                localY += mediaSize.height
+                width = mediaSize.width
+            }
+            if view.hasText {
+                if mediaFrame != nil {
+                    localY += 2.0
+                }
+                let textSize = view.label.sizeThatFits(CGSize(width: maxBubbleWidth - 28.0, height: .greatestFiniteMagnitude))
+                let bubbleSize = CGSize(width: ceil(textSize.width) + 28.0, height: max(36.0, ceil(textSize.height) + 16.0))
+                view.bubble.frame = CGRect(x: 0.0, y: localY, width: bubbleSize.width, height: bubbleSize.height)
+                view.label.frame = view.bubble.bounds.insetBy(dx: 14.0, dy: 8.0)
+                localY += bubbleSize.height
+                width = max(width, bubbleSize.width)
+            }
+            // Outgoing media and text hug the right edge of the entry.
+            if !entry.incoming {
+                if let imageNode = view.imageNode, let frame = mediaFrame {
+                    imageNode.frame = frame.offsetBy(dx: width - frame.width, dy: 0.0)
+                }
+                if view.hasText {
+                    view.bubble.frame.origin.x = width - view.bubble.frame.width
+                }
+            }
+            let x = entry.incoming ? sideInset : size.width - sideInset - width
+            if index > 0 {
+                let previous = self.entries[index - 1]
+                let sameSpeaker = previous.incoming == entry.incoming && (!entry.incoming || previous.authorId == entry.authorId)
+                y += sameSpeaker ? 4.0 : 14.0
+            }
+            let frame = CGRect(x: x, y: y, width: max(width, view.showsName ? maxBubbleWidth : width), height: max(localY, 36.0))
             frames.append(frame)
-            y += bubbleSize.height
+            y += frame.height
         }
         let contentHeight = y
         let topLimit = safeInsets.top + 60.0
@@ -162,9 +295,6 @@ final class BubblesThreadOverlayView: UIView {
         self.titleLabel.frame = CGRect(x: 0.0, y: originY, width: size.width, height: titleHeight)
         for (index, bubble) in self.bubbleViews.enumerated() where index < frames.count {
             bubble.frame = frames[index].offsetBy(dx: 0.0, dy: originY)
-            if let label = bubble.viewWithTag(1) {
-                label.frame = bubble.bounds.insetBy(dx: 14.0, dy: 8.0)
-            }
         }
         self.scrollView.contentSize = CGSize(width: size.width, height: max(size.height, originY + contentHeight + (size.height - bottomLimit)))
         if originY + contentHeight > bottomLimit {
@@ -283,10 +413,11 @@ extension ChatControllerImpl {
         let accountPeerId = self.context.account.peerId
         let isRussian = self.presentationData.strings.baseLanguageCode.hasPrefix("ru") || self.presentationData.strings.baseLanguageCode.hasPrefix("uk")
         let entries = thread.map { message in
-            BubblesThreadOverlayView.Entry(id: message.id, text: bubblesThreadText(message: message, isRussian: isRussian), incoming: message.effectivelyIncoming(accountPeerId))
+            let author = message.author
+            return BubblesThreadOverlayView.Entry(id: message.id, text: bubblesThreadText(message: message, isRussian: isRussian), incoming: message.effectivelyIncoming(accountPeerId), authorId: author?.id, authorName: author.flatMap { $0.compactDisplayTitle }, message: message._asMessage())
         }
         self.view.endEditing(true)
-        let overlay = BubblesThreadOverlayView(entries: entries, theme: self.presentationData.theme, isRussian: isRussian)
+        let overlay = BubblesThreadOverlayView(entries: entries, theme: self.presentationData.theme, isRussian: isRussian, context: self.context)
         let controller = BubblesThreadController(overlay: overlay)
         overlay.replyTapped = { [weak self, weak overlay] id in
             overlay?.dismiss()

@@ -1,12 +1,17 @@
 import Foundation
 import UIKit
 import Display
+import AsyncDisplayKit
+import TelegramCore
 
 /// Bubbles: a Messages reply thread — the message a reply answers, faded and smaller, above the reply, with a thin line
 /// curving from it down to the reply's bubble.
 final class BubblesReplyThreadView: UIView {
     private let ghostView = UIView()
     private let label = UILabel()
+    /// A small preview of the original's photo or video, at the start of the faded original.
+    let thumbnailNode = TransformImageNode()
+    var thumbnailMediaId: EngineMedia.Id?
     private let lineLayer = CAShapeLayer()
     var action: (() -> Void)?
 
@@ -25,6 +30,10 @@ final class BubblesReplyThreadView: UIView {
         self.addSubview(self.ghostView)
         self.label.lineBreakMode = .byTruncatingTail
         self.ghostView.addSubview(self.label)
+        self.thumbnailNode.view.layer.cornerRadius = 5.0
+        self.thumbnailNode.view.clipsToBounds = true
+        self.thumbnailNode.view.isHidden = true
+        self.ghostView.addSubview(self.thumbnailNode.view)
 
         self.ghostView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapped)))
     }
@@ -45,13 +54,15 @@ final class BubblesReplyThreadView: UIView {
 
     /// Lays the thread out in the parent's space, from the original's side and the reply bubble's frame.
     /// `minX`/`maxX` are how far the faded original may run.
-    func update(text: String, originalIncoming: Bool, replyIncoming: Bool, bubbleFrame: CGRect, minX: CGFloat, maxX: CGFloat, fillColor: UIColor, textColor: UIColor, lineColor: UIColor) {
+    func update(text: String, thumbnailDimensions: CGSize? = nil, originalIncoming: Bool, replyIncoming: Bool, bubbleFrame: CGRect, minX: CGFloat, maxX: CGFloat, fillColor: UIColor, textColor: UIColor, lineColor: UIColor) {
         self.label.attributedText = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 14.0), .foregroundColor: textColor])
         let horizontalInset: CGFloat = 12.0
-        let maxWidth = max(60.0, min(maxX - minX, (maxX - minX) * 0.75))
-        let textSize = self.label.sizeThatFits(CGSize(width: maxWidth - horizontalInset * 2.0, height: 20.0))
-        let ghostWidth = min(maxWidth, ceil(textSize.width) + horizontalInset * 2.0)
         let height = BubblesReplyThreadView.ghostHeight
+        let thumbnailSide: CGFloat = height - 6.0
+        let leadingInset: CGFloat = thumbnailDimensions != nil ? 3.0 + thumbnailSide + 6.0 : horizontalInset
+        let maxWidth = max(60.0, min(maxX - minX, (maxX - minX) * 0.75))
+        let textSize = self.label.sizeThatFits(CGSize(width: maxWidth - horizontalInset - leadingInset, height: 20.0))
+        let ghostWidth = min(maxWidth, ceil(textSize.width) + horizontalInset + leadingInset)
         let ghostY = bubbleFrame.minY - bubblesReplyGap - height
         let ghostX = originalIncoming ? minX : maxX - ghostWidth
         let ghostFrame = CGRect(x: ghostX, y: ghostY, width: ghostWidth, height: height)
@@ -61,7 +72,17 @@ final class BubblesReplyThreadView: UIView {
         self.ghostView.frame = ghostFrame.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
         self.ghostView.backgroundColor = fillColor
         self.ghostView.layer.borderColor = lineColor.cgColor
-        self.label.frame = CGRect(x: horizontalInset, y: floor((height - ceil(textSize.height)) / 2.0), width: ghostWidth - horizontalInset * 2.0, height: ceil(textSize.height))
+        self.label.frame = CGRect(x: leadingInset, y: floor((height - ceil(textSize.height)) / 2.0), width: ghostWidth - horizontalInset - leadingInset, height: ceil(textSize.height))
+        if let dimensions = thumbnailDimensions, dimensions.width > 0.0, dimensions.height > 0.0 {
+            let side = CGSize(width: thumbnailSide, height: thumbnailSide)
+            self.thumbnailNode.view.isHidden = false
+            self.thumbnailNode.frame = CGRect(x: 3.0, y: 3.0, width: thumbnailSide, height: thumbnailSide)
+            self.thumbnailNode.asyncLayout()(TransformImageArguments(corners: ImageCorners(), imageSize: dimensions.aspectFilled(side), boundingSize: side, intrinsicInsets: UIEdgeInsets()))()
+            self.ghostView.layer.cornerRadius = 8.0
+        } else {
+            self.thumbnailNode.view.isHidden = true
+            self.ghostView.layer.cornerRadius = height / 2.0
+        }
 
         // The line: from under the original's inner end down to the reply's top, on the reply's side.
         let ghost = self.ghostView.frame

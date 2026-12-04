@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import AsyncDisplayKit
 import Display
+import PhotoResources
 import TelegramCore
 import AccountContext
 import LocalizedPeerData
@@ -945,7 +946,30 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             bubbleColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
         }
         let secondary = theme.list.itemSecondaryTextColor
-        view.update(text: preview.text, originalIncoming: preview.incoming, replyIncoming: replyIncoming, bubbleFrame: anchorFrame, minX: minX, maxX: maxX, fillColor: bubbleColor.withAlphaComponent(0.5), textColor: theme.list.itemPrimaryTextColor.withAlphaComponent(0.6), lineColor: secondary.withAlphaComponent(0.6))
+        // Bubbles: a photo or video original shows its picture at the start of the faded original.
+        var thumbnailDimensions: CGSize?
+        var thumbnailMediaId: EngineMedia.Id?
+        if let original = item.message.associatedMessages[preview.messageId] {
+            for media in original.media {
+                if let image = media as? TelegramMediaImage, let largest = largestImageRepresentation(image.representations) {
+                    thumbnailDimensions = largest.dimensions.cgSize
+                    thumbnailMediaId = image.imageId
+                    if view.thumbnailMediaId != image.imageId {
+                        view.thumbnailNode.setSignal(chatMessagePhotoThumbnail(account: item.context.account, userLocation: .peer(original.id.peerId), photoReference: .message(message: MessageReference(original), media: image)))
+                    }
+                    break
+                } else if let file = media as? TelegramMediaFile, file.isVideo, let dimensions = file.dimensions {
+                    thumbnailDimensions = dimensions.cgSize
+                    thumbnailMediaId = file.fileId
+                    if view.thumbnailMediaId != file.fileId {
+                        view.thumbnailNode.setSignal(mediaGridMessageVideo(postbox: item.context.account.postbox, userLocation: .peer(original.id.peerId), videoReference: .message(message: MessageReference(original), media: file)))
+                    }
+                    break
+                }
+            }
+        }
+        view.thumbnailMediaId = thumbnailMediaId
+        view.update(text: preview.text, thumbnailDimensions: thumbnailDimensions, originalIncoming: preview.incoming, replyIncoming: replyIncoming, bubbleFrame: anchorFrame, minX: minX, maxX: maxX, fillColor: bubbleColor.withAlphaComponent(0.5), textColor: theme.list.itemPrimaryTextColor.withAlphaComponent(0.6), lineColor: secondary.withAlphaComponent(0.6))
     }
 
     private var bubblesEditedNode: ImmediateTextNode?

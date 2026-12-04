@@ -27,6 +27,7 @@ swift_library(
         "//submodules/TelegramAnimatedStickerNode",
         "//submodules/UrlEscaping",
         "//submodules/TelegramUI/Components/EmojiTextAttachmentView",
+        "//submodules/PhotoResources",
     ],
     visibility = [
         "//visibility:public",
