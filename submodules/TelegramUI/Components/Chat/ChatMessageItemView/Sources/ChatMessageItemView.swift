@@ -878,7 +878,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             fillColor = theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0xe9e9eb)
             textColor = theme.chat.message.incoming.primaryTextColor
         }
-        let size = view.update(reactions: reactions, fillColor: fillColor, strokeColor: theme.list.plainBackgroundColor, textColor: textColor, incoming: incoming)
+        let size = view.update(context: item.context, reactions: reactions, fillColor: fillColor, strokeColor: theme.list.plainBackgroundColor, textColor: textColor, incoming: incoming)
         var x: CGFloat
         // Off the corner away from the tail, outside the bubble: only the small tail dot touches its edge.
         let edgeOverlap: CGFloat = 0.0
