@@ -26,6 +26,8 @@ import ArchiveInfoScreen
 /// `ChatListV2Switch` decides so. Its behaviour is split by subject into `ChatListV2Screen*.swift` (see this module's
 /// CLAUDE.md).
 public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListController, ChatListMenuHost, KeyShortcutResponder {
+    /// Bubbles: whether the header menu offers a new story (the story button is gone from the bar).
+    var bubblesStoryPostingAvailable = false
     public let context: AccountContext
     public let location: ChatListControllerLocation
     public let previewing: Bool

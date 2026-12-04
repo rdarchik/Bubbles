@@ -708,11 +708,11 @@ final class ChatListV2HeaderModel {
                         }
                     )
                 } else {
-                    self.rightButton = NavigationBarComponent.Button(id: "compose",
-                        content: .icon(imageName: "Chat List/ComposeIcon"),
-                        tint: .accent,
-                        action: { [weak self] _ in
-                            self?.screen?.composePressed()
+                    // Bubbles: Messages' one round filter button; its menu holds new message, new story and folders.
+                    self.rightButton = NavigationBarComponent.Button(id: "bubblesFilter",
+                        content: .image(ChatListV2Screen.bubblesFilterIcon() ?? UIImage()),
+                        action: { [weak self] sourceView in
+                            self?.screen?.openBubblesFilterMenu(sourceView: sourceView, gesture: nil)
                         }
                     )
                 }
@@ -742,7 +742,8 @@ final class ChatListV2HeaderModel {
                     }
                 }
                 
-                if storyPostingAvailable {
+                self.screen?.bubblesStoryPostingAvailable = storyPostingAvailable
+                if storyPostingAvailable && false {
                     self.storyButton = NavigationBarComponent.Button(id: "story",
                         content: .icon(imageName: "Chat List/AddStoryIcon"),
                         action: { [weak self] sourceView in

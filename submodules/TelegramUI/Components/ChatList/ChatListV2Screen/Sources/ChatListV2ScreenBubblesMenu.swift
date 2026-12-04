@@ -1,0 +1,81 @@
+import Foundation
+import UIKit
+import Display
+import TelegramPresentationData
+import ContextUI
+import ChatListV2Model
+
+/// Bubbles: the root's one button at the top right, as Messages has it: a round filter button whose menu holds what the
+/// bar's buttons did (a new message, a new story) and the folders to show.
+extension ChatListV2Screen {
+    static func bubblesFilterIcon() -> UIImage? {
+        let configuration = UIImage.SymbolConfiguration(pointSize: 17.0, weight: .semibold)
+        return UIImage(systemName: "line.3.horizontal.decrease", withConfiguration: configuration)?.withRenderingMode(.alwaysTemplate)
+    }
+
+    private static func bubblesMenuIcon(_ name: String, theme: PresentationTheme) -> UIImage? {
+        let configuration = UIImage.SymbolConfiguration(pointSize: 17.0, weight: .regular)
+        return generateTintedImage(image: UIImage(systemName: name, withConfiguration: configuration), color: theme.contextMenu.primaryColor)
+    }
+
+    func openBubblesFilterMenu(sourceView: UIView, gesture: ContextGesture?) {
+        let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+        let strings = presentationData.strings
+        let isRussian = strings.baseLanguageCode.hasPrefix("ru") || strings.baseLanguageCode.hasPrefix("uk")
+
+        var items: [ContextMenuItem] = []
+        items.append(.action(ContextMenuActionItem(text: isRussian ? "Новое сообщение" : "New Message", icon: { theme in
+            return ChatListV2Screen.bubblesMenuIcon("square.and.pencil", theme: theme)
+        }, action: { [weak self] _, f in
+            f(.default)
+            self?.composePressed()
+        })))
+        if self.bubblesStoryPostingAvailable {
+            items.append(.action(ContextMenuActionItem(text: isRussian ? "Новая история" : "New Story", icon: { theme in
+                return ChatListV2Screen.bubblesMenuIcon("plus.circle.dashed", theme: theme)
+            }, action: { [weak self] _, f in
+                f(.default)
+                guard let self else {
+                    return
+                }
+                if let componentView = self.chatListHeaderView(), let storyPeerListView = componentView.storyPeerListView(), storyPeerListView.isLiveStreaming {
+                    self.displayContinueLiveStream()
+                } else {
+                    self.openStoryCamera(fromList: false, sourceView: nil)
+                }
+            })))
+        }
+
+        if let folders = self.shared.folders, folders.tabEntries.count > 1 {
+            items.append(.separator)
+            let selected = self.shared.selectedFolder
+            for entry in folders.tabEntries {
+                let title: String
+                switch entry {
+                case .all:
+                    title = strings.ChatList_Tabs_All
+                case let .filter(_, text, _):
+                    title = text.text
+                }
+                let entryId = entry.id
+                let isSelected = ChatListV2FolderId(entryId) == selected
+                items.append(.action(ContextMenuActionItem(text: title, icon: { theme in
+                    // An unselected folder keeps a clear icon of the checkmark's size, so the titles line up.
+                    let checkmark = ChatListV2Screen.bubblesMenuIcon("checkmark", theme: theme)
+                    if isSelected {
+                        return checkmark
+                    }
+                    return checkmark.flatMap { generateImage($0.size, opaque: false, rotatedContext: { size, context in
+                        context.clear(CGRect(origin: CGPoint(), size: size))
+                    }) }
+                }, action: { [weak self] _, f in
+                    f(.default)
+                    self?.selectTab(id: entryId, switchToChatsIfNeeded: false)
+                })))
+            }
+        }
+
+        let contextController = makeContextController(presentationData: presentationData, source: .reference(ChatListV2HeaderContextReferenceContentSource(controller: self, sourceView: self.headerMenuSourceView(sourceView))), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
+        self.presentInGlobalOverlay(contextController)
+    }
+}

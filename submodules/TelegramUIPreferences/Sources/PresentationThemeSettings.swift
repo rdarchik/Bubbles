@@ -723,11 +723,12 @@ public struct PresentationThemeSettings: Codable {
 
     public static var defaultSettings: PresentationThemeSettings {
         // Bubbles: the Messages-like look out of the box. Day by day and Night by night, both on a plain background,
-        // with Bubbles' own blue outgoing bubbles. Still ordinary theme settings, so Appearance can change them.
+        // with Bubbles' own blue outgoing bubbles and a monochrome accent (black by day, white by night) instead of
+        // Telegram's blue. Still ordinary theme settings, so Appearance can change them.
         let bubblesOutgoingBubbleColors: [UInt32] = [0x5280ff, 0x3361fa]
         let themeSpecificAccentColors: [Int64: PresentationThemeAccentColor] = [
-            PresentationThemeReference.builtin(.day).index: PresentationThemeAccentColor(index: -1, baseColor: .custom, accentColor: 0x3361fa, bubbleColors: bubblesOutgoingBubbleColors),
-            PresentationThemeReference.builtin(.night).index: PresentationThemeAccentColor(index: -1, baseColor: .custom, accentColor: 0x3e88f7, bubbleColors: bubblesOutgoingBubbleColors, wallpaper: .color(0x000000))
+            PresentationThemeReference.builtin(.day).index: PresentationThemeAccentColor(index: -1, baseColor: .custom, accentColor: 0x000000, bubbleColors: bubblesOutgoingBubbleColors),
+            PresentationThemeReference.builtin(.night).index: PresentationThemeAccentColor(index: -1, baseColor: .custom, accentColor: 0xffffff, bubbleColors: bubblesOutgoingBubbleColors, wallpaper: .color(0x000000))
         ]
         return PresentationThemeSettings(theme: .builtin(.day), themePreferredBaseTheme: [:], themeSpecificAccentColors: themeSpecificAccentColors, themeSpecificChatWallpapers: [:], useSystemFont: defaultUseSystemFont, fontSize: .regular, listsFontSize: .regular, chatBubbleSettings: .default, automaticThemeSwitchSetting: AutomaticThemeSwitchSetting(force: false, trigger: .system, theme: .builtin(.night)), largeEmoji: true, reduceMotion: false)
     }
