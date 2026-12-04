@@ -207,11 +207,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         let tabBarController = TabBarControllerImpl(theme: self.presentationData.theme, strings: self.presentationData.strings)
         tabBarController.navigationPresentation = .master
         // The server's killswitch for swipes between tabs: any value turns them off, from the next swipe on.
-        tabBarController.swipesBetweenTabsDisabled = { [weak self] in
-            guard let self else {
-                return false
-            }
-            return self.context.getAppConfigValue("ios_killswitch_disable_tab_swipe") != nil
+        // Bubbles: off, as in Messages: a horizontal swipe on a chat row is the row's own (its actions), never a tab switch.
+        tabBarController.swipesBetweenTabsDisabled = {
+            return true
         }
         let chatListController = self.context.sharedContext.makeChatListController(context: self.context, location: .chatList(groupId: .root), controlsHistoryPreload: true, hideNetworkActivityStatus: false, previewing: false, enableDebugActions: !GlobalExperimentalSettings.isAppStoreBuild, isSideList: false)
         if let sharedContext = self.context.sharedContext as? SharedAccountContextImpl {

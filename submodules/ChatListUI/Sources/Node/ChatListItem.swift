@@ -950,9 +950,9 @@ private func revealOptions(strings: PresentationStrings, theme: PresentationThem
         } else {
             if let isMuted = isMuted {
                 if isMuted {
-                    options.append(ItemListRevealOption(key: RevealOptionKey.unmute.rawValue, title: strings.ChatList_Unmute, icon: unmuteIcon, color: theme.list.itemDisclosureActions.neutral2.fillColor, iconColor: theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: theme.chatList.dateTextColor))
+                    options.append(ItemListRevealOption(key: RevealOptionKey.unmute.rawValue, title: strings.ChatList_Unmute, icon: unmuteIcon, color: UIColor(rgb: 0x5e5ce6), iconColor: theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: theme.chatList.dateTextColor))
                 } else {
-                    options.append(ItemListRevealOption(key: RevealOptionKey.mute.rawValue, title: strings.ChatList_Mute, icon: muteIcon, color: theme.list.itemDisclosureActions.neutral2.fillColor, iconColor: theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: theme.chatList.dateTextColor))
+                    options.append(ItemListRevealOption(key: RevealOptionKey.mute.rawValue, title: strings.ChatList_Mute, icon: muteIcon, color: UIColor(rgb: 0x5e5ce6), iconColor: theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: theme.chatList.dateTextColor))
                 }
             }
         }
@@ -1022,9 +1022,9 @@ private func forumGeneralRevealOptions(strings: PresentationStrings, theme: Pres
     if !isEditing {
         if let isMuted = isMuted {
             if isMuted {
-                options.append(ItemListRevealOption(key: RevealOptionKey.unmute.rawValue, title: strings.ChatList_Unmute, icon: unmuteIcon, color: theme.list.itemDisclosureActions.neutral2.fillColor, iconColor: theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: theme.chatList.dateTextColor))
+                options.append(ItemListRevealOption(key: RevealOptionKey.unmute.rawValue, title: strings.ChatList_Unmute, icon: unmuteIcon, color: UIColor(rgb: 0x5e5ce6), iconColor: theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: theme.chatList.dateTextColor))
             } else {
-                options.append(ItemListRevealOption(key: RevealOptionKey.mute.rawValue, title: strings.ChatList_Mute, icon: muteIcon, color: theme.list.itemDisclosureActions.neutral2.fillColor, iconColor: theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: theme.chatList.dateTextColor))
+                options.append(ItemListRevealOption(key: RevealOptionKey.mute.rawValue, title: strings.ChatList_Mute, icon: muteIcon, color: UIColor(rgb: 0x5e5ce6), iconColor: theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: theme.chatList.dateTextColor))
             }
         }
     }
@@ -1054,9 +1054,9 @@ private func forumThreadRevealOptions(strings: PresentationStrings, theme: Prese
     if !isEditing {
         if let isMuted = isMuted {
             if isMuted {
-                options.append(ItemListRevealOption(key: RevealOptionKey.unmute.rawValue, title: strings.ChatList_Unmute, icon: unmuteIcon, color: theme.list.itemDisclosureActions.neutral2.fillColor, iconColor: theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: theme.chatList.dateTextColor))
+                options.append(ItemListRevealOption(key: RevealOptionKey.unmute.rawValue, title: strings.ChatList_Unmute, icon: unmuteIcon, color: UIColor(rgb: 0x5e5ce6), iconColor: theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: theme.chatList.dateTextColor))
             } else {
-                options.append(ItemListRevealOption(key: RevealOptionKey.mute.rawValue, title: strings.ChatList_Mute, icon: muteIcon, color: theme.list.itemDisclosureActions.neutral2.fillColor, iconColor: theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: theme.chatList.dateTextColor))
+                options.append(ItemListRevealOption(key: RevealOptionKey.mute.rawValue, title: strings.ChatList_Mute, icon: muteIcon, color: UIColor(rgb: 0x5e5ce6), iconColor: theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: theme.chatList.dateTextColor))
             }
         }
     }
@@ -1636,6 +1636,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
     public let separatorNode: ASDisplayNode
     let statusNode: ChatListStatusNode
     let badgeNode: ChatListBadgeNode
+    let bubblesUnreadDotNode: ASImageNode
     let mentionBadgeNode: ChatListBadgeNode
     var avatarBadgeNode: ChatListBadgeNode?
     var avatarBadgeBackground: ASImageNode?
@@ -1983,6 +1984,9 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         
         self.statusNode = ChatListStatusNode()
         self.badgeNode = ChatListBadgeNode()
+        self.bubblesUnreadDotNode = ASImageNode()
+        self.bubblesUnreadDotNode.displaysAsynchronously = false
+        self.bubblesUnreadDotNode.isHidden = true
         self.mentionBadgeNode = ChatListBadgeNode()
         self.onlineNode = PeerOnlineMarkerNode()
         
@@ -2032,6 +2036,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         self.mainContentContainerNode.addSubnode(self.statusNode)
         self.mainContentContainerNode.addSubnode(self.pinnedIconNode)
         self.mainContentContainerNode.addSubnode(self.badgeNode)
+        self.contextContainer.addSubnode(self.bubblesUnreadDotNode)
         self.mainContentContainerNode.addSubnode(self.mentionBadgeNode)
         self.mainContentContainerNode.addSubnode(self.hiddenPeerIconNode)
         self.mainContentContainerNode.addSubnode(self.mutedIconNode)
@@ -2874,7 +2879,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             
             // if changed, adjust setupItem accordingly
             var avatarDiameter = min(ChatListItem.bubblesAvatarDiameter, floor(item.presentationData.fontSize.baseDisplaySize * ChatListItem.bubblesAvatarDiameter / 17.0))
-            let avatarLeftEdgeInset: CGFloat = item.useCommunityViewLayout ? 10.0 : 16.0
+            // Bubbles: as in Messages, the main list's rows keep a column left of the avatar for the unread dot.
+            let bubblesUsesUnreadDot = useChatListLayout && !item.useCommunityViewLayout && !item.interaction.isInlineMode && !item.isSideListCompactPeerRow && item.interaction.inlineNavigationLocation == nil
+            let bubblesDotColumn: CGFloat = bubblesUsesUnreadDot ? 8.0 : 0.0
+            let avatarLeftEdgeInset: CGFloat = item.useCommunityViewLayout ? 10.0 : (16.0 + bubblesDotColumn)
             let avatarLeftInset: CGFloat
             
             if case let .peer(peerData) = item.content, let customMessageListData = peerData.customMessageListData, customMessageListData.commandPrefix != nil {
@@ -2891,7 +2899,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 } else if !useChatListLayout {
                     avatarLeftInset = 50.0
                 } else {
-                    avatarLeftInset = 24.0 + avatarDiameter
+                    avatarLeftInset = 24.0 + bubblesDotColumn + avatarDiameter
                 }
             }
             
@@ -3827,6 +3835,16 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 }
             }
 
+            // Bubbles: an unread chat shows a dot left of the avatar, not a count on the right.
+            var bubblesUnreadDotImage: UIImage?
+            if bubblesUsesUnreadDot && unreadCount.unread && !isPeerGroup {
+                bubblesUnreadDotImage = generateFilledCircleImage(diameter: 10.0, color: unreadCount.muted ? theme.unreadBadgeInactiveBackgroundColor : theme.unreadBadgeActiveBackgroundColor)
+                badgeContent = .none
+                currentBadgeBackgroundImage = nil
+                mentionBadgeContent = .none
+                currentMentionBadgeImage = nil
+            }
+
             if !isPeerGroup {
                 let hasUnreadIncomingGramTransfer = messages.last.map { message in
                     guard let combinedReadState, combinedReadState.count > 0, !combinedReadState.isIncomingMessageIndexRead(message.index) else {
@@ -4401,7 +4419,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             } else if promoInfo == nil {
                                 if case let .peer(peerData) = item.content, case .community = peerData.peer.peer {
                                     peerRevealOptions = [
-                                        ItemListRevealOption(key: isMuted ? RevealOptionKey.unmute.rawValue : RevealOptionKey.mute.rawValue, title: isMuted ? item.presentationData.strings.ChatList_Unmute : item.presentationData.strings.ChatList_Mute, icon: isMuted ? unmuteIcon : muteIcon, color: item.presentationData.theme.list.itemDisclosureActions.neutral2.fillColor, iconColor: item.presentationData.theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: item.presentationData.theme.chatList.dateTextColor),
+                                        ItemListRevealOption(key: isMuted ? RevealOptionKey.unmute.rawValue : RevealOptionKey.mute.rawValue, title: isMuted ? item.presentationData.strings.ChatList_Unmute : item.presentationData.strings.ChatList_Mute, icon: isMuted ? unmuteIcon : muteIcon, color: UIColor(rgb: 0x5e5ce6), iconColor: item.presentationData.theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: item.presentationData.theme.chatList.dateTextColor),
                                         ItemListRevealOption(key: RevealOptionKey.ungroup.rawValue, title: item.presentationData.strings.ChatList_Context_Ungroup, icon: ungroupCommunityIcon, color: item.presentationData.theme.list.itemDisclosureActions.destructive.fillColor, iconColor: item.presentationData.theme.list.itemDisclosureActions.destructive.foregroundColor, textColor: item.presentationData.theme.chatList.dateTextColor, isDestructive: true)
                                     ]
                                 } else {
@@ -4435,7 +4453,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                                 }
                             }
                             if actions.contains(.toggleMuted) {
-                                peerRevealOptions.append(ItemListRevealOption(key: isMuted ? RevealOptionKey.unmute.rawValue : RevealOptionKey.mute.rawValue, title: isMuted ? item.presentationData.strings.ChatList_Unmute : item.presentationData.strings.ChatList_Mute, icon: isMuted ? unmuteIcon : muteIcon, color: item.presentationData.theme.list.itemDisclosureActions.neutral2.fillColor, iconColor: item.presentationData.theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: item.presentationData.theme.chatList.dateTextColor))
+                                peerRevealOptions.append(ItemListRevealOption(key: isMuted ? RevealOptionKey.unmute.rawValue : RevealOptionKey.mute.rawValue, title: isMuted ? item.presentationData.strings.ChatList_Unmute : item.presentationData.strings.ChatList_Mute, icon: isMuted ? unmuteIcon : muteIcon, color: UIColor(rgb: 0x5e5ce6), iconColor: item.presentationData.theme.list.itemDisclosureActions.neutral2.foregroundColor, textColor: item.presentationData.theme.chatList.dateTextColor))
                             }
                             if actions.contains(.delete) {
                                 peerRevealOptions.append(ItemListRevealOption(key: RevealOptionKey.delete.rawValue, title: item.presentationData.strings.Common_Delete, icon: deleteIcon, color: item.presentationData.theme.list.itemDisclosureActions.destructive.fillColor, iconColor: item.presentationData.theme.list.itemDisclosureActions.destructive.foregroundColor, textColor: item.presentationData.theme.chatList.dateTextColor, isDestructive: true))
@@ -4670,6 +4688,14 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     
                     transition.updateFrame(node: strongSelf.avatarContainerNode, frame: avatarFrame)
+
+                    if let bubblesUnreadDotImage {
+                        strongSelf.bubblesUnreadDotNode.image = bubblesUnreadDotImage
+                        strongSelf.bubblesUnreadDotNode.isHidden = false
+                        transition.updateFrame(node: strongSelf.bubblesUnreadDotNode, frame: CGRect(x: avatarFrame.minX - 17.0, y: avatarFrame.midY - 5.0, width: 10.0, height: 10.0))
+                    } else {
+                        strongSelf.bubblesUnreadDotNode.isHidden = true
+                    }
 
                     if useChatListLayout && isCommunity && avatarContentImageSpec == nil && !item.isSideListCompactPeerRow, let shadowImage = UIImage(bundleImageName: "Components/CommunityShadow") {
                         strongSelf.communityAvatarShadowNode.isHidden = false

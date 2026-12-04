@@ -957,6 +957,11 @@ final class ChatListV2ScreenComponent: Component {
         // MARK: The pager (CLCN:559-823)
 
         private func pagerDirections() -> InteractiveTransitionGestureRecognizerDirections {
+            // Bubbles: folders are Messages-style filters switched by their control; a horizontal swipe on the list is
+            // the row's (its actions), so the pager takes none.
+            if "".isEmpty {
+                return []
+            }
             guard let component = self.component, let page = self.page, self.inlinePage == nil else {
                 return []
             }
