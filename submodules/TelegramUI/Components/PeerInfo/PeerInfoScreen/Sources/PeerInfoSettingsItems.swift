@@ -21,6 +21,7 @@ enum SettingsSection: Int, CaseIterable {
     case phone
     case accounts
     case myProfile
+    case bubbles
     case wallet
     case proxy
     case apps
@@ -271,8 +272,8 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     } else {
         notificationsWarning = false
     }
-    // Bubbles: the app's own settings, first among the app's.
-    items[.advanced]!.append(PeerInfoScreenDisclosureItem(id: 50, text: "Bubbles", icon: PresentationResourcesSettings.bubbles, action: {
+    // Bubbles: the app's own settings, in a group of their own right under My Profile.
+    items[.bubbles]!.append(PeerInfoScreenDisclosureItem(id: 0, text: "Bubbles", icon: PresentationResourcesSettings.bubbles, action: {
         interaction.openSettings(.bubbles)
     }))
     items[.advanced]!.append(PeerInfoScreenDisclosureItem(id: 0, label: notificationsWarning ? .badge("!", presentationData.theme.list.itemDestructiveColor) : .none, text: presentationData.strings.Settings_NotificationsAndSounds, icon: PresentationResourcesSettings.notifications, labelAccessibilityText: notificationsWarning ? presentationData.strings.VoiceOver_TabBar_AttentionRequired : nil, action: {
