@@ -5207,6 +5207,14 @@ extension ChatControllerImpl {
                                 transition: .spring(duration: 0.4)
                             )
                             strongSelf.chatDisplayNode.overlayTitleActivities = titleActivities
+                            strongSelf.chatDisplayNode.bubblesSetTyping(displayActivities.contains(where: { item in
+                                switch item.1 {
+                                case .typingText, .recordingVoice, .recordingInstantVideo, .choosingSticker:
+                                    return true
+                                default:
+                                    return false
+                                }
+                            }))
                             strongSelf.chatDisplayNode.updateCompanionTypingTargets()
                             
                             strongSelf.peerInputActivitiesPromise.set(.single(activities))

@@ -225,6 +225,18 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
 
+    /// Bubbles: whether someone in the chat is typing, shown as a Messages typing bubble at the foot of the history.
+    var bubblesIsTyping = false
+    private var bubblesTypingView: BubblesTypingBubbleView?
+
+    func bubblesSetTyping(_ isTyping: Bool) {
+        if self.bubblesIsTyping == isTyping {
+            return
+        }
+        self.bubblesIsTyping = isTyping
+        self.requestLayout(.animated(duration: 0.35, curve: .spring))
+    }
+
     var overlayTitleActivities: ChatTitleComponent.Activities? {
         didSet {
             self.overlayNavigationBar?.titleActivities = self.overlayTitleActivities
@@ -2971,6 +2983,14 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 listInsets.top += 6.0
             }
         }
+        
+        // Bubbles: the typing bubble takes the foot of the history, so the newest message moves up for it.
+        let bubblesTypingBottomY = layout.size.height - listInsets.top
+        let bubblesShowsTyping = (self.bubblesIsTyping || bubblesForcesTypingBubble) && self.historyNode.rotated && self.chatPresentationInterfaceState.bubbleCorners.bubbleMode
+        if bubblesShowsTyping {
+            listInsets.top += BubblesTypingBubbleView.inset
+        }
+        self.bubblesUpdateTypingView(show: bubblesShowsTyping, bottomY: bubblesTypingBottomY, leftInset: listInsets.right, transition: transition)
         
         if !self.historyNode.rotated {
             let current = listInsets
@@ -6514,6 +6534,62 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     func setVideoRecorder(backgroundView: UIView?) {
         if let backgroundView {
             self.wrappingNode.contentNode.view.insertSubview(backgroundView, belowSubview: self.inputPanelContainerNode.view)
+        }
+    }
+}
+
+#if DEBUG
+/// Bubbles: a debug build launched with BUBBLES_FAKE_TYPING=1 shows the typing bubble in every chat, to check its look.
+private let bubblesForcesTypingBubble = ProcessInfo.processInfo.environment["BUBBLES_FAKE_TYPING"] != nil
+#else
+private let bubblesForcesTypingBubble = false
+#endif
+
+extension ChatControllerNode {
+    /// Bubbles: shows, places or hides the typing bubble above `bottomY` (the history's foot, in this node's space).
+    fileprivate func bubblesUpdateTypingView(show: Bool, bottomY: CGFloat, leftInset: CGFloat, transition: ContainedViewLayoutTransition) {
+        guard show else {
+            if let view = self.bubblesTypingView {
+                self.bubblesTypingView = nil
+                UIView.animate(withDuration: 0.2, animations: {
+                    view.alpha = 0.0
+                    view.transform = CGAffineTransform(scaleX: 0.5, y: 0.5)
+                }, completion: { _ in
+                    view.removeFromSuperview()
+                })
+            }
+            return
+        }
+        let host = self.contentContainerNode.contentNode.view
+        let view: BubblesTypingBubbleView
+        var isNew = false
+        if let current = self.bubblesTypingView {
+            view = current
+        } else {
+            view = BubblesTypingBubbleView()
+            self.bubblesTypingView = view
+            host.insertSubview(view, aboveSubview: self.historyNodeContainer.view)
+            isNew = true
+        }
+        let theme = self.chatPresentationInterfaceState.theme
+        view.update(fillColor: theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0x262628), dotColor: theme.chat.message.incoming.secondaryTextColor)
+        let size = CGSize(width: BubblesTypingBubbleView.size.width + 8.0, height: BubblesTypingBubbleView.size.height + 9.0)
+        let frameInNode = CGRect(x: leftInset + 8.0, y: bottomY - BubblesTypingBubbleView.inset + 2.0, width: size.width, height: size.height)
+        let frame = self.view.convert(frameInNode, to: host)
+        if isNew {
+            view.bounds = CGRect(origin: .zero, size: frame.size)
+            view.center = CGPoint(x: frame.midX, y: frame.midY)
+            view.alpha = 0.0
+            view.transform = CGAffineTransform(scaleX: 0.5, y: 0.5)
+            view.layer.anchorPoint = CGPoint(x: 0.0, y: 1.0)
+            view.frame = frame
+            view.startAnimating()
+            UIView.animate(withDuration: 0.45, delay: 0.0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0.0, options: [], animations: {
+                view.alpha = 1.0
+                view.transform = .identity
+            })
+        } else {
+            transition.updateFrame(view: view, frame: frame)
         }
     }
 }
