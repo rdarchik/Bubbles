@@ -13,6 +13,7 @@ import ChatListUI
 import TelegramNotices
 import ChatListHeaderComponent
 import SearchUI
+import SearchBarNode
 import AdsInfoScreen
 import AdsReportScreen
 import TelegramCallsUI
@@ -111,14 +112,24 @@ extension ChatListV2Screen {
                 let searchTips = await ApplicationSpecificNotice.getGlobalPostsSearch(accountManager: self.context.sharedContext.accountManager).get()
                 contentNode.displayGlobalPostsNewBadge = searchTips < 3
 
-                let placeholderNode = searchContentNode?.placeholderNode
+                // Bubbles: the root list types into the tab bar's field at the bottom, as Messages does: the bar turns
+                // into the field and its close button, and stays above the keyboard.
+                var bubblesSearchBar: SearchBarNode?
+                if self.tabBarSearchState != nil {
+                    self.updateTabBarSearchState(ViewController.TabBarSearchState(isActive: true), transition: .animated(duration: 0.4, curve: .spring))
+                    bubblesSearchBar = self.currentTabBarSearchNode?() as? SearchBarNode
+                }
+                let placeholderNode = bubblesSearchBar == nil ? searchContentNode?.placeholderNode : nil
                 if self.isSideList, case .forum = self.location, !self.sideListTopicIconFileIds.isEmpty, placeholderNode != nil {
                     // The tags stay under the field in the header; the first layout already makes room for them.
                     contentNode.additionalTopInset = ChatListTopicIconTagsComponent.slotHeight
                 }
                 let v2SearchDisplayController = SearchDisplayController(presentationData: self.presentationData, mode: .list, contentNode: contentNode, cancel: { [weak self] in
                     self?.deactivateSearch(animated: true)
-                }, fieldStyle: placeholderNode?.fieldStyle ?? .modern, searchBarIsExternal: false)
+                }, fieldStyle: placeholderNode?.fieldStyle ?? .modern, searchBarIsExternal: bubblesSearchBar != nil)
+                if let bubblesSearchBar {
+                    v2SearchDisplayController.setSearchBar(bubblesSearchBar)
+                }
                 self.v2SearchDisplayController = v2SearchDisplayController
                 self.componentView?.setPagesAccessibilityHidden(true)
 
@@ -137,8 +148,14 @@ extension ChatListV2Screen {
                 contentNode.search(filter: filter, query: query)
                 self.headerContentUpdated(transition: .animated(duration: 0.5, curve: .spring))
 
-                let transition: ContainedViewLayoutTransition = .animated(duration: 0.4, curve: .spring)
-                (self.parent as? TabBarController)?.updateIsTabBarHidden(true, transition: transition)
+                if let bubblesSearchBar {
+                    if focusesInput {
+                        bubblesSearchBar.activate()
+                    }
+                } else {
+                    let transition: ContainedViewLayoutTransition = .animated(duration: 0.4, curve: .spring)
+                    (self.parent as? TabBarController)?.updateIsTabBarHidden(true, transition: transition)
+                }
                 self.isSearchActive = true
                 self.updateVoiceChatOverlayVisibility()
             } else if self.isSearchActive {
@@ -166,7 +183,8 @@ extension ChatListV2Screen {
         // (reference 13, "Deactivation reverses it, in this order").
         self.componentView?.activeSearch = nil
         self.headerContentUpdated(transition: .animated(duration: 0.5, curve: .spring))
-        let placeholderNode = self.componentView?.headerHost?.headerView?.searchContentNode?.placeholderNode
+        let isBubblesSearch = self.tabBarSearchState?.isActive == true
+        let placeholderNode = isBubblesSearch ? nil : self.componentView?.headerHost?.headerView?.searchContentNode?.placeholderNode
         v2SearchDisplayController.deactivate(placeholder: placeholderNode, animated: animated, completion: { [weak self, weak v2SearchDisplayController] in
             guard let self, let v2SearchDisplayController else {
                 return
@@ -179,7 +197,12 @@ extension ChatListV2Screen {
             v2SearchDisplayController.containerLayoutUpdated(layout, navigationBarHeight: self.componentView?.headerHost?.height ?? 0.0, transition: .animated(duration: 0.4, curve: .spring))
         }
         let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.4, curve: .spring) : .immediate
-        (self.parent as? TabBarController)?.updateIsTabBarHidden(false, transition: transition)
+        if isBubblesSearch {
+            // The field turns back into the search pill and the tab button.
+            self.updateTabBarSearchState(ViewController.TabBarSearchState(isActive: false), transition: transition)
+        } else {
+            (self.parent as? TabBarController)?.updateIsTabBarHidden(false, transition: transition)
+        }
         self.isSearchActive = false
         self.updateVoiceChatOverlayVisibility()
     }

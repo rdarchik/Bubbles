@@ -676,6 +676,9 @@ public final class TabBarComponent: Component {
 
         private var searchView: NavigationSearchView?
         private var bubblesSearchPillView: BubblesSearchPillView?
+        /// Bubbles: the active search began from the search pill, so the field takes the pill's place and the tab
+        /// button stays where the close button appears.
+        private var isBubblesSearchActive = false
         private var accessibilityItemElements: [AnyHashable: ItemAccessibilityElement] = [:]
         
         private var tabSelectionRecognizer: TabSelectionRecognizer?
@@ -1195,8 +1198,17 @@ public final class TabBarComponent: Component {
                 self.measureItemViews.removeValue(forKey: id)
             }
             
+            if let search, search.isActive {
+                self.isBubblesSearchActive = self.isBubblesSearchActive || previousComponent?.bubblesSearchBar != nil
+            } else {
+                self.isBubblesSearchActive = false
+            }
+            transition.setAlpha(view: self.contextGestureContainerView, alpha: self.isBubblesSearchActive ? 0.0 : 1.0)
+
             var tabsFrame = CGRect(origin: CGPoint(), size: tabsSize)
-            if bubblesCollapsed {
+            if self.isBubblesSearchActive {
+                tabsFrame = CGRect(x: availableSize.width - 48.0, y: tabsSize.height - 48.0, width: 48.0, height: 48.0)
+            } else if bubblesCollapsed {
                 tabsFrame = CGRect(x: availableSize.width - barHeight, y: tabsSize.height - barHeight, width: barHeight, height: barHeight)
             } else if let search, search.isActive {
                 tabsFrame.size = CGSize(width: 48.0, height: 48.0)
@@ -1242,6 +1254,11 @@ public final class TabBarComponent: Component {
                     })
                     self.bubblesSearchPillView = pillView
                     self.backgroundContainer.contentView.insertSubview(pillView, at: 0)
+                    if self.searchView != nil && !transition.animation.isImmediate {
+                        // Back from the active search: the field fades into the pill.
+                        pillView.alpha = 0.0
+                        transition.setAlpha(view: pillView, alpha: 1.0)
+                    }
                     pillView.frame = bubblesCollapsed ? CGRect(x: 0.0, y: tabsSize.height - barHeight, width: pillWidth, height: barHeight) : CGRect(x: tabsSize.width - barHeight, y: tabsSize.height - barHeight, width: barHeight, height: barHeight)
                     pillView.setContentAlpha(bubblesCollapsed ? 1.0 : 0.0, transition: .immediate)
                 }
@@ -1259,8 +1276,12 @@ public final class TabBarComponent: Component {
                 pillTransition.setFrame(view: pillView, frame: pillFrame)
                 pillView.setContentAlpha(bubblesCollapsed ? 1.0 : 0.0, transition: transition.animation.isImmediate ? .immediate : .easeInOut(duration: bubblesCollapsed ? 0.3 : 0.12))
             } else if let pillView = self.bubblesSearchPillView {
+                // The search field appears where the pill is: the pill fades into it.
                 self.bubblesSearchPillView = nil
-                pillView.removeFromSuperview()
+                pillView.isUserInteractionEnabled = false
+                transition.setAlpha(view: pillView, alpha: 0.0, completion: { [weak pillView] _ in
+                    pillView?.removeFromSuperview()
+                })
             }
 
             if let search {
@@ -1298,12 +1319,24 @@ public final class TabBarComponent: Component {
                     )
                     self.searchView = searchView
                     self.backgroundContainer.contentView.addSubview(searchView)
-                    searchView.frame = CGRect(origin: CGPoint(x: availableSize.width + 50.0, y: 0.0), size: searchSize)
+                    if self.isBubblesSearchActive {
+                        searchView.frame = searchFrame
+                        searchView.alpha = 0.0
+                        transition.setAlpha(view: searchView, alpha: 1.0)
+                    } else {
+                        searchView.frame = CGRect(origin: CGPoint(x: availableSize.width + 50.0, y: 0.0), size: searchSize)
+                    }
                 }
                 searchView.update(size: searchSize, theme: component.theme, strings: component.strings, isActive: search.isActive, transition: searchViewTransition)
                 transition.setFrame(view: searchView, frame: searchFrame)
             } else {
-                if let searchView = self.searchView {
+                if let searchView = self.searchView, component.bubblesSearchBar != nil {
+                    self.searchView = nil
+                    searchView.isUserInteractionEnabled = false
+                    transition.setAlpha(view: searchView, alpha: 0.0, completion: { [weak searchView] _ in
+                        searchView?.removeFromSuperview()
+                    })
+                } else if let searchView = self.searchView {
                     self.searchView = nil
                     transition.setFrame(view: searchView, frame: CGRect(origin: CGPoint(x: availableSize.width + 50.0, y: 0.0), size: searchView.bounds.size), completion: { [weak searchView] completed in
                         guard let searchView, completed else {

@@ -141,6 +141,11 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
         self.activateSearch(query: nil)
     }
 
+    /// Bubbles: the close button beside the tab bar's search field.
+    override public func tabBarDeactivateSearch() {
+        self.deactivateSearch(animated: true)
+    }
+
     override public func tabBarDisabledAction() {
         self.donePressed()
     }

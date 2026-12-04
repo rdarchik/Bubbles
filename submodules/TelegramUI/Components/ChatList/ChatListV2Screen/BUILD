@@ -57,6 +57,7 @@ swift_library(
         "//submodules/TelegramUI/Components/ChatTitleView",
         "//submodules/TelegramUI/Components/GlassControls",
         "//submodules/SearchUI:SearchUI",
+        "//submodules/SearchBarNode:SearchBarNode",
         "//submodules/TelegramUI/Components/Ads/AdsInfoScreen",
         "//submodules/TelegramUI/Components/Ads/AdsReportScreen",
         "//submodules/TelegramUI/Components/ForumCreateTopicScreen:ForumCreateTopicScreen",
