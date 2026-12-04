@@ -106,7 +106,7 @@ private struct BubblesSettingsStrings {
             self.roundZoom = "Зум при записи кружков"
             self.cameraPreview = "Предпросмотр камеры"
             self.cameraFooter = "Зум — полоска под кружком во время записи. Без предпросмотра в меню вложений вместо живой камеры кнопка."
-            self.developersHeader = "РАЗРАБОТЧИКИ"
+            self.developersHeader = "DEVELOPER"
             self.channel = "Канал"
             self.chat = "Чат"
         } else if languageCode.hasPrefix("uk") {
@@ -123,7 +123,7 @@ private struct BubblesSettingsStrings {
             self.roundZoom = "Зум під час запису кружечків"
             self.cameraPreview = "Попередній перегляд камери"
             self.cameraFooter = "Зум — смужка під кружечком під час запису. Без перегляду в меню вкладень замість живої камери кнопка."
-            self.developersHeader = "РОЗРОБНИКИ"
+            self.developersHeader = "DEVELOPER"
             self.channel = "Канал"
             self.chat = "Чат"
         } else {
@@ -140,7 +140,7 @@ private struct BubblesSettingsStrings {
             self.roundZoom = "Zoom for Video Messages"
             self.cameraPreview = "Camera Preview"
             self.cameraFooter = "Zoom is a slider under the round video while it records. Without the preview, the attachment menu shows a camera button instead of the live camera."
-            self.developersHeader = "DEVELOPERS"
+            self.developersHeader = "DEVELOPER"
             self.channel = "Channel"
             self.chat = "Chat"
         }
@@ -250,7 +250,7 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
             .toggle(11, .camera, .cameraPreview, strings.cameraPreview, BubblesSettingsToggle.cameraPreview.value),
             .footer(12, .camera, strings.cameraFooter),
             .header(13, .developers, strings.developersHeader),
-            .link(14, strings.channel, "@cybernbr", bubblesChannelLink),
+            .link(14, strings.channel, "rdarchik", bubblesChannelLink),
             .link(15, strings.chat, "@cyberneighborchat", bubblesChatLink)
         ]
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
