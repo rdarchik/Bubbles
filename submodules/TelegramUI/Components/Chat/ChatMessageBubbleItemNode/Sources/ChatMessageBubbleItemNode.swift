@@ -3044,6 +3044,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         let threadInfoSizeApply: (CGSize, (Bool) -> ChatMessageThreadInfoNode?) = (CGSize(), {  _ in nil })
         
         var replyInfoOriginY: CGFloat = 0.0
+        var bubblesReply: BubblesReplyPreview?
         var replyInfoSizeApply: (CGSize, (CGSize, Bool, ListViewItemUpdateAnimation) -> ChatMessageReplyInfoNode?) = (CGSize(), { _, _, _ in nil })
         
         var forwardInfoOriginY: CGFloat = 0.0
@@ -3357,6 +3358,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             }
             
             let hasThreadInfo = !"".isEmpty
+            bubblesReply = bubbleStyle == .bubble ? bubblesReplyPreview(item: item) : nil
                         
             var hasReply = replyMessage != nil || replyForward != nil || replyStory != nil || replyIsLoading
             if !isInstantVideo && hasThreadInfo {
@@ -3370,6 +3372,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             
             if isSummarized {
                 hasReply = true
+            }
+            // Bubbles: a reply shows what it answers above the bubble, as a Messages thread, not inside it.
+            if bubblesReply != nil && !isSummarized {
+                hasReply = false
             }
                         
             if !isInstantVideo && !bubblelessAuthorOnlyHeader, hasReply, (replyMessage != nil || replyForward != nil || replyStory != nil || isSummarized || replyIsLoading) {
@@ -4271,6 +4277,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             }
         }
         
+        if bubblesReply != nil {
+            layoutInsets.top += bubblesReplyTopInset
+        }
+        
         layoutSize.height += layoutInsets.top + layoutInsets.bottom
         
         let layout = ListViewItemNodeLayout(contentSize: layoutSize, insets: UIEdgeInsets())
@@ -4304,6 +4314,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 }
                 selfReference.value?.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: receiptAnchor, item: item)
                 selfReference.value?.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: bubblesReceiptBubbleFrame, item: item, animation: animation)
+                selfReference.value?.bubblesUpdateReply(preview: bubblesReply, anchorFrame: bubblesReceiptBubbleFrame, item: item)
             }
             return ChatMessageBubbleItemNode.applyLayout(selfReference: selfReference, animation, synchronousLoads,
                 inputParams: (item, params, mergedTop, mergedBottom, dateHeaderAtBottom),

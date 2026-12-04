@@ -321,3 +321,59 @@ public func bubblesTapbackReactions(item: ChatMessageItem) -> [MessageReaction] 
     }
     return attribute.reactions.filter { $0.count > 0 }
 }
+
+/// Bubbles: what a reply shows of the message it answers, as Messages draws a reply thread: the original, faded, over
+/// the reply, joined to it by a line. nil where the reply keeps Telegram's header inside the bubble (stories, replies
+/// from other chats, previews, forum topics).
+public struct BubblesReplyPreview: Equatable {
+    public let messageId: EngineMessage.Id
+    public let text: String
+    public let incoming: Bool
+}
+
+/// Bubbles: the room the faded original takes above a reply.
+public let bubblesReplyTopInset: CGFloat = 44.0
+
+public func bubblesReplyPreview(item: ChatMessageItem) -> BubblesReplyPreview? {
+    if item.presentationData.isPreview || item.associatedData.subject != nil {
+        return nil
+    }
+    let message = item.content.firstMessage
+    for attribute in message.attributes {
+        guard let attribute = attribute as? ReplyMessageAttribute else {
+            continue
+        }
+        if attribute.messageId.peerId != message.id.peerId {
+            return nil
+        }
+        if let threadId = message.threadId, Int32(clamping: threadId) == attribute.messageId.id {
+            return nil
+        }
+        guard let replyMessage = message.associatedMessages[attribute.messageId] else {
+            return nil
+        }
+        let isRussian = item.presentationData.strings.baseLanguageCode.hasPrefix("ru") || item.presentationData.strings.baseLanguageCode.hasPrefix("uk")
+        var text = attribute.quote?.text ?? replyMessage.text
+        if text.isEmpty {
+            text = isRussian ? "Вложение" : "Attachment"
+            for media in replyMessage.media {
+                if media is TelegramMediaImage {
+                    text = isRussian ? "Фото" : "Photo"
+                } else if let file = media as? TelegramMediaFile {
+                    if file.isVoice {
+                        text = isRussian ? "Аудиосообщение" : "Audio Message"
+                    } else if file.isInstantVideo || file.isVideo {
+                        text = isRussian ? "Видео" : "Video"
+                    } else if file.isSticker || file.isAnimatedSticker {
+                        text = isRussian ? "Стикер" : "Sticker"
+                    } else if let name = file.fileName {
+                        text = name
+                    }
+                }
+            }
+        }
+        text = text.replacingOccurrences(of: "\n", with: " ")
+        return BubblesReplyPreview(messageId: replyMessage.id, text: text, incoming: replyMessage.effectivelyIncoming(item.context.account.peerId))
+    }
+    return nil
+}

@@ -904,6 +904,50 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         self.view.bringSubviewToFront(view)
     }
 
+    private var bubblesReplyView: BubblesReplyThreadView?
+
+    /// Bubbles: the message `preview` answers, faded above `anchorFrame` (the reply's bubble) and joined to it by a line,
+    /// or nothing when nil. Tapping the original goes to it.
+    public func bubblesUpdateReply(preview: BubblesReplyPreview?, anchorFrame: CGRect, item: ChatMessageItem) {
+        guard let preview else {
+            if let view = self.bubblesReplyView {
+                self.bubblesReplyView = nil
+                view.removeFromSuperview()
+            }
+            return
+        }
+        let view: BubblesReplyThreadView
+        if let current = self.bubblesReplyView {
+            view = current
+        } else {
+            view = BubblesReplyThreadView()
+            self.bubblesReplyView = view
+            self.view.addSubview(view)
+        }
+        let messageId = item.message.id
+        view.action = { [weak self] in
+            guard let self, let item = self.item else {
+                return
+            }
+            item.controllerInteraction.navigateToMessage(messageId, preview.messageId, NavigateToMessageParams())
+        }
+        let theme = item.presentationData.theme.theme
+        let replyIncoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
+        let width = self.bounds.width > 0.0 ? self.bounds.width : anchorFrame.maxX + 8.0
+        // The original keeps to its own side of the chat: the reply's edge when they share it, the screen's otherwise.
+        let sideInset: CGFloat = 12.0
+        let minX = replyIncoming ? anchorFrame.minX : sideInset
+        let maxX = replyIncoming ? width - sideInset : anchorFrame.maxX
+        let bubbleColor: UIColor
+        if preview.incoming {
+            bubbleColor = theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0xe9e9eb)
+        } else {
+            bubbleColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
+        }
+        let secondary = theme.list.itemSecondaryTextColor
+        view.update(text: preview.text, originalIncoming: preview.incoming, replyIncoming: replyIncoming, bubbleFrame: anchorFrame, minX: minX, maxX: maxX, fillColor: bubbleColor.withAlphaComponent(0.5), textColor: theme.list.itemPrimaryTextColor.withAlphaComponent(0.6), lineColor: secondary.withAlphaComponent(0.6))
+    }
+
     private var bubblesEditedNode: ImmediateTextNode?
 
     /// Bubbles: "Edited" under `anchorFrame` on the bubble's own side, in Messages' blue, or nothing when nil.
