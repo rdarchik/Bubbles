@@ -57,4 +57,10 @@ public enum BubblesTabSettings {
         get { return flag("bubbles.attachCameraPreview", default: true) }
         set { setFlag("bubbles.attachCameraPreview", newValue) }
     }
+
+    /// Telegram's News tab, where the server turns it on. On by default; off hides it (and brings Contacts back).
+    public static var showNewsTab: Bool {
+        get { return flag("bubbles.showNewsTab", default: true) }
+        set { setFlag("bubbles.showNewsTab", newValue) }
+    }
 }

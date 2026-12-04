@@ -215,6 +215,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     public func addRootControllers(showCallsTab: Bool, showNewsTab: Bool) {
         self.bubblesLastShowCallsTab = showCallsTab
         self.bubblesLastShowNewsTab = showNewsTab
+        // Bubbles: the News tab can be switched off in Settings ▸ Bubbles.
+        let showNewsTab = showNewsTab && BubblesTabSettings.showNewsTab
         if self.bubblesTabSettingsObserver == nil {
             self.bubblesTabSettingsObserver = NotificationCenter.default.addObserver(forName: BubblesTabSettings.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
                 guard let self else {
@@ -304,6 +306,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         self.bubblesLastShowCallsTab = showCallsTab
         self.bubblesLastShowNewsTab = showNewsTab
+        let showNewsTab = showNewsTab && BubblesTabSettings.showNewsTab
         var controllers: [ViewController] = []
         if !showNewsTab && BubblesTabSettings.showContactsTab {
             controllers.append(self.contactsController!)

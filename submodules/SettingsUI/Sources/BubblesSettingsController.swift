@@ -25,6 +25,7 @@ private final class BubblesSettingsControllerArguments {
 /// The switches Bubbles keeps on the device (`BubblesTabSettings`).
 enum BubblesSettingsToggle: Int32 {
     case contacts
+    case news
     case folderTabs
     case storySwipe
     case roundZoom
@@ -34,6 +35,8 @@ enum BubblesSettingsToggle: Int32 {
         switch self {
         case .contacts:
             return BubblesTabSettings.showContactsTab
+        case .news:
+            return BubblesTabSettings.showNewsTab
         case .folderTabs:
             return BubblesTabSettings.showFolderTabs
         case .storySwipe:
@@ -49,6 +52,8 @@ enum BubblesSettingsToggle: Int32 {
         switch self {
         case .contacts:
             BubblesTabSettings.showContactsTab = value
+        case .news:
+            BubblesTabSettings.showNewsTab = value
         case .folderTabs:
             BubblesTabSettings.showFolderTabs = value
         case .storySwipe:
@@ -72,6 +77,7 @@ private struct BubblesSettingsStrings {
     let tabsHeader: String
     let contacts: String
     let calls: String
+    let news: String
     let tabsFooter: String
     let chatsHeader: String
     let folderTabs: String
@@ -90,7 +96,8 @@ private struct BubblesSettingsStrings {
             self.tabsHeader = "ВКЛАДКИ"
             self.contacts = "Контакты"
             self.calls = "Звонки"
-            self.tabsFooter = "Чаты и Настройки есть всегда. Остальные вкладки открываются кнопкой справа от поиска."
+            self.news = "Новости"
+            self.tabsFooter = "Чаты и Настройки есть всегда. Остальные вкладки открываются кнопкой справа от поиска. Новости появляются, только если их включил Telegram, и тогда заменяют Контакты."
             self.chatsHeader = "ЧАТЫ"
             self.folderTabs = "Папки над списком"
             self.storySwipe = "Свайп историй"
@@ -106,7 +113,8 @@ private struct BubblesSettingsStrings {
             self.tabsHeader = "ВКЛАДКИ"
             self.contacts = "Контакти"
             self.calls = "Дзвінки"
-            self.tabsFooter = "Чати та Налаштування є завжди. Інші вкладки відкриваються кнопкою праворуч від пошуку."
+            self.news = "Новини"
+            self.tabsFooter = "Чати та Налаштування є завжди. Інші вкладки відкриваються кнопкою праворуч від пошуку. Новини з'являються, лише якщо їх увімкнув Telegram, і тоді замінюють Контакти."
             self.chatsHeader = "ЧАТИ"
             self.folderTabs = "Папки над списком"
             self.storySwipe = "Свайп історій"
@@ -122,7 +130,8 @@ private struct BubblesSettingsStrings {
             self.tabsHeader = "TABS"
             self.contacts = "Contacts"
             self.calls = "Calls"
-            self.tabsFooter = "Chats and Settings are always there. The other tabs open from the button beside Search."
+            self.news = "News"
+            self.tabsFooter = "Chats and Settings are always there. The other tabs open from the button beside Search. News appears only where Telegram turns it on, and then takes Contacts' place."
             self.chatsHeader = "CHATS"
             self.folderTabs = "Folders Above Chats"
             self.storySwipe = "Story Swipe"
@@ -230,18 +239,19 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
             .header(0, .tabs, strings.tabsHeader),
             .toggle(1, .tabs, .contacts, strings.contacts, BubblesSettingsToggle.contacts.value),
             .calls(strings.calls, showCalls),
-            .footer(3, .tabs, strings.tabsFooter),
-            .header(4, .chats, strings.chatsHeader),
-            .toggle(5, .chats, .folderTabs, strings.folderTabs, BubblesSettingsToggle.folderTabs.value),
-            .toggle(6, .chats, .storySwipe, strings.storySwipe, BubblesSettingsToggle.storySwipe.value),
-            .footer(7, .chats, strings.chatsFooter),
-            .header(8, .camera, strings.cameraHeader),
-            .toggle(9, .camera, .roundZoom, strings.roundZoom, BubblesSettingsToggle.roundZoom.value),
-            .toggle(10, .camera, .cameraPreview, strings.cameraPreview, BubblesSettingsToggle.cameraPreview.value),
-            .footer(11, .camera, strings.cameraFooter),
-            .header(12, .developers, strings.developersHeader),
-            .link(13, strings.channel, "@cybernbr", bubblesChannelLink),
-            .link(14, strings.chat, "@cyberneighborchat", bubblesChatLink)
+            .toggle(3, .tabs, .news, strings.news, BubblesSettingsToggle.news.value),
+            .footer(4, .tabs, strings.tabsFooter),
+            .header(5, .chats, strings.chatsHeader),
+            .toggle(6, .chats, .folderTabs, strings.folderTabs, BubblesSettingsToggle.folderTabs.value),
+            .toggle(7, .chats, .storySwipe, strings.storySwipe, BubblesSettingsToggle.storySwipe.value),
+            .footer(8, .chats, strings.chatsFooter),
+            .header(9, .camera, strings.cameraHeader),
+            .toggle(10, .camera, .roundZoom, strings.roundZoom, BubblesSettingsToggle.roundZoom.value),
+            .toggle(11, .camera, .cameraPreview, strings.cameraPreview, BubblesSettingsToggle.cameraPreview.value),
+            .footer(12, .camera, strings.cameraFooter),
+            .header(13, .developers, strings.developersHeader),
+            .link(14, strings.channel, "@cybernbr", bubblesChannelLink),
+            .link(15, strings.chat, "@cyberneighborchat", bubblesChatLink)
         ]
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
         return (controllerState, (listState, arguments))

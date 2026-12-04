@@ -695,6 +695,9 @@ public final class TabBarComponent: Component {
         /// bar does; it shrinks back when the finger lifts.
         private var bubblesHintTimer: Foundation.Timer?
         private var bubblesExpanded = false
+        /// Bubbles: holding the round button of the collapsed bar opens the tabs under the finger, already puffed up,
+        /// so sliding to one and lifting picks it.
+        private var bubblesOpenedByHold = false
 
         public var currentSearchNode: ASDisplayNode? {
             return self.searchView?.searchBarNode
@@ -813,7 +816,9 @@ public final class TabBarComponent: Component {
             }
             switch recognizer.state {
             case .began:
+                self.bubblesOpenedByHold = false
                 if self.isBubblesCollapsed {
+                    self.bubblesScheduleOpenByHold()
                 } else if let search = component.search, search.isActive {
                 } else if let location = recognizer.trackedLocation(in: self), let itemId = self.item(at: location), let itemView = self.itemViews[itemId]?.view {
                     self.bubblesScheduleHint(itemId: itemId)
@@ -836,6 +841,9 @@ public final class TabBarComponent: Component {
                     self.state?.updated(transition: .spring(duration: 0.4), isLocal: true)
                 }
             case .changed:
+                if self.bubblesOpenedByHold && self.selectionGestureState == nil && !self.isBubblesCollapsed {
+                    self.bubblesBeginHoldSelection(recognizer)
+                }
                 if self.isBubblesCollapsed {
                 } else if let search = component.search, search.isActive {
                 } else if var selectionGestureState = self.selectionGestureState {
@@ -851,6 +859,10 @@ public final class TabBarComponent: Component {
                     self.state?.updated(transition: .immediate, isLocal: true)
                 }
             case .ended, .cancelled:
+                if self.bubblesOpenedByHold && self.selectionGestureState == nil && !self.isBubblesCollapsed {
+                    self.bubblesBeginHoldSelection(recognizer)
+                }
+                self.bubblesOpenedByHold = false
                 self.bubblesHideHint()
                 if self.isBubblesCollapsed {
                     if case .ended = recognizer.state {
@@ -911,6 +923,41 @@ public final class TabBarComponent: Component {
         
         override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
             return super.hitTest(point, with: event)
+        }
+
+        private func bubblesScheduleOpenByHold() {
+            self.bubblesHintTimer?.invalidate()
+            self.bubblesHintTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false, block: { [weak self] _ in
+                guard let self, let component = self.component, self.isBubblesCollapsed else {
+                    return
+                }
+                self.bubblesHintTimer = nil
+                self.bubblesOpenedByHold = true
+                self.bubblesExpanded = true
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                component.bubblesSearchBar?.expand()
+            })
+        }
+
+        /// The tabs opened under a held finger: the lens starts at the tab under it (the current one when the finger
+        /// is past the tabs).
+        private func bubblesBeginHoldSelection(_ recognizer: TabSelectionRecognizer) {
+            guard let component = self.component, component.axis == .horizontal else {
+                return
+            }
+            var itemId: AnyHashable?
+            if let location = recognizer.trackedLocation(in: self) {
+                itemId = self.item(at: location)
+            }
+            if itemId == nil {
+                itemId = self.overrideSelectedItemId ?? component.selectedId
+            }
+            guard let itemId, let itemView = self.itemViews[itemId]?.view else {
+                return
+            }
+            let start = itemView.frame.minX - 4.0
+            self.selectionGestureState = (start - recognizer.translation(in: self).x, start, itemView.bounds.width, itemId)
+            self.state?.updated(transition: .spring(duration: 0.4), isLocal: true)
         }
 
         private func bubblesScheduleHint(itemId: AnyHashable) {
