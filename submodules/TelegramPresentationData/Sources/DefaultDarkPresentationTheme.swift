@@ -297,12 +297,12 @@ public func customizeDefaultDarkPresentationTheme(theme: PresentationTheme, edit
         ),
         inputPanel: chat.inputPanel.withUpdated(
             panelControlAccentColor: accentColor,
-            actionControlFillColor: accentColor,
-            actionControlForegroundColor: secondaryBadgeTextColor,
+            actionControlFillColor: bubblesActionControlColor(accentColor),
+            actionControlForegroundColor: bubblesActionControlColor(accentColor) == accentColor ? secondaryBadgeTextColor : UIColor(rgb: 0xffffff),
             mediaRecordingControl: chat.inputPanel.mediaRecordingControl.withUpdated(
-                buttonColor: accentColor,
-                micLevelColor: accentColor?.withAlphaComponent(0.2),
-                activeIconColor: secondaryBadgeTextColor
+                buttonColor: bubblesActionControlColor(accentColor),
+                micLevelColor: bubblesActionControlColor(accentColor)?.withAlphaComponent(0.2),
+                activeIconColor: bubblesActionControlColor(accentColor) == accentColor ? secondaryBadgeTextColor : UIColor(rgb: 0xffffff)
             )
         ),
         historyNavigation: chat.historyNavigation.withUpdated(
@@ -826,4 +826,17 @@ public func makeDefaultDarkPresentationTheme(extendingThemeReference: Presentati
         chart: chart,
         preview: preview
     )
+}
+
+/// Bubbles: with a black or white accent the record button would vanish into its own icon, so it takes the outgoing
+/// bubbles' blue (Messages' record button is the same blue as its bubbles).
+func bubblesActionControlColor(_ accentColor: UIColor?) -> UIColor? {
+    guard let accentColor else {
+        return nil
+    }
+    var hue: CGFloat = 0.0, saturation: CGFloat = 0.0, brightness: CGFloat = 0.0, alpha: CGFloat = 0.0
+    if accentColor.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha), saturation < 0.1 {
+        return UIColor(rgb: 0x3361fa)
+    }
+    return accentColor
 }

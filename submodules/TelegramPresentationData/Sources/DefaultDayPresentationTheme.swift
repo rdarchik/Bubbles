@@ -357,10 +357,12 @@ public func customizeDefaultDayTheme(theme: PresentationTheme, editing: Bool, ti
         },
         inputPanel: chat.inputPanel.withUpdated(
             panelControlAccentColor: accentColor,
-            actionControlFillColor: accentColor,
+            actionControlFillColor: bubblesActionControlColor(accentColor),
+            actionControlForegroundColor: bubblesActionControlColor(accentColor) == accentColor ? nil : UIColor(rgb: 0xffffff),
             mediaRecordingControl: chat.inputPanel.mediaRecordingControl.withUpdated(
-                buttonColor: accentColor,
-                micLevelColor: accentColor?.withAlphaComponent(0.2)
+                buttonColor: bubblesActionControlColor(accentColor),
+                micLevelColor: bubblesActionControlColor(accentColor)?.withAlphaComponent(0.2),
+                activeIconColor: bubblesActionControlColor(accentColor) == accentColor ? nil : UIColor(rgb: 0xffffff)
             )
         ),
         historyNavigation: chat.historyNavigation.withUpdated(
