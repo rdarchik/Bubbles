@@ -353,6 +353,7 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                     leadingIcon: contentData.leadingIcon,
                     activities: self.activities,
                     networkState: self.networkState,
+                    bubblesChevron: self.bubblesAvatarNode != nil,
                     tapped: { [weak self] in
                         guard let self else {
                             return
@@ -442,6 +443,8 @@ public final class ChatTitleComponent: Component {
     public let leadingIcon: ChatTitleLeadingIcon?
     public let activities: Activities?
     public let networkState: AccountNetworkState?
+    /// Bubbles: Messages' chevron after the name, saying the pill opens the profile.
+    public let bubblesChevron: Bool
     public let tapped: () -> Void
     public let longTapped: () -> Void
     
@@ -458,6 +461,7 @@ public final class ChatTitleComponent: Component {
         leadingIcon: ChatTitleLeadingIcon? = nil,
         activities: Activities?,
         networkState: AccountNetworkState?,
+        bubblesChevron: Bool = false,
         tapped: @escaping () -> Void,
         longTapped: @escaping () -> Void
     ) {
@@ -473,6 +477,7 @@ public final class ChatTitleComponent: Component {
         self.leadingIcon = leadingIcon
         self.activities = activities
         self.networkState = networkState
+        self.bubblesChevron = bubblesChevron
         self.tapped = tapped
         self.longTapped = longTapped
     }
@@ -512,6 +517,9 @@ public final class ChatTitleComponent: Component {
             return false
         }
         if lhs.networkState != rhs.networkState {
+            return false
+        }
+        if lhs.bubblesChevron != rhs.bubblesChevron {
             return false
         }
         return true
@@ -657,6 +665,7 @@ public final class ChatTitleComponent: Component {
         }
         private var leftIconKind: LeftIconKind = .icon
         private var rightIcon: ComponentView<Empty>?
+        private var bubblesChevronView: UIImageView?
         private var credibilityIcon: ComponentView<Empty>?
         private var verifiedIcon: ComponentView<Empty>?
         private var statusIcon: ComponentView<Empty>?
@@ -1516,6 +1525,11 @@ public final class ChatTitleComponent: Component {
             if let statusIconSize {
                 titleRightIconsWidth += statusIconSize.width + statusIconsSpacing
             }
+            let bubblesChevronSpacing: CGFloat = 4.0
+            let bubblesChevronImage: UIImage? = component.bubblesChevron ? UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11.0, weight: .bold))?.withRenderingMode(.alwaysTemplate) : nil
+            if let bubblesChevronImage {
+                titleRightIconsWidth += bubblesChevronImage.size.width + bubblesChevronSpacing
+            }
             
             let maxTitleWidth = availableSize.width - titleLeftIconsWidth - titleRightIconsWidth - containerSideInset * 2.0
             
@@ -1675,6 +1689,25 @@ public final class ChatTitleComponent: Component {
                 transition.setAlpha(view: rightIconView, alpha: 1.0)
                 transition.setScale(view: rightIconView, scale: 1.0)
                 nextRightIconX += rightTitleIconSpacing + rightIconSize.width
+            }
+            
+            if let bubblesChevronImage {
+                let chevronView: UIImageView
+                if let current = self.bubblesChevronView {
+                    chevronView = current
+                } else {
+                    chevronView = UIImageView()
+                    chevronView.isUserInteractionEnabled = false
+                    self.bubblesChevronView = chevronView
+                    self.contentContainer.addSubview(chevronView)
+                }
+                chevronView.image = bubblesChevronImage
+                chevronView.tintColor = component.theme.chat.inputPanel.panelControlColor.withMultipliedAlpha(0.5)
+                let chevronFrame = CGRect(origin: CGPoint(x: nextRightIconX + bubblesChevronSpacing, y: floorToScreenPixels(titleFrame.midY - bubblesChevronImage.size.height * 0.5)), size: bubblesChevronImage.size)
+                transition.setFrame(view: chevronView, frame: chevronFrame)
+            } else if let chevronView = self.bubblesChevronView {
+                self.bubblesChevronView = nil
+                chevronView.removeFromSuperview()
             }
             
             if component.displayBackground {

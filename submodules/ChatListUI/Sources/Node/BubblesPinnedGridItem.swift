@@ -67,7 +67,7 @@ public final class BubblesPinnedGridItem: ListViewItem {
 private struct BubblesPinnedGridMetrics {
     static let columns = 3
     static let sideInset: CGFloat = 9.0
-    static let topInset: CGFloat = 6.0
+    static let topInset: CGFloat = 14.0
     static let bottomInset: CGFloat = 12.0
     static let maxAvatarDiameter: CGFloat = 92.0
     static let titleSpacing: CGFloat = 7.0
@@ -87,11 +87,130 @@ private struct BubblesPinnedGridMetrics {
     }
 }
 
-final class BubblesPinnedGridItemNode: ListViewItemNode {
+final class BubblesPinnedGridItemNode: ListViewItemNode, UIGestureRecognizerDelegate {
     private var tiles: [BubblesPinnedGridTileNode] = []
+    private var currentItem: BubblesPinnedGridItem?
+    private var currentParams: ListViewItemLayoutParams?
+
+    // Drag to reorder, as Messages moves its pins: press, then move before the menu opens.
+    private var dragTile: BubblesPinnedGridTileNode?
+    private var dragOrder: [Int] = []
+    private var dragStartLocation = CGPoint()
+    private var dragStartCenter = CGPoint()
+    private var pressedTile: BubblesPinnedGridTileNode?
 
     required init() {
         super.init(layerBacked: false)
+    }
+
+    override func didLoad() {
+        super.didLoad()
+        let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(self.dragGesture(_:)))
+        recognizer.minimumPressDuration = 0.15
+        recognizer.allowableMovement = .greatestFiniteMagnitude
+        recognizer.delegate = self
+        self.view.addGestureRecognizer(recognizer)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        return true
+    }
+
+    private func slotFrame(index: Int, params: ListViewItemLayoutParams) -> CGRect {
+        let tileWidth = BubblesPinnedGridMetrics.tileWidth(width: params.width, leftInset: params.leftInset, rightInset: params.rightInset)
+        let avatarDiameter = BubblesPinnedGridMetrics.avatarDiameter(tileWidth: tileWidth)
+        let rowHeight = BubblesPinnedGridMetrics.rowHeight(avatarDiameter: avatarDiameter)
+        let row = index / BubblesPinnedGridMetrics.columns
+        let column = index % BubblesPinnedGridMetrics.columns
+        return CGRect(
+            x: params.leftInset + BubblesPinnedGridMetrics.sideInset + CGFloat(column) * tileWidth,
+            y: BubblesPinnedGridMetrics.topInset + CGFloat(row) * (rowHeight + BubblesPinnedGridMetrics.rowSpacing),
+            width: tileWidth,
+            height: rowHeight
+        )
+    }
+
+    @objc private func dragGesture(_ recognizer: UILongPressGestureRecognizer) {
+        guard let params = self.currentParams, let item = self.currentItem else {
+            return
+        }
+        let location = recognizer.location(in: self.view)
+        switch recognizer.state {
+        case .began:
+            self.pressedTile = self.tiles.first(where: { $0.frame.contains(location) })
+            self.pressedTile?.isContextActivated = false
+            self.dragStartLocation = location
+        case .changed:
+            if let dragTile = self.dragTile {
+                dragTile.position = CGPoint(x: self.dragStartCenter.x + location.x - self.dragStartLocation.x, y: self.dragStartCenter.y + location.y - self.dragStartLocation.y)
+                // The slot under the finger takes the dragged pin; the others close up around it.
+                var target = self.dragOrder.count - 1
+                for i in 0 ..< self.dragOrder.count {
+                    if self.slotFrame(index: i, params: params).contains(location) {
+                        target = i
+                        break
+                    }
+                }
+                guard let dragIndex = self.tiles.firstIndex(where: { $0 === dragTile }), let current = self.dragOrder.firstIndex(of: dragIndex), current != target else {
+                    return
+                }
+                self.dragOrder.remove(at: current)
+                self.dragOrder.insert(dragIndex, at: target)
+                UIView.animate(withDuration: 0.3, delay: 0.0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+                    for (slot, tileIndex) in self.dragOrder.enumerated() where tileIndex != dragIndex {
+                        self.tiles[tileIndex].frame = self.slotFrame(index: slot, params: params)
+                    }
+                })
+            } else if let tile = self.pressedTile, !tile.isContextActivated, hypot(location.x - self.dragStartLocation.x, location.y - self.dragStartLocation.y) > 8.0 {
+                tile.cancelContextGesture()
+                cancelParentGestures(view: self.view, ignore: [recognizer])
+                self.dragTile = tile
+                self.dragOrder = Array(0 ..< self.tiles.count)
+                self.dragStartLocation = location
+                self.dragStartCenter = tile.position
+                tile.layer.zPosition = 10.0
+                UIView.animate(withDuration: 0.2, animations: {
+                    tile.view.transform = CGAffineTransform(scaleX: 1.12, y: 1.12)
+                    tile.alpha = 0.92
+                })
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            }
+        case .ended, .cancelled, .failed:
+            self.pressedTile = nil
+            guard let dragTile = self.dragTile, let dragIndex = self.tiles.firstIndex(where: { $0 === dragTile }) else {
+                return
+            }
+            self.dragTile = nil
+            let order = self.dragOrder
+            let slot = order.firstIndex(of: dragIndex) ?? dragIndex
+            UIView.animate(withDuration: 0.3, delay: 0.0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.0, options: [.beginFromCurrentState], animations: {
+                dragTile.view.transform = .identity
+                dragTile.frame = self.slotFrame(index: slot, params: params)
+                dragTile.alpha = 1.0
+            }, completion: { _ in
+                dragTile.layer.zPosition = 0.0
+            })
+            if order != Array(0 ..< order.count) {
+                // The tiles keep their new places; the next update brings the items in that order.
+                self.tiles = order.map { self.tiles[$0] }
+                let peerIds = order.compactMap { index -> EnginePeer.Id? in
+                    guard index < item.items.count, case let .chatList(chatListIndex) = item.items[index].index else {
+                        return nil
+                    }
+                    return chatListIndex.messageIndex.id.peerId
+                }
+                let engine = item.items[0].context.engine
+                let location: TogglePeerChatPinnedLocation = .group(EngineChatList.Group.root._asGroup())
+                let _ = (engine.peers.getPinnedItemIds(location: location)
+                |> mapToSignal { itemIds -> Signal<Bool, NoError> in
+                    let moved = peerIds.map { EngineChatList.PinnedItem.Id.peer($0) }
+                    let rest = itemIds.filter { !moved.contains($0) }
+                    return engine.peers.reorderPinnedItemIds(location: location, itemIds: moved + rest)
+                }).startStandalone()
+            }
+        default:
+            break
+        }
     }
 
     static func layout(item: BubblesPinnedGridItem, params: ListViewItemLayoutParams) -> ListViewItemNodeLayout {
@@ -117,6 +236,11 @@ final class BubblesPinnedGridItemNode: ListViewItemNode {
     func apply(item: BubblesPinnedGridItem, params: ListViewItemLayoutParams, layout: ListViewItemNodeLayout, synchronousLoads: Bool) {
         self.contentSize = layout.contentSize
         self.insets = layout.insets
+        self.currentItem = item
+        self.currentParams = params
+        if self.dragTile != nil {
+            return
+        }
 
         while self.tiles.count > item.items.count {
             self.tiles.removeLast().removeFromSupernode()
@@ -146,11 +270,15 @@ final class BubblesPinnedGridItemNode: ListViewItemNode {
     }
 }
 
-private final class BubblesPinnedGridTileNode: ASDisplayNode {
+final class BubblesPinnedGridTileNode: ASDisplayNode {
     private let contextContainer: ContextControllerSourceNode
     private let avatarNode: AvatarNode
     private let titleNode: ImmediateTextNode
     private let unreadDotNode: ASImageNode
+    private let previewBubbleNode: ASDisplayNode
+    private let previewTailNode: ASDisplayNode
+    private let previewTextNode: ImmediateTextNode
+    private var typingDotNodes: [ASDisplayNode] = []
     private var item: ChatListItem?
 
     override init() {
@@ -162,6 +290,15 @@ private final class BubblesPinnedGridTileNode: ASDisplayNode {
         self.titleNode.textAlignment = .center
         self.unreadDotNode = ASImageNode()
         self.unreadDotNode.displaysAsynchronously = false
+        self.previewBubbleNode = ASDisplayNode()
+        self.previewBubbleNode.cornerRadius = 12.0
+        self.previewBubbleNode.isUserInteractionEnabled = false
+        self.previewTailNode = ASDisplayNode()
+        self.previewTailNode.isUserInteractionEnabled = false
+        self.previewTextNode = ImmediateTextNode()
+        self.previewTextNode.maximumNumberOfLines = 2
+        self.previewTextNode.truncationMode = .byTruncatingTail
+        self.previewTextNode.textAlignment = .left
 
         super.init()
 
@@ -169,14 +306,25 @@ private final class BubblesPinnedGridTileNode: ASDisplayNode {
         self.contextContainer.addSubnode(self.avatarNode)
         self.contextContainer.addSubnode(self.titleNode)
         self.contextContainer.addSubnode(self.unreadDotNode)
+        self.contextContainer.addSubnode(self.previewTailNode)
+        self.contextContainer.addSubnode(self.previewBubbleNode)
+        self.previewBubbleNode.addSubnode(self.previewTextNode)
 
         self.contextContainer.activated = { [weak self] gesture, _ in
             guard let self, let item = self.item else {
                 gesture.cancel()
                 return
             }
+            self.isContextActivated = true
             item.interaction.activateChatPreview?(item, nil, self.contextContainer, gesture, nil)
         }
+    }
+
+    var isContextActivated = false
+
+    func cancelContextGesture() {
+        self.contextContainer.isGestureEnabled = false
+        self.contextContainer.isGestureEnabled = true
     }
 
     override func didLoad() {
@@ -239,8 +387,81 @@ private final class BubblesPinnedGridTileNode: ASDisplayNode {
             self.unreadDotNode.isHidden = true
         }
 
+        self.updatePreview(item: item, peerData: peerData, size: size, avatarFrame: avatarFrame)
+
         self.accessibilityLabel = title
         self.isAccessibilityElement = true
         self.accessibilityTraits = .button
+    }
+
+    /// Messages' preview over a pinned chat: the unread incoming message, or a typing bubble, above the avatar.
+    private func updatePreview(item: ChatListItem, peerData: ChatListItemContent.PeerData, size: CGSize, avatarFrame: CGRect) {
+        let theme = item.presentationData.theme
+        // Messages' gray (systemGray5): lighter than the dark list, darker than the light one.
+        let bubbleColor = theme.overallDarkAppearance ? UIColor(rgb: 0x3a3a3c) : UIColor(rgb: 0xe9e9eb)
+        let isTyping = !(peerData.inputActivities ?? []).isEmpty
+        var text: String?
+        if !isTyping, let readState = peerData.combinedReadState, readState.isUnread, readState.count > 0, let message = peerData.messages.last, message.flags.contains(.Incoming) {
+            let strings = chatListItemStrings(strings: item.presentationData.strings, nameDisplayOrder: item.presentationData.nameDisplayOrder, dateTimeFormat: item.presentationData.dateTimeFormat, contentSettings: item.context.currentContentSettings.with { $0 }, messages: peerData.messages, chatPeer: peerData.peer, accountPeerId: item.context.account.peerId)
+            let value = strings.messageText.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+            if !value.isEmpty {
+                text = value
+            }
+        }
+        guard isTyping || text != nil else {
+            self.previewBubbleNode.isHidden = true
+            self.previewTailNode.isHidden = true
+            for dot in self.typingDotNodes {
+                dot.removeFromSupernode()
+            }
+            self.typingDotNodes = []
+            return
+        }
+        self.previewBubbleNode.isHidden = false
+        self.previewTailNode.isHidden = false
+        self.previewBubbleNode.backgroundColor = bubbleColor
+        self.previewTailNode.backgroundColor = bubbleColor
+
+        let bubbleSize: CGSize
+        if let text {
+            for dot in self.typingDotNodes {
+                dot.removeFromSupernode()
+            }
+            self.typingDotNodes = []
+            self.previewTextNode.isHidden = false
+            self.previewTextNode.attributedText = NSAttributedString(string: text, font: Font.regular(12.0), textColor: theme.list.itemPrimaryTextColor)
+            let textSize = self.previewTextNode.updateLayout(CGSize(width: size.width - 4.0 - 20.0, height: 100.0))
+            bubbleSize = CGSize(width: textSize.width + 20.0, height: textSize.height + 12.0)
+            self.previewTextNode.frame = CGRect(origin: CGPoint(x: 10.0, y: 6.0), size: textSize)
+        } else {
+            self.previewTextNode.isHidden = true
+            bubbleSize = CGSize(width: 44.0, height: 26.0)
+            if self.typingDotNodes.isEmpty {
+                for i in 0 ..< 3 {
+                    let dot = ASDisplayNode()
+                    dot.cornerRadius = 3.0
+                    self.previewBubbleNode.addSubnode(dot)
+                    self.typingDotNodes.append(dot)
+                    let animation = CABasicAnimation(keyPath: "opacity")
+                    animation.fromValue = 1.0
+                    animation.toValue = 0.3
+                    animation.duration = 0.6
+                    animation.autoreverses = true
+                    animation.repeatCount = .infinity
+                    animation.beginTime = CACurrentMediaTime() + Double(i) * 0.2
+                    dot.layer.add(animation, forKey: "typing")
+                }
+            }
+            for (i, dot) in self.typingDotNodes.enumerated() {
+                dot.backgroundColor = theme.list.itemSecondaryTextColor
+                dot.frame = CGRect(x: 9.0 + CGFloat(i) * 10.0, y: 10.0, width: 6.0, height: 6.0)
+            }
+        }
+        // The bubble sits over the avatar's top, its tail toward the avatar's centre.
+        let bubbleFrame = CGRect(x: floor((size.width - bubbleSize.width) * 0.5), y: avatarFrame.minY - 10.0, width: bubbleSize.width, height: bubbleSize.height)
+        self.previewBubbleNode.frame = bubbleFrame
+        self.previewBubbleNode.cornerRadius = min(12.0, bubbleSize.height * 0.5)
+        self.previewTailNode.frame = CGRect(x: bubbleFrame.minX + 10.0, y: bubbleFrame.maxY - 1.0, width: 7.0, height: 7.0)
+        self.previewTailNode.cornerRadius = 3.5
     }
 }

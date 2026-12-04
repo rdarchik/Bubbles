@@ -383,7 +383,7 @@ final class ChatListV2PageData {
             var listItems: [ListViewItem] = rowListItems
             var pageEntries: [ChatListNodeEntry] = displayEntries
             var pinnedGridRange: Range<Int>?
-            if case .chatList = mode, case .chatList(.root) = location, !isSideList {
+            if case .chatList = mode, case .chatList(.root) = location, !isSideList, viewFilter == nil {
                 var start: Int?
                 var end = 0
                 for i in 0 ..< rowListItems.count {

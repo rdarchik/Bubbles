@@ -600,7 +600,9 @@ public final class ChatTextInputActionButtonsNode: ASDisplayNode, ChatSendMessag
         if self.isSendDisabled {
             transition.updateTintColor(view: self.sendButtonBackgroundView, color: interfaceState.theme.chat.inputPanel.panelControlAccentColor.withMultiplied(hue: 1.0, saturation: 0.0, brightness: 0.5).withMultipliedAlpha(0.25))
         } else {
-            transition.updateTintColor(view: self.sendButtonBackgroundView, color: self.customSendColor ?? interfaceState.theme.chat.inputPanel.panelControlAccentColor)
+            // Bubbles: Messages' send button is the outgoing bubble's blue, not the (black or white) accent.
+            let bubblesSendColor = interfaceState.theme.chat.message.outgoing.bubble.withWallpaper.fill.last ?? interfaceState.theme.chat.inputPanel.panelControlAccentColor
+            transition.updateTintColor(view: self.sendButtonBackgroundView, color: self.customSendColor ?? bubblesSendColor)
         }
         
         if self.usesSendButtonGlass(interfaceState: interfaceState) {
