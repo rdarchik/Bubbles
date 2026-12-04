@@ -228,6 +228,27 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     /// Bubbles: whether someone in the chat is typing, shown as a Messages typing bubble at the foot of the history.
     var bubblesIsTyping = false
     private var bubblesTypingView: BubblesTypingBubbleView?
+    private func bubblesBindSpringyScroll() {
+        self.historyNode.bubblesContentMoved = { [weak self] in
+            self?.bubblesSpringyScroll.contentMoved()
+        }
+    }
+
+    /// Bubbles: the messages trail the scroll and spring back, as in Messages.
+    private lazy var bubblesSpringyScroll: BubblesSpringyScroll = BubblesSpringyScroll(rows: { [weak self] in
+        guard let self, self.chatPresentationInterfaceState.bubbleCorners.bubbleMode, self.historyNode.rotated else {
+            return []
+        }
+        var rows: [ChatMessageItemView] = []
+        self.historyNode.forEachVisibleItemNode { node in
+            if let row = node as? ChatMessageItemView {
+                rows.append(row)
+            }
+        }
+        return rows
+    }, fingerLocation: { [weak self] in
+        return self?.historyNode.bubblesScrollFingerLocation
+    })
 
     /// The bubble leaves as soon as typing stops: the message it announced arrives at that moment, in its place, and a
     /// bubble that lingered sat over it.
@@ -1364,6 +1385,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     
     override func didLoad() {
         super.didLoad()
+        self.bubblesBindSpringyScroll()
         
         let recognizer = WindowPanRecognizer(target: nil, action: nil)
         recognizer.cancelsTouchesInView = false
@@ -2522,6 +2544,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             // switch (and a held read, e.g. while a tapped notification opens, must not land in it once released).
             previousHistoryNode.canReadHistory.set(.single(false))
             self.historyNode = pendingSwitchToChatLocation.historyNode
+            self.bubblesBindSpringyScroll()
             // The new thread reads only while the chat is on screen, whatever the chat's state when its node was made:
             // it may have disappeared or appeared since, or a tapped notification's read hold may have found it covered.
             if let controller = self.controller {

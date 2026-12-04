@@ -743,6 +743,17 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
     private var displayUnseenReactionAnimationsTimestamps: [MessageId: Double] = [:]
     
     public var contentPositionChanged: (ListViewVisibleContentOffset) -> Void = { _ in }
+    /// Bubbles: the content moved (any scroll or layout pass), for the springy scroll's display link.
+    var bubblesContentMoved: (() -> Void)?
+    /// Bubbles: where the finger scrolling the history is, in window coordinates, while it is down.
+    var bubblesScrollFingerLocation: CGPoint? {
+        for recognizer in self.listView.scrollGestureHostView.gestureRecognizers ?? [] {
+            if recognizer is UIPanGestureRecognizer, recognizer.state == .began || recognizer.state == .changed {
+                return recognizer.location(in: nil)
+            }
+        }
+        return nil
+    }
     
     public private(set) var loadState: ChatHistoryNodeLoadState?
     public private(set) var loadStateUpdated: ((ChatHistoryNodeLoadState, Bool) -> Void)?
@@ -1393,6 +1404,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         self.listView.visibleContentOffsetChanged = { [weak self] offset, _ in
             if let strongSelf = self {
                 strongSelf.contentPositionChanged(offset)
+                strongSelf.bubblesContentMoved?()
                 strongSelf.updateBubblelessSelectionVisibleTops()
                 
                 if strongSelf.tag == nil {
