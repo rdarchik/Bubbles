@@ -56,6 +56,8 @@ final class BubblesTapbackView: UIView {
         // Bubbles: holding the tapback lists every reaction and who left it.
         let longPress = UILongPressGestureRecognizer(target: self, action: #selector(self.longPressed(_:)))
         longPress.minimumPressDuration = 0.35
+        // The message's own gestures (its context menu, the list's) would otherwise keep it from beginning.
+        longPress.delegate = self
         self.addGestureRecognizer(longPress)
     }
 
@@ -230,5 +232,11 @@ final class BubblesTapbackView: UIView {
             self.tailRingViews[i].backgroundColor = strokeColor
         }
         return size
+    }
+}
+
+extension BubblesTapbackView: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        return true
     }
 }

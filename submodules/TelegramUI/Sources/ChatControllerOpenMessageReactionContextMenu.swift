@@ -164,6 +164,9 @@ extension ChatControllerImpl {
                 self.window?.presentInGlobalOverlay(controller)
             })
         } else {
+            // Bubbles: where Telegram keeps who reacted private (channels), any tap on the tapback lists every reaction
+            // of the post with its count, to vote from.
+            let bubblesShowsAll = bubblesShowsAll || !canViewMessageReactionList(message: message)
             if case .stars = value, !bubblesShowsAll {
                 gesture?.cancel()
                 cancelParentGestures(view: sourceView)
@@ -175,6 +178,13 @@ extension ChatControllerImpl {
             var customFileIds: [Int64] = []
             if case let .custom(fileId) = value {
                 customFileIds.append(fileId)
+            }
+            // Bubbles: the whole list names every custom emoji reaction of the message.
+            let bubblesReactions: [MessageReaction] = bubblesShowsAll ? (message.effectiveReactions(isTags: false) ?? []).sorted(by: { $0.count > $1.count }) : []
+            for reaction in bubblesReactions {
+                if case let .custom(fileId) = reaction.value, !customFileIds.contains(fileId) {
+                    customFileIds.append(fileId)
+                }
             }
             
             let _ = (combineLatest(
@@ -231,6 +241,43 @@ extension ChatControllerImpl {
                         },
                         deleteReaction: deleteReaction
                     )))
+                } else if bubblesShowsAll && !bubblesReactions.isEmpty {
+                    // Bubbles: where Telegram keeps who reacted private (channels), the tapback's long press lists every
+                    // reaction of the post with its count; tapping one adds or takes back the user's own.
+                    var listItems: [ContextMenuItem] = []
+                    for reaction in bubblesReactions {
+                        let text: String
+                        var entities: [MessageTextEntity] = []
+                        var entityFiles: [Int64: TelegramMediaFile] = [:]
+                        switch reaction.value {
+                        case let .builtin(emoji):
+                            text = emoji
+                        case let .custom(fileId):
+                            text = "#"
+                            entities.append(MessageTextEntity(range: 0 ..< 1, type: .CustomEmoji(stickerPack: nil, fileId: fileId)))
+                            if let file = customEmoji[fileId] {
+                                entityFiles[fileId] = file
+                            }
+                        case .stars:
+                            text = "⭐️"
+                        }
+                        let isChosen = reaction.chosenOrder != nil
+                        let reactionValue = reaction.value
+                        listItems.append(.action(ContextMenuActionItem(text: text, entities: entities, entityFiles: entityFiles, enableEntityAnimations: true, badge: ContextMenuActionBadge(value: compactNumericCountString(Int(reaction.count), decimalSeparator: self.presentationData.dateTimeFormat.decimalSeparator), color: isChosen ? .accent : .inactive, style: .label), icon: { theme in
+                            return isChosen ? generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Check"), color: theme.contextMenu.primaryColor) : nil
+                        }, action: { [weak self] _, f in
+                            f(.default)
+                            guard let self else {
+                                return
+                            }
+                            if case .stars = reactionValue {
+                                self.openMessageSendStarsScreen(message: message)
+                            } else {
+                                self.controllerInteraction?.updateMessageReaction(message._asMessage(), .reaction(reactionValue), false, nil)
+                            }
+                        })))
+                    }
+                    items = ContextController.Items(content: .list(listItems))
                 } else {
                     items = ContextController.Items(content: .list([]))
                 }
