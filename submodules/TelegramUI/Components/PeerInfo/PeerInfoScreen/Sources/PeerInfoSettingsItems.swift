@@ -296,7 +296,7 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     let premiumConfiguration = PremiumConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
     let isPremiumDisabled = premiumConfiguration.isPremiumDisabled
     if !isPremiumDisabled || context.isPremium {
-        items[.payment]!.append(PeerInfoScreenDisclosureItem(id: 100, label: .text(""), text: presentationData.strings.Settings_Premium, icon: PresentationResourcesSettings.premium, action: {
+        items[.payment]!.append(PeerInfoScreenDisclosureItem(id: 100, label: .text(""), text: bubblesDebranded(presentationData.strings.Settings_Premium), icon: PresentationResourcesSettings.premium, action: {
             interaction.openSettings(.premium)
         }))
     }
@@ -335,7 +335,7 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
         }
     }
     if !isPremiumDisabled || context.isPremium {
-        items[.payment]!.append(PeerInfoScreenDisclosureItem(id: 104, label: .text(""), additionalBadgeLabel: nil, text: presentationData.strings.Settings_Business, icon: PresentationResourcesSettings.business, action: {
+        items[.payment]!.append(PeerInfoScreenDisclosureItem(id: 104, label: .text(""), additionalBadgeLabel: nil, text: bubblesDebranded(presentationData.strings.Settings_Business), icon: PresentationResourcesSettings.business, action: {
             interaction.openSettings(.businessSetup)
         }))
     }
@@ -363,10 +363,10 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     items[.support]!.append(PeerInfoScreenDisclosureItem(id: 0, text: presentationData.strings.Settings_Support, icon: PresentationResourcesSettings.support, action: {
         interaction.openSettings(.support)
     }))
-    items[.support]!.append(PeerInfoScreenDisclosureItem(id: 1, text: presentationData.strings.Settings_FAQ, icon: PresentationResourcesSettings.faq, action: {
+    items[.support]!.append(PeerInfoScreenDisclosureItem(id: 1, text: bubblesDebranded(presentationData.strings.Settings_FAQ), icon: PresentationResourcesSettings.faq, action: {
         interaction.openSettings(.faq)
     }))
-    items[.support]!.append(PeerInfoScreenDisclosureItem(id: 2, text: presentationData.strings.Settings_Tips, icon: PresentationResourcesSettings.tips, action: {
+    items[.support]!.append(PeerInfoScreenDisclosureItem(id: 2, text: bubblesDebranded(presentationData.strings.Settings_Tips), icon: PresentationResourcesSettings.tips, action: {
         interaction.openSettings(.tips)
     }))
     
@@ -583,4 +583,14 @@ func settingsEditingItems(data: PeerInfoScreenData?, state: PeerInfoState, conte
         }
     }
     return result
+}
+
+/// Bubbles: the app is not Telegram, so its own rows drop the "Telegram " that starts a title ("Telegram Premium" →
+/// "Premium"); the services keep their names inside their own screens.
+private func bubblesDebranded(_ text: String) -> String {
+    let prefix = "Telegram "
+    if text.hasPrefix(prefix) {
+        return String(text.dropFirst(prefix.count))
+    }
+    return text
 }
