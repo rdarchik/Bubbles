@@ -175,7 +175,28 @@ final class ProfileScreenComponent: Component {
             return "scam"
         case .channelDescription:
             return "description"
+        case .peerId:
+            return "peerId"
         }
+    }
+
+    /// Bubbles: the ID row every profile ends its info card with.
+    static func bubblesPeerIdRow(_ peer: EnginePeer?) -> ProfileInfoRow? {
+        guard let peer else {
+            return nil
+        }
+        let rawId = peer.id.id._internalGetInt64Value()
+        let text: String
+        switch peer {
+        case .channel:
+            text = "-100\(rawId)"
+        case .legacyGroup:
+            text = "-\(rawId)"
+        default:
+            text = "\(rawId)"
+        }
+        let dc = (peer.profileImageRepresentations.first?.resource as? CloudPeerPhotoSizeMediaResource)?.datacenterId
+        return .peerId(text, dc: dc)
     }
 
     static func sectionId(_ id: ProfileSectionId) -> String {
@@ -255,6 +276,9 @@ final class ProfileScreenComponent: Component {
             var collapse: ProfileInfoCardView.Collapse?
             let rowId = ProfileScreenComponent.rowId(row)
             switch row {
+            case let .peerId(id, dc):
+                label = dc.map { "ID · DC \($0)" } ?? "ID"
+                value = id
             case let .phone(phone, isAnonymous):
                 label = isAnonymous ? strings.UserInfo_AnonymousNumberLabel : strings.ContactInfo_PhoneLabelMobile
                 value = phone
@@ -1358,7 +1382,11 @@ final class ProfileScreenComponent: Component {
                 }
                 // The rows' text is built in the sentinel colours, the same in both looks; the cards draw it in `cardColors`
                 // as layers whose colours animate on the look switch (`ProfileInfoRowView.tinted`).
-                let infoRows = ProfileScreenComponent.infoRows(content.infoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
+                var bubblesRows: [ProfileInfoRow] = content.infoRows
+                if let peerIdRow = ProfileScreenComponent.bubblesPeerIdRow(component.data?.peer) {
+                    bubblesRows.append(peerIdRow)
+                }
+                let infoRows = ProfileScreenComponent.infoRows(bubblesRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)
                 var infoInteractions = Dictionary(infoRows.map { ($0.row.id, $0.interaction) }, uniquingKeysWith: { first, _ in first })
                 let infoRowHeights = self.infoCardView.measure(rows: infoRows.map(\.row), width: cardWidth, context: component.context, theme: theme, colors: cardColors, transition: transition)
                 let encryptionKeyImage = component.data?.encryptionKeyFingerprint.flatMap { secretChatKeyImage($0, size: CGSize(width: 24.0, height: 24.0)) }

@@ -304,6 +304,8 @@ public enum ProfileInfoRow: Equatable {
     /// copies the description, when there is one (`canCopy`; today's bio menu guards on an empty bio).
     case fakeChannelWarning(canCopy: Bool)
     case scamChannelWarning(canCopy: Bool)
+    /// Bubbles: the peer's ID, as bots write it, and its data center (from its photo; nil without one).
+    case peerId(String, dc: Int?)
 }
 
 /// A card before the info card, in today's order (A §2.1.1).

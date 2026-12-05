@@ -244,11 +244,13 @@ public struct PremiumConfiguration {
         minGroupEmojiPackLevel: Int32,
         minGroupAudioTranscriptionLevel: Int32
     ) {
-        self.isPremiumDisabled = isPremiumDisabled
+        // Bubbles: no Premium offers anywhere (Telegram's own switch for where Premium cannot be bought: its upsells,
+        // the Settings row, the gift icons in the composer and attach menu go). A Premium account keeps its features.
+        self.isPremiumDisabled = true
         self.areStarsDisabled = areStarsDisabled
         self.subscriptionManagementUrl = subscriptionManagementUrl
-        self.showPremiumGiftInAttachMenu = showPremiumGiftInAttachMenu
-        self.showPremiumGiftInTextField = showPremiumGiftInTextField
+        self.showPremiumGiftInAttachMenu = false
+        self.showPremiumGiftInTextField = false
         self.giveawayGiftsPurchaseAvailable = giveawayGiftsPurchaseAvailable
         self.starsGiftsPurchaseAvailable = starsGiftsPurchaseAvailable
         self.starGiftsPurchaseBlocked = starGiftsPurchaseBlocked

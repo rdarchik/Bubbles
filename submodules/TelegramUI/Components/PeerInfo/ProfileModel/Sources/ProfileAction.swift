@@ -95,6 +95,8 @@ public enum ProfileAction: Equatable {
     case openPhoneCollectible
     case phoneCall
     case copyPhone
+    /// Bubbles: the peer's ID row.
+    case copyPeerId(String)
     case shareUsername
     case openAdditionalUsername(String)
     case copyUsername

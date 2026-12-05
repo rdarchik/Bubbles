@@ -976,6 +976,30 @@ func infoItems(
         }
     }
     
+    // Bubbles: the peer's ID (as bots and other clients write it: "-100…" for channels and supergroups, "-…" for basic
+    // groups) and its data center, read off its photo (none without one). A tap copies the ID.
+    if let peer = data.peer {
+        let rawId = peer.id.id._internalGetInt64Value()
+        let idText: String
+        switch peer {
+        case .channel:
+            idText = "-100\(rawId)"
+        case .legacyGroup:
+            idText = "-\(rawId)"
+        default:
+            idText = "\(rawId)"
+        }
+        var label = "ID"
+        if let resource = peer.profileImageRepresentations.first?.resource as? CloudPeerPhotoSizeMediaResource {
+            label = "ID · DC \(resource.datacenterId)"
+        }
+        items[currentPeerInfoSection]!.append(PeerInfoScreenLabeledValueItem(id: 9_900, label: label, text: idText, textColor: .primary, action: { _, _ in
+            UIPasteboard.general.string = idText
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        }, requestLayout: { _ in
+        }))
+    }
+
     var result: [(AnyHashable, [PeerInfoScreenItem])] = []
     for section in InfoSection.allCases {
         if let sectionItems = items[section], !sectionItems.isEmpty {

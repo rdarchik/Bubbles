@@ -1462,7 +1462,8 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     case .youtube:
                         isEnhancedWebPlayer = true
                         forceEnableUserInteraction = true
-                        disablePictureInPicture = !(item.configuration?.youtubePictureInPictureEnabled ?? false)
+                        // Bubbles: always, in Telegram's floating player (`bubblesOverlayPictureInPicture`).
+                        disablePictureInPicture = false
                         self.videoFramePreview = YoutubeEmbedFramePreview(context: item.context, content: content)
                     case .vimeo:
                         isEnhancedWebPlayer = true
@@ -3022,8 +3023,22 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         }
     }
     
-    private func expandIntoCustomPiP() {
-        if let item = self.item, let videoNode = self.videoNode, let customUnembedWhenPortrait = customUnembedWhenPortrait {
+    /// Bubbles: a YouTube player has no video layer for the system's picture-in-picture, so it goes into Telegram's own
+    /// floating player over the app (the one an embedded video unembeds into), and the gallery closes.
+    private func bubblesOverlayPictureInPicture() -> Bool {
+        guard let item = self.item, item.content is WebEmbedVideoContent, self.videoNode != nil, !item.isSecret else {
+            return false
+        }
+        let mediaManager = self.context.sharedContext.mediaManager
+        self.expandIntoCustomPiP(unembed: { [weak mediaManager] overlayNode in
+            mediaManager?.setOverlayVideoNode(overlayNode)
+            return true
+        })
+        return true
+    }
+
+    private func expandIntoCustomPiP(unembed: ((OverlayMediaItemNode) -> Bool)? = nil) {
+        if let item = self.item, let videoNode = self.videoNode, let customUnembedWhenPortrait = unembed ?? customUnembedWhenPortrait {
             self.customUnembedWhenPortrait = nil
             videoNode.setContinuePlayingWithoutSoundOnLostAudioSession(false)
             
@@ -3236,6 +3251,9 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
     }
     
     @objc func pictureInPictureButtonPressed() {
+        if self.bubblesOverlayPictureInPicture() {
+            return
+        }
         if self.nativePictureInPictureContent == nil {
             self.setupNativePictureInPicture()
         }

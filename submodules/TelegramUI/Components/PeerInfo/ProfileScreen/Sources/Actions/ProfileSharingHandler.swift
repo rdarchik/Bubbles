@@ -50,6 +50,10 @@ final class ProfileSharingHandler: ProfileActionHandler {
             self.openPhoneCall()
         case .copyPhone:
             self.copyPhone()
+        case let .copyPeerId(id):
+            UIPasteboard.general.string = id
+            let lang = self.environment.presentationData.strings.baseLanguageCode
+            self.copyToast(lang.hasPrefix("ru") ? "ID скопирован" : lang.hasPrefix("uk") ? "ID скопійовано" : "ID copied")
         case .shareTopicLink:
             // Today's `openUsername(linkText, true)`: the link shared (a username's collectible info when it has one).
             if let link = self.topicLink {
