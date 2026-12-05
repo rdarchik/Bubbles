@@ -79,4 +79,20 @@ public enum BubblesTabSettings {
         get { return flag("bubbles.autoTranscribeVoice", default: false) }
         set { setFlag("bubbles.autoTranscribeVoice", newValue) }
     }
+
+    /// Whole-chat translation (the bar over a chat in another language) without Premium, done on the device by
+    /// Apple's translator (iOS 18 and later). On by default.
+    public static var freeChatTranslation: Bool {
+        get { return flag("bubbles.freeChatTranslation", default: true) }
+        set { setFlag("bubbles.freeChatTranslation", newValue) }
+    }
+
+    /// Whether chats are translated on the device without Premium now: the switch, on a system with Apple's
+    /// translator.
+    public static var translatesChatsOnDevice: Bool {
+        if #available(iOS 18.0, *) {
+            return freeChatTranslation
+        }
+        return false
+    }
 }

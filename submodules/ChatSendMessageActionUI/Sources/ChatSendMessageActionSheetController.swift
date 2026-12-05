@@ -40,6 +40,8 @@ public enum SendMessageActionSheetControllerParams {
         public let sendPaidMessageStars: StarsAmount?
         public let isMonoforum: Bool
         public let aiRewrite: AIRewrite?
+        /// Bubbles: translates the text in the field before it is sent (the menu's Translate).
+        public let bubblesTranslate: (() -> Void)?
         
         public init(
             isScheduledMessages: Bool,
@@ -54,7 +56,8 @@ public enum SendMessageActionSheetControllerParams {
             hasTimers: Bool,
             sendPaidMessageStars: StarsAmount?,
             isMonoforum: Bool,
-            aiRewrite: AIRewrite? = nil
+            aiRewrite: AIRewrite? = nil,
+            bubblesTranslate: (() -> Void)? = nil
         ) {
             self.isScheduledMessages = isScheduledMessages
             self.mediaPreview = mediaPreview
@@ -69,6 +72,7 @@ public enum SendMessageActionSheetControllerParams {
             self.sendPaidMessageStars = sendPaidMessageStars
             self.isMonoforum = isMonoforum
             self.aiRewrite = aiRewrite
+            self.bubblesTranslate = bubblesTranslate
         }
     }
     

@@ -2085,7 +2085,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     theme: self.chatPresentationInterfaceState.theme,
                     strings: self.chatPresentationInterfaceState.strings,
                     info: TranslateHeaderPanelComponent.Info(
-                        isPremium: self.chatPresentationInterfaceState.isPremium,
+                        isPremium: self.chatPresentationInterfaceState.isPremium || BubblesTabSettings.translatesChatsOnDevice,
                         isActive: translationState.isEnabled,
                         fromLang: translationState.fromLang,
                         toLang: translationState.toLang,

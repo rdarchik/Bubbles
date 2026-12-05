@@ -257,6 +257,16 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
                 }
             }
             
+            // Bubbles: Translate in the send menu, for a text without media: the whole field, replaced once the menu is gone.
+            var bubblesTranslate: (() -> Void)?
+            if mediaPreview == nil, !(textInputView.attributedText?.string ?? "").isEmpty {
+                bubblesTranslate = { [weak selfController] in
+                    Queue.mainQueue().after(0.4) {
+                        selfController?.chatDisplayNode.textInputPanelNode?.bubblesTranslateWholeText()
+                    }
+                }
+            }
+            
             let controller = makeChatSendMessageActionSheetController(
                 initialData: initialData,
                 context: selfController.context,
@@ -284,7 +294,8 @@ func chatMessageDisplaySendMessageOptions(selfController: ChatControllerImpl, no
                     hasTimers: false,
                     sendPaidMessageStars: selfController.presentationInterfaceState.sendPaidMessageStars,
                     isMonoforum: selfController.presentationInterfaceState.renderedPeer?.peer?.isMonoForum ?? false,
-                    aiRewrite: aiRewrite
+                    aiRewrite: aiRewrite,
+                    bubblesTranslate: bubblesTranslate
                 )),
                 hasEntityKeyboard: hasEntityKeyboard,
                 gesture: gesture,

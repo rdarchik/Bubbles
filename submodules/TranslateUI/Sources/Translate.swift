@@ -7,6 +7,7 @@ import NaturalLanguage
 import TelegramCore
 import SwiftUI
 import Translation
+import TelegramUIPreferences
 import Combine
 
 // Incuding at least one Objective-C class in a swift file ensures that it doesn't get stripped by the linker
@@ -173,6 +174,10 @@ public func normalizeTranslationLanguage(_ code: String) -> String {
 }
 
 public func canTranslateChats(context: AccountContext) -> Bool {
+    // Bubbles: chats are translated on the device (Apple's translator), whatever the server's configuration.
+    if BubblesTabSettings.translatesChatsOnDevice {
+        return true
+    }
     let translationConfiguration = TranslationConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
     var chatTranslationAvailable = true
     switch translationConfiguration.auto {

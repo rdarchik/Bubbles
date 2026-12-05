@@ -35,6 +35,7 @@ enum BubblesSettingsToggle: Int32 {
     case hidePhoneNumber
     case uploadBoost
     case autoTranscribe
+    case freeTranslation
 
     var value: Bool {
         switch self {
@@ -56,6 +57,8 @@ enum BubblesSettingsToggle: Int32 {
             return BubblesTransferBoost.uploadBoost
         case .autoTranscribe:
             return BubblesTabSettings.autoTranscribeVoice
+        case .freeTranslation:
+            return BubblesTabSettings.freeChatTranslation
         }
     }
 
@@ -79,6 +82,8 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTransferBoost.uploadBoost = value
         case .autoTranscribe:
             BubblesTabSettings.autoTranscribeVoice = value
+        case .freeTranslation:
+            BubblesTabSettings.freeChatTranslation = value
         }
     }
 }
@@ -88,6 +93,7 @@ private enum BubblesSettingsSection: Int32 {
     case chats
     case camera
     case voice
+    case translation
     case privacy
     case transfers
     case developers
@@ -209,6 +215,13 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool) 
         "Голосовые сразу превращаются в текст, без нажатия на кнопку. Расшифровка идёт на устройстве и без Premium. Языки и модели — в Данные и память ▸ Расшифровка.",
         "Голосові одразу перетворюються на текст, без натискання кнопки. Розшифровка йде на пристрої та без Premium. Мови й моделі — у Дані та пам'ять ▸ Розшифровка.",
         "Voice messages turn into text right away, without tapping the button. It runs on this device, no Premium needed. Languages and models are in Data and Storage ▸ Transcription.")))
+
+    entries.append(.header(next(), .translation, bubblesL(lang, "ПЕРЕВОД", "ПЕРЕКЛАД", "TRANSLATION")))
+    toggle(.translation, .freeTranslation, bubblesL(lang, "Перевод на устройстве", "Переклад на пристрої", "On-Device Translation"))
+    entries.append(.footer(next(), .translation, bubblesL(lang,
+        "Перевод чатов целиком и перевод перед отправкой (удержите кнопку отправки ▸ Перевести) без Premium — переводчиком Apple, прямо на устройстве. Нужна iOS 18 или новее.",
+        "Переклад чатів повністю і переклад перед надсиланням (утримайте кнопку надсилання ▸ Перекласти) без Premium — перекладачем Apple, просто на пристрої. Потрібна iOS 18 або новіша.",
+        "Translate whole chats, and your text before sending (hold the Send button ▸ Translate), without Premium, with Apple's translator on this device. Needs iOS 18 or later.")))
 
     entries.append(.header(next(), .privacy, bubblesL(lang, "КОНФИДЕНЦИАЛЬНОСТЬ", "КОНФІДЕНЦІЙНІСТЬ", "PRIVACY")))
     toggle(.privacy, .hidePhoneNumber, bubblesL(lang, "Скрыть мой номер", "Приховати мій номер", "Hide My Phone Number"))

@@ -6223,6 +6223,23 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         })
     }
     
+    /// Bubbles: the send menu's Translate. The whole field goes to the translator, and its translation replaces it.
+    public func bubblesTranslateWholeText() {
+        var text = NSAttributedString()
+        self.interfaceInteraction?.updateTextInputStateAndMode { current, inputMode in
+            text = current.inputText
+            return (current, inputMode)
+        }
+        if text.length == 0 {
+            return
+        }
+        self.interfaceInteraction?.presentInputTextTranslation(text, { [weak self] attributedString in
+            self?.interfaceInteraction?.updateTextInputStateAndMode { _, inputMode in
+                return (ChatTextInputState(inputText: attributedString), inputMode)
+            }
+        })
+    }
+    
     @objc public func _showTextStyleOptions(_ sender: Any) {
         if let richTextInputNode = self.richTextInputNode {
             self.inputMenu.format(view: richTextInputNode.inputView, rect: richTextInputNode.selectionRect.offsetBy(dx: 0.0, dy: -richTextInputNode.inputContentOffset.y).insetBy(dx: 0.0, dy: -1.0))

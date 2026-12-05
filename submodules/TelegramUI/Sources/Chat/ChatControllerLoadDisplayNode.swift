@@ -4663,6 +4663,10 @@ extension ChatControllerImpl {
             default:
                 break
             }
+            // Bubbles: without Premium, Apple's translator (on the device), with Replace.
+            if #available(iOS 18.0, *), BubblesTabSettings.translatesChatsOnDevice, !self.context.isPremium {
+                useSystemTranslation = true
+            }
 
             if useSystemTranslation {
                 presentTranslateScreen(

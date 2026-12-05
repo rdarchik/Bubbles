@@ -299,6 +299,10 @@ public func translateMessageIds(context: AccountContext, messageIds: [EngineMess
         default:
             break
         }
+        // Bubbles: without Premium the chat is translated on the device (Apple's translator), never by the server.
+        if BubblesTabSettings.translatesChatsOnDevice && !context.isPremium {
+            enableLocalIfPossible = true
+        }
         return context.engine.messages.translateMessages(messageIds: messageIdsToTranslate, fromLang: fromLang, toLang: toLang, enableLocalIfPossible: enableLocalIfPossible)
         |> `catch` { _ -> Signal<Never, NoError> in
             return .complete()

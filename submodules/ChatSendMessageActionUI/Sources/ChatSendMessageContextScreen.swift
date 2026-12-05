@@ -560,6 +560,21 @@ final class ChatSendMessageContextScreenComponent: Component {
                 
                 items.append(.separator)
             }
+            if case let .sendMessage(sendMessage) = component.params, let bubblesTranslate = sendMessage.bubblesTranslate {
+                items.append(.action(ContextMenuActionItem(
+                    id: AnyHashable("bubblesTranslate"),
+                    text: environment.strings.Conversation_ContextMenuTranslate,
+                    icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Translate"), color: theme.contextMenu.primaryColor)
+                    }, action: { [weak self] _, _ in
+                        guard let self else {
+                            return
+                        }
+                        bubblesTranslate()
+                        self.environment?.controller()?.dismiss()
+                    }
+                )))
+            }
             if case let .sendMessage(sendMessage) = component.params, let aiRewrite = sendMessage.aiRewrite {
                 // A setting of the chat rather than a way to send, so it goes first, apart from the sends: while the
                 // chat rewrites what is sent, turning that off; otherwise the AI Editor, once the menu is gone.

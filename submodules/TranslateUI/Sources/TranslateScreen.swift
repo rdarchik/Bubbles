@@ -36,18 +36,28 @@ public func presentTranslateScreen(
     default:
         break
     }
+    // Bubbles: Apple's translator on the device, whatever the server's configuration.
+    #if !targetEnvironment(macCatalyst)
+    if #available(iOS 18.0, *), BubblesTabSettings.translatesChatsOnDevice {
+        useSystemTranslation = true
+    }
+    #endif
     
     if useSystemTranslation {
-        presentSystemTranslateScreen(context: context, text: text)
+        presentSystemTranslateScreen(context: context, text: text, replaceText: replaceText.flatMap { replaceText in
+            return { translated in
+                replaceText(translated, [])
+            }
+        })
     } else {
     }
 }
 
-private func presentSystemTranslateScreen(context: AccountContext, text: String) {
+private func presentSystemTranslateScreen(context: AccountContext, text: String, replaceText: ((String) -> Void)? = nil) {
     #if !targetEnvironment(macCatalyst)
     if #available(iOS 18.0, *), let rootViewController = context.sharedContext.mainWindow?.viewController?.view.window?.rootViewController {
         var dismissImpl: (() -> Void)?
-        let pickerView = TranslateScreenHostingView(text: text, completionHandler: { [weak rootViewController] in
+        let pickerView = TranslateScreenHostingView(text: text, replaceText: replaceText, completionHandler: { [weak rootViewController] in
             DispatchQueue.main.async(execute: {
                 guard let presentedController = rootViewController?.presentedViewController, presentedController.isBeingDismissed == false else { return }
                 dismissImpl?()
@@ -71,14 +81,37 @@ private func presentSystemTranslateScreen(context: AccountContext, text: String)
 struct TranslateScreenHostingView: View {
     @State var presented = true
     var text: String
+    var replaceText: ((String) -> Void)?
     var handler: () -> Void
     
-    init(text: String, completionHandler: @escaping () -> Void) {
+    init(text: String, replaceText: ((String) -> Void)? = nil, completionHandler: @escaping () -> Void) {
         self.text = text
+        self.replaceText = replaceText
         self.handler = completionHandler
     }
     
     var body: some View {
+        // Bubbles: with somewhere to put it (the message field), the sheet offers Replace with Translation.
+        if let replaceText {
+            Spacer()
+                .translationPresentation(
+                    isPresented: $presented,
+                    text: text,
+                    replacementAction: { translated in
+                        replaceText(translated)
+                    }
+                )
+                .onChange(of: presented) { newValue in
+                    if newValue == false {
+                        handler()
+                    }
+                }
+        } else {
+            self.plainBody
+        }
+    }
+    
+    private var plainBody: some View {
         Spacer()
             .translationPresentation(
                 isPresented: $presented,
