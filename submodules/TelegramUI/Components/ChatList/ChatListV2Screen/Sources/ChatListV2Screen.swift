@@ -113,6 +113,7 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
     private weak var sideListExpandedProfile: ViewController?
 
     private var presentationDataDisposable: Disposable?
+    private var bubblesChatLockObserver: NSObjectProtocol?
     private var appliedPresentationData: PresentationData?
 
     /// The appearance prompts' once-only state (`ChatListV2ScreenLifecycle.swift`).
@@ -272,6 +273,15 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
                 self.tabBarItem.animationName = presentationData.reduceMotion ? nil : "TabChats"
             }
         })
+        // Bubbles: a chat locked or unlocked with Face ID lays its row out again (its preview hides or shows).
+        self.bubblesChatLockObserver = NotificationCenter.default.addObserver(forName: BubblesChatLock.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
+            guard let self, let presentationData = self.appliedPresentationData else {
+                return
+            }
+            let listPresentationData = ChatListPresentationData(theme: presentationData.theme, fontSize: presentationData.listsFontSize, strings: presentationData.strings, dateTimeFormat: presentationData.dateTimeFormat, nameSortOrder: presentationData.nameSortOrder, nameDisplayOrder: presentationData.nameDisplayOrder, disableAnimations: true)
+            self.shared.updatePresentationData(listPresentationData)
+            self.inlineData?.updatePresentationData(listPresentationData)
+        })
         self.setupStories()
         self.setupDownloads()
         self.setupPageHost(shared.rootPageData)
@@ -377,6 +387,9 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
     }
 
     deinit {
+        if let bubblesChatLockObserver = self.bubblesChatLockObserver {
+            NotificationCenter.default.removeObserver(bubblesChatLockObserver)
+        }
         self.presentationDataDisposable?.dispose()
         self.sideListTopicIconsDisposable.dispose()
         self.storySubscriptionsDisposable?.dispose()

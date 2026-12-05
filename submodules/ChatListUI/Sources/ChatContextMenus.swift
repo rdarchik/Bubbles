@@ -463,6 +463,24 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
                             })))
                             
                             if !isSavedMessages {
+                                // Bubbles: a chat locked with Face ID (Touch ID, the passcode) opens only after it.
+                                let bubblesAccountPeerId = context.account.peerId.toInt64()
+                                let bubblesIsLocked = BubblesChatLock.isLocked(accountPeerId: bubblesAccountPeerId, peerId: peerId.toInt64())
+                                let bubblesLanguage = strings.baseLanguageCode
+                                let bubblesBiometry = BubblesChatLock.biometryName
+                                items.append(.action(ContextMenuActionItem(text: bubblesIsLocked ? BubblesChatLock.localized(bubblesLanguage, "Снять блокировку", "Зняти блокування", "Remove Lock") : BubblesChatLock.localized(bubblesLanguage, "Закрыть с \(bubblesBiometry)", "Закрити з \(bubblesBiometry)", "Lock with \(bubblesBiometry)"), icon: { theme in generateTintedImage(image: UIImage(systemName: bubblesIsLocked ? "lock.open" : "lock"), color: theme.contextMenu.primaryColor) }, action: { _, f in
+                                    f(.default)
+                                    if bubblesIsLocked {
+                                        BubblesChatLock.authenticate(reason: BubblesChatLock.localized(bubblesLanguage, "Снять блокировку чата", "Зняти блокування чату", "Remove the chat's lock"), peerId: nil, completion: { success in
+                                            if success {
+                                                BubblesChatLock.setLocked(false, accountPeerId: bubblesAccountPeerId, peerId: peerId.toInt64())
+                                            }
+                                        })
+                                    } else {
+                                        BubblesChatLock.setLocked(true, accountPeerId: bubblesAccountPeerId, peerId: peerId.toInt64())
+                                    }
+                                })))
+                                
                                 let isMuted = chatContextMenuPeerIsMuted(peer: peer, notificationSettings: notificationSettings, globalNotificationSettings: globalNotificationSettings)
                                 items.append(.action(ContextMenuActionItem(text: isMuted ? strings.ChatList_Context_Unmute : strings.ChatList_Context_Mute, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: isMuted ? "Chat/Context Menu/Unmute" : "Chat/Context Menu/Muted"), color: theme.contextMenu.primaryColor) }, action: { _, f in
                                     let _ = (context.engine.peers.togglePeerMuted(peerId: peerId, threadId: nil)

@@ -29,6 +29,7 @@ import MultilineTextComponent
 import MultilineTextWithEntitiesComponent
 import ShimmerEffect
 import GlassBackgroundComponent
+import TelegramUIPreferences
 
 public enum ChatListItemContent {
     public final class ThreadInfo: Equatable {
@@ -2957,6 +2958,16 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         break
                     }
                     
+                    // Bubbles: a chat locked with Face ID shows no message in the list.
+                    if BubblesChatLock.isLocked(accountPeerId: item.context.account.peerId.toInt64(), peerId: itemPeer.peerId.toInt64()) {
+                        initialHideAuthor = true
+                        messageText = "🔒 " + BubblesChatLock.localized(item.presentationData.strings.baseLanguageCode, "Закрытый чат", "Закритий чат", "Locked chat")
+                        messageEntities = []
+                        spoilers = nil
+                        customEmojiRanges = nil
+                        richTextPreview = nil
+                    }
+                    
                     contentData = .chat(itemPeer: itemPeer, threadInfo: threadInfo, peer: peer, hideAuthor: hideAuthor, messageText: messageText, messageEntities: messageEntities, spoilers: spoilers, customEmojiRanges: customEmojiRanges, richTextPreview: richTextPreview)
                     hideAuthor = initialHideAuthor
                 case let .group(groupPeers):
@@ -3442,7 +3453,9 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         }
                 
                         var displayMediaPreviews = true
-                        if message._asMessage().containsSecretMedia {
+                        if BubblesChatLock.isLocked(accountPeerId: item.context.account.peerId.toInt64(), peerId: message.id.peerId.toInt64()) {
+                            displayMediaPreviews = false
+                        } else if message._asMessage().containsSecretMedia {
                             displayMediaPreviews = false
                         } else if let _ = message.peers[message.id.peerId] as? TelegramSecretChat {
                             displayMediaPreviews = false

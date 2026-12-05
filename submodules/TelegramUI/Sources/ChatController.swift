@@ -252,6 +252,7 @@ struct ScrolledToMessageId: Equatable {
 
 public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate, NotificationOpenHeldChat {    
     var validLayout: ContainerViewLayout?
+    var bubblesChatLockOverlay: BubblesChatLockOverlayView?
     
     public weak var parentController: ViewController?
     public weak var customNavigationController: NavigationController?
@@ -7604,6 +7605,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     override public func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        self.bubblesInstallChatLockIfNeeded()
         self.forwardSideListAppearance(.willAppear, animated: animated)
 
         // The companion slides in with the chat, and out with it (hidden only once it is gone).
@@ -7779,6 +7781,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
 
     override public func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        self.bubblesChatLockOverlay?.authenticate()
         self.forwardSideListAppearance(.didAppear, animated: animated)
         self.prewarmSideListPanel()
         // The chat's unread counters are on screen again: asked again if it was away.

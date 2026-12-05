@@ -1581,6 +1581,7 @@ public final class ChatListNode: ListViewImpl {
     
     public var addedVisibleChatsWithPeerIds: (([EnginePeer.Id]) -> Void)?
     
+    private var bubblesChatLockObserver: NSObjectProtocol?
     private let currentRemovingItemId = Atomic<ChatListNodeState.ItemId?>(value: nil)
     private var currentRemovingItemIdGeneration = 0
     public func setCurrentRemovingItemId(_ itemId: ChatListNodeState.ItemId?) {
@@ -1699,6 +1700,19 @@ public final class ChatListNode: ListViewImpl {
         self.scrollHeightTopInset = ChatListNavigationBar.searchScrollHeight
         
         super.init()
+        
+        // Bubbles: a chat locked or unlocked with Face ID redraws its row (the preview hides).
+        self.bubblesChatLockObserver = NotificationCenter.default.addObserver(forName: BubblesChatLock.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
+            guard let self else {
+                return
+            }
+            self.updateState { state in
+                var state = state
+                let current = state.presentationData
+                state.presentationData = ChatListPresentationData(theme: current.theme, fontSize: current.fontSize, strings: current.strings, dateTimeFormat: current.dateTimeFormat, nameSortOrder: current.nameSortOrder, nameDisplayOrder: current.nameDisplayOrder, disableAnimations: current.disableAnimations)
+                return state
+            }
+        })
         
         if case .internal = context.sharedContext.applicationBindings.appBuildType {
             //self.useMainQueueTransactions = true
@@ -3515,6 +3529,9 @@ public final class ChatListNode: ListViewImpl {
     }
 
     deinit {
+        if let bubblesChatLockObserver = self.bubblesChatLockObserver {
+            NotificationCenter.default.removeObserver(bubblesChatLockObserver)
+        }
         self.context.account.viewTracker.endMessageCounterContext(context: self.messageCounterContext)
         self.chatListDisposable.dispose()
         self.activityStatusesDisposable?.dispose()

@@ -226,9 +226,9 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool) 
     entries.append(.header(next(), .privacy, bubblesL(lang, "КОНФИДЕНЦИАЛЬНОСТЬ", "КОНФІДЕНЦІЙНІСТЬ", "PRIVACY")))
     toggle(.privacy, .hidePhoneNumber, bubblesL(lang, "Скрыть мой номер", "Приховати мій номер", "Hide My Phone Number"))
     entries.append(.footer(next(), .privacy, bubblesL(lang,
-        "Номер не показывается в Настройках и в вашем профиле — удобно для скриншотов. Кто видит номер у других, решает настройка Конфиденциальность ▸ Номер телефона.",
-        "Номер не показується в Налаштуваннях і у вашому профілі — зручно для скриншотів. Хто бачить номер в інших, вирішує налаштування Конфіденційність ▸ Номер телефону.",
-        "Your number is not shown in Settings and on your profile, handy for screenshots. Who else sees it is up to Privacy ▸ Phone Number.")))
+        "Номер не показывается в Настройках и в вашем профиле — удобно для скриншотов. Кто видит номер у других, решает настройка Конфиденциальность ▸ Номер телефона. Чтобы закрыть чат Face ID, удержите его в списке чатов ▸ Закрыть с Face ID: сообщения скроются из списка, а открыть чат можно будет только через Face ID.",
+        "Номер не показується в Налаштуваннях і у вашому профілі — зручно для скриншотів. Хто бачить номер в інших, вирішує налаштування Конфіденційність ▸ Номер телефону. Щоб закрити чат Face ID, утримайте його у списку чатів ▸ Закрити з Face ID: повідомлення сховаються зі списку, а відкрити чат можна буде лише через Face ID.",
+        "Your number is not shown in Settings and on your profile, handy for screenshots. Who else sees it is up to Privacy ▸ Phone Number. To lock a chat with Face ID, hold it in the chat list ▸ Lock with Face ID: its messages hide from the list, and it opens only after Face ID.")))
 
     entries.append(.header(next(), .transfers, bubblesL(lang, "УСКОРЕНИЕ ЗАГРУЗКИ", "ПРИСКОРЕННЯ ЗАВАНТАЖЕННЯ", "DOWNLOAD BOOST")))
     let mode = BubblesTransferBoost.downloadMode
