@@ -4773,6 +4773,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         return nil
     }
     
+    /// Bubbles: the "+" glass hides while the attachment menu, which grows out of it, stands in its place.
+    func bubblesSetAttachmentButtonHidden(_ hidden: Bool) {
+        if let textInputPanelNode = self.textInputPanelNode {
+            textInputPanelNode.attachmentButtonBackground.isHidden = hidden
+        }
+    }
+
     func getAttachmentButton() -> UIView? {
         if let textInputPanelNode = self.textInputPanelNode, self.inputPanelNode === textInputPanelNode {
             return textInputPanelNode.getAttachmentButton()

@@ -21,10 +21,11 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
     private var displayLink: CADisplayLink?
     private var rowViews: [UIView] = []
     private let onDismiss: () -> Void
+    private let setButtonHidden: (Bool) -> Void
     private var isDismissing = false
     private let panelEffect: UIVisualEffect
 
-    init(frame: CGRect, isDark: Bool, items: [Item], anchor: CGRect, anchorProvider: @escaping () -> CGRect?, textColor: UIColor, onDismiss: @escaping () -> Void) {
+    init(frame: CGRect, isDark: Bool, items: [Item], anchor: CGRect, anchorProvider: @escaping () -> CGRect?, setButtonHidden: @escaping (Bool) -> Void, textColor: UIColor, onDismiss: @escaping () -> Void) {
         if #available(iOS 26.0, *) {
             let glass = UIGlassEffect(style: .regular)
             glass.isInteractive = false
@@ -34,6 +35,7 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
         }
         self.panelView = UIVisualEffectView(effect: nil)
         self.onDismiss = onDismiss
+        self.setButtonHidden = setButtonHidden
 
         super.init(frame: frame)
 
@@ -73,37 +75,54 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
         self.panelView.clipsToBounds = true
         self.trackingView.addSubview(self.panelView)
 
+        // The rows sit in a container pinned to the panel's bottom-left corner, so they stay put while the panel
+        // grows out of the button (and shrinks back into it) around them.
+        self.rowsContainer.frame = CGRect(origin: .zero, size: panelFrame.size)
+        self.rowsContainer.autoresizingMask = [.flexibleTopMargin, .flexibleRightMargin]
+        self.panelView.contentView.addSubview(self.rowsContainer)
+
         for (index, item) in items.enumerated() {
             let row = BubblesAttachMenuRow(item: item, iconSize: iconSize, titleSpacing: titleSpacing, titleFont: titleFont, textColor: textColor, action: { [weak self] in
                 self?.dismiss(completion: item.action)
             })
             row.frame = CGRect(x: horizontalInset, y: verticalInset + rowHeight * CGFloat(index), width: panelWidth - horizontalInset - 16.0, height: rowHeight)
             row.tag = index
-            self.panelView.contentView.addSubview(row)
+            self.rowsContainer.addSubview(row)
             self.rowViews.append(row)
         }
 
-        // The panel grows out of the "+" button: scaled down about its bottom-left corner, which sits over the button.
-        let origin = CGPoint(x: anchor.midX, y: anchor.midY)
-        let finalCenter = self.panelView.center
-        let collapsedCenter = CGPoint(x: origin.x + panelWidth * 0.5 * 0.15 - 4.0, y: origin.y - panelHeight * 0.5 * 0.15)
-        self.panelView.center = collapsedCenter
-        self.panelView.transform = CGAffineTransform(scaleX: 0.15, y: 0.15)
+        // The "+" button itself becomes the panel: the glass starts as the button's circle, in its place (the real
+        // button hides meanwhile), and stretches up and right into the menu, its "+" fading as the rows appear.
+        let buttonFrame = anchor.insetBy(dx: 0.0, dy: 4.0)
+        self.panelFinalFrame = panelFrame
+        self.panelView.effect = self.panelEffect
+        self.panelView.frame = buttonFrame
+        self.panelView.layer.cornerRadius = buttonFrame.height * 0.5
+
+        self.plusIconView.image = UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20.0, weight: .medium))
+        self.plusIconView.tintColor = textColor
+        self.plusIconView.contentMode = .center
+        self.plusIconView.frame = CGRect(origin: .zero, size: buttonFrame.size)
+        self.plusIconView.autoresizingMask = [.flexibleTopMargin, .flexibleRightMargin]
+        self.panelView.contentView.addSubview(self.plusIconView)
+
         for row in self.rowViews {
             row.alpha = 0.0
         }
-        UIView.animate(withDuration: 0.45, delay: 0.0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.0, options: [.allowUserInteraction], animations: {
-            self.panelView.effect = self.panelEffect
-            self.panelView.center = finalCenter
-            self.panelView.transform = .identity
+        UIView.animate(withDuration: 0.5, delay: 0.0, usingSpringWithDamping: 0.82, initialSpringVelocity: 0.0, options: [.allowUserInteraction], animations: {
+            self.panelView.frame = panelFrame
+            self.panelView.layer.cornerRadius = 40.0
+        })
+        UIView.animate(withDuration: 0.15, delay: 0.0, options: [.allowUserInteraction], animations: {
+            self.plusIconView.alpha = 0.0
         })
         for (i, row) in self.rowViews.reversed().enumerated() {
-            UIView.animate(withDuration: 0.25, delay: 0.05 + Double(i) * 0.02, options: [.allowUserInteraction], animations: {
+            UIView.animate(withDuration: 0.22, delay: 0.06 + Double(i) * 0.02, options: [.allowUserInteraction], animations: {
                 row.alpha = 1.0
             })
         }
-        self.bubblesCollapsedPanelCenter = collapsedCenter
 
+        setButtonHidden(true)
         self.initialAnchor = anchor
         self.lastAnchor = anchor
         self.anchorProvider = anchorProvider
@@ -138,7 +157,9 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
         })
     }
 
-    private var bubblesCollapsedPanelCenter: CGPoint = .zero
+    private let rowsContainer = UIView()
+    private let plusIconView = UIImageView()
+    private var panelFinalFrame: CGRect = .zero
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
@@ -159,18 +180,27 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
         }
         self.isDismissing = true
         self.isUserInteractionEnabled = false
+        // Back into the button: where it is now, in the tracking view's space (which is moved by the vertical offset).
+        var buttonFrame = self.initialAnchor ?? self.panelFinalFrame
+        if let current = self.anchorProvider?() ?? self.lastAnchor {
+            buttonFrame = CGRect(x: current.minX, y: current.minY - self.trackingView.transform.ty, width: current.width, height: current.height)
+        }
+        buttonFrame = buttonFrame.insetBy(dx: 0.0, dy: 4.0)
         UIView.animate(withDuration: 0.12, animations: {
             for row in self.rowViews {
                 row.alpha = 0.0
             }
         })
-        UIView.animate(withDuration: 0.25, delay: 0.0, options: [.curveEaseIn], animations: {
-            self.panelView.effect = nil
-            self.panelView.center = self.bubblesCollapsedPanelCenter
-            self.panelView.transform = CGAffineTransform(scaleX: 0.2, y: 0.2)
+        UIView.animate(withDuration: 0.2, delay: 0.12, options: [], animations: {
+            self.plusIconView.alpha = 1.0
+        })
+        UIView.animate(withDuration: 0.4, delay: 0.0, usingSpringWithDamping: 1.0, initialSpringVelocity: 0.0, options: [.beginFromCurrentState], animations: {
+            self.panelView.frame = buttonFrame
+            self.panelView.layer.cornerRadius = buttonFrame.height * 0.5
         }, completion: { _ in
             self.displayLink?.invalidate()
             self.displayLink = nil
+            self.setButtonHidden(false)
             self.removeFromSuperview()
             self.onDismiss()
         })
@@ -287,6 +317,8 @@ extension ChatControllerImpl {
 
         let view = BubblesAttachMenuView(frame: self.view.bounds, isDark: presentationData.theme.overallDarkAppearance, items: items, anchor: anchor, anchorProvider: { [weak self] in
             return self?.chatDisplayNode.frameForAttachmentButton()
+        }, setButtonHidden: { [weak self] hidden in
+            self?.chatDisplayNode.bubblesSetAttachmentButtonHidden(hidden)
         }, textColor: presentationData.theme.list.itemPrimaryTextColor, onDismiss: { [weak self] in
             self?.bubblesAttachMenuView = nil
         })
