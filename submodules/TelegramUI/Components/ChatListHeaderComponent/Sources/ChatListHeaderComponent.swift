@@ -516,6 +516,9 @@ public final class ChatListHeaderComponent: Component {
                         collapseFraction: 1.0 - component.storiesFraction,
                         unlocked: component.storiesUnlocked,
                         uploadProgress: component.uploadProgress,
+                        // Bubbles: the bar's small title only once the large title has folded away, so the stories
+                        // pulled open don't show "Chats" twice.
+                        bubblesTitleAlpha: component.primaryTitleAlpha,
                         peerAction: { [weak self] peer in
                             guard let self else {
                                 return

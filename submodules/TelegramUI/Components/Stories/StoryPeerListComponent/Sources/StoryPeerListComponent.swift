@@ -56,6 +56,8 @@ public final class StoryPeerListComponent: Component {
     public let collapseFraction: CGFloat
     public let unlocked: Bool
     public let uploadProgress: [EnginePeer.Id: Float]
+    /// Bubbles: how much of the title (text, status, activity) shows; 0 while a large title under the bar names the list.
+    public let bubblesTitleAlpha: CGFloat
     public let peerAction: (EnginePeer?) -> Void
     public let contextPeerAction: (ContextExtractedContentContainingNode, ContextGesture?, EnginePeer) -> Void
     public let openStatusSetup: (UIView) -> Void
@@ -80,6 +82,7 @@ public final class StoryPeerListComponent: Component {
         collapseFraction: CGFloat,
         unlocked: Bool,
         uploadProgress: [EnginePeer.Id: Float],
+        bubblesTitleAlpha: CGFloat = 1.0,
         peerAction: @escaping (EnginePeer?) -> Void,
         contextPeerAction: @escaping (ContextExtractedContentContainingNode, ContextGesture?, EnginePeer) -> Void,
         openStatusSetup: @escaping (UIView) -> Void,
@@ -103,6 +106,7 @@ public final class StoryPeerListComponent: Component {
         self.collapseFraction = collapseFraction
         self.unlocked = unlocked
         self.uploadProgress = uploadProgress
+        self.bubblesTitleAlpha = bubblesTitleAlpha
         self.peerAction = peerAction
         self.contextPeerAction = contextPeerAction
         self.openStatusSetup = openStatusSetup
@@ -127,6 +131,9 @@ public final class StoryPeerListComponent: Component {
             return false
         }
         if lhs.title != rhs.title {
+            return false
+        }
+        if lhs.bubblesTitleAlpha != rhs.bubblesTitleAlpha {
             return false
         }
         if lhs.titleHasLock != rhs.titleHasLock {
@@ -1546,7 +1553,7 @@ public final class StoryPeerListComponent: Component {
                 let indicatorScale: CGFloat = collapsedState.activityFraction * 1.0 + (1.0 - collapsedState.activityFraction) * indicatorMinScale
                 let indicatorAlpha: CGFloat = collapsedState.activityFraction
                 titleIndicatorView.layer.transform = CATransform3DMakeScale(indicatorScale, indicatorScale, 1.0)
-                titleIndicatorView.alpha = indicatorAlpha
+                titleIndicatorView.alpha = indicatorAlpha * component.bubblesTitleAlpha
             }
             
             let titleFrame = CGRect(origin: CGPoint(x: titleContentOffset + titleLockOffset, y: collapsedItemOffsetY + 14.0 + floor((56.0 - titleSize.height) * 0.5)), size: titleSize)
@@ -1561,7 +1568,7 @@ public final class StoryPeerListComponent: Component {
                     titleFraction = 1.0
                 }
                 
-                self.titleView.alpha = titleFraction * titleTextFraction
+                self.titleView.alpha = titleFraction * titleTextFraction * component.bubblesTitleAlpha
                 
                 let titleScale: CGFloat = titleFraction * 1.0 + (1.0 - titleFraction) * 0.3
                 self.titleView.layer.transform = CATransform3DMakeScale(titleScale, titleScale, 1.0)
@@ -1608,7 +1615,7 @@ public final class StoryPeerListComponent: Component {
                     
                     let titleFraction = disappearingTitleView.interpolatedFraction(at: timestamp, effectiveFromFraction: disappearingTitleView.fromFraction, toFraction: disappearingTitleView.toFraction)
                     
-                    disappearingTitleView.imageView.alpha = titleFraction * titleTextFraction
+                    disappearingTitleView.imageView.alpha = titleFraction * titleTextFraction * component.bubblesTitleAlpha
                     
                     let titleScale: CGFloat = titleFraction * 1.0 + (1.0 - titleFraction) * 0.3
                     disappearingTitleView.imageView.layer.transform = CATransform3DMakeScale(titleScale, titleScale, 1.0)
@@ -1629,7 +1636,7 @@ public final class StoryPeerListComponent: Component {
                 let titleIconFraction = 1.0 - collapsedState.activityFraction
                 let titleIconAlpha: CGFloat = titleIconFraction
                 let titleIconScale: CGFloat = titleIconFraction * 1.0 + (1.0 - titleIconFraction) * 0.1
-                titleIconView.alpha = titleIconAlpha
+                titleIconView.alpha = titleIconAlpha * component.bubblesTitleAlpha
                 titleIconView.layer.transform = CATransform3DMakeScale(titleIconScale, titleIconScale, 1.0)
             }
             
