@@ -735,12 +735,12 @@ public final class TabBarComponent: Component {
                     return false
                 }
                 // Bubbles: the collapsed bar's round button stands for the current tab: held a second it opens the
-                // tabs, held still for three its tab's menu opens.
+                // tabs, held still for two its tab's menu opens.
                 if self.isBubblesCollapsed {
                     guard let item = component.items.first(where: { $0.id == component.selectedId }), item.contextAction != nil else {
                         return false
                     }
-                    self.contextGestureContainerView.contextGesture?.beginDelay = 2.8
+                    self.contextGestureContainerView.contextGesture?.beginDelay = 1.8
                     self.itemWithActiveContextGesture = item.id
                     let startPoint = point
                     self.contextGestureContainerView.contextGesture?.externalUpdated = { [weak self] _, point in
@@ -754,9 +754,9 @@ public final class TabBarComponent: Component {
                     return true
                 }
                 // Bubbles: in the icon-only bar a hold first puffs the bar up (after a second) and only a finger
-                // held still for three seconds opens the tab's menu; elsewhere Telegram's quick long press.
+                // held still for two seconds opens the tab's menu; elsewhere Telegram's quick long press.
                 if component.axis == .horizontal && component.isCompact {
-                    self.contextGestureContainerView.contextGesture?.beginDelay = 2.8
+                    self.contextGestureContainerView.contextGesture?.beginDelay = 1.8
                 } else {
                     self.contextGestureContainerView.contextGesture?.beginDelay = 0.12
                 }
