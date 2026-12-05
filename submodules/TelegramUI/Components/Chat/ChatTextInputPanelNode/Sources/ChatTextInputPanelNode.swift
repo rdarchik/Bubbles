@@ -272,6 +272,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     /// as soon as its recorder is up, also when the finger has already lifted (the user, 2026-11-26).
     private var locksRecordingOnStart = false
     private var bubblesRecordingPill: BubblesRecordingPillView?
+    private var bubblesLiveTranscript: BubblesLiveTranscriptView?
     public var audioRecordingTimeNode: ChatTextInputAudioRecordingTimeNode?
     public var audioRecordingCancelIndicator: ChatTextInputAudioRecordingCancelIndicator?
     
@@ -4692,6 +4693,15 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         guard let recorder else {
             self.mediaActionButtons.micButton.bubblesHidesPresentation = false
             self.bubblesSetComposerHidden(false)
+            if let transcript = self.bubblesLiveTranscript {
+                self.bubblesLiveTranscript = nil
+                transcript.finish()
+                UIView.animate(withDuration: 0.2, animations: {
+                    transcript.alpha = 0.0
+                }, completion: { _ in
+                    transcript.removeFromSuperview()
+                })
+            }
             if let pill = self.bubblesRecordingPill {
                 self.bubblesRecordingPill = nil
                 pill.animateOut(completion: { [weak pill] in
@@ -4730,11 +4740,48 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let rightX = fieldFrame.maxX
         pill.frame = CGRect(x: leftX, y: fieldFrame.maxY - height, width: rightX - leftX, height: height)
         self.glassBackgroundContainer.contentView.bringSubviewToFront(pill)
+        self.bubblesUpdateLiveTranscript(interfaceState: interfaceState, recorder: recorder, pillFrame: pill.frame, glassTint: glassTint)
         // The pill is the composer now: the field, "+" and Telegram's dot, time and "slide to cancel" step aside.
         self.bubblesSetComposerHidden(true)
         if isNew {
             pill.animateIn()
         }
+    }
+
+    /// Bubbles: the words of the voice message being recorded, live, in a glass bubble right over the pill (only with
+    /// Transcribe While Recording on and the speech models there, as Telegram's own card).
+    private func bubblesUpdateLiveTranscript(interfaceState: ChatPresentationInterfaceState, recorder: ManagedAudioRecorder, pillFrame: CGRect, glassTint: GlassBackgroundView.TintColor) {
+        guard self.dictation.canDictate(interfaceState: interfaceState) && ChatInputDictationModels.isAvailable else {
+            return
+        }
+        let transcript: BubblesLiveTranscriptView
+        if let current = self.bubblesLiveTranscript {
+            transcript = current
+        } else {
+            transcript = BubblesLiveTranscriptView()
+            transcript.layoutUpdated = { [weak self] in
+                self?.bubblesLayoutLiveTranscript()
+            }
+            self.bubblesLiveTranscript = transcript
+            self.view.addSubview(transcript)
+        }
+        self.bubblesLiveTranscriptParams = (pillFrame, interfaceState.theme.overallDarkAppearance, glassTint, interfaceState.theme.chat.inputPanel.primaryTextColor)
+        transcript.start(recorder: recorder, languages: self.dictation.dictationLanguages())
+        self.bubblesLayoutLiveTranscript()
+    }
+
+    private var bubblesLiveTranscriptParams: (pillFrame: CGRect, isDark: Bool, tint: GlassBackgroundView.TintColor, textColor: UIColor)?
+
+    private func bubblesLayoutLiveTranscript() {
+        guard let transcript = self.bubblesLiveTranscript, let params = self.bubblesLiveTranscriptParams else {
+            return
+        }
+        let pillFrame = self.glassBackgroundContainer.contentView.convert(params.pillFrame, to: self.view)
+        let size = transcript.size(maxWidth: pillFrame.width)
+        // Right over the pill, at its right edge, where the outgoing message will appear.
+        let frame = CGRect(x: pillFrame.maxX - size.width, y: pillFrame.minY - 8.0 - size.height, width: size.width, height: size.height)
+        transcript.frame = frame
+        transcript.update(size: size, isDark: params.isDark, tintColor: params.tint, textColor: params.textColor)
     }
 
     private func bubblesSetComposerHidden(_ hidden: Bool) {
