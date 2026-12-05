@@ -7,6 +7,8 @@ public enum SettingsSection: Int, CaseIterable {
     case phone
     case accounts
     case myProfile
+    /// Bubbles: the app's own settings, a group of their own under My Profile.
+    case bubbles
     case wallet
     case proxy
     case apps
@@ -113,6 +115,10 @@ public enum SettingsRow: Equatable {
     case bot(SettingsBot)
     case savedMessages
     case recentCalls
+    /// Bubbles: the archive lives here, not at the top of the chat list.
+    case archivedChats
+    /// Bubbles: the app's own settings.
+    case bubbles
     case contacts(warning: Bool)
     case devices(SettingsDevicesLabel)
     case chatFolders
@@ -195,6 +201,7 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
         rows[.accounts] = f.otherAccounts.map(SettingsRow.account) + [.addAccount]
     }
     rows[.myProfile] = [.myProfile]
+    rows[.bubbles] = [.bubbles]
     if f.walletAvailable {
         rows[.wallet] = [.wallet(showsBalance: (f.walletBalanceNano ?? 0) > settingsWalletBalanceThreshold)]
     }
@@ -203,7 +210,7 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
     }
     rows[.apps] = f.bots.map(SettingsRow.bot)
 
-    var shortcuts: [SettingsRow] = [.savedMessages, .recentCalls]
+    var shortcuts: [SettingsRow] = [.savedMessages, .recentCalls, .archivedChats]
     if f.newsFeedEnabled {
         shortcuts.append(.contacts(warning: f.contactsWarning))
     }

@@ -192,6 +192,10 @@ enum SettingsRowBuilder {
                     cardRows.append(disclosure("savedMessages", icon: PresentationResourcesSettings.savedMessages, title: strings.Settings_SavedMessages, destination: .savedMessages))
                 case .recentCalls:
                     cardRows.append(disclosure("recentCalls", icon: PresentationResourcesSettings.recentCalls, title: strings.CallSettings_RecentCalls, destination: .recentCalls))
+                case .archivedChats:
+                    cardRows.append(disclosure("archivedChats", icon: PresentationResourcesSettings.archivedChats, title: strings.ChatList_ArchivedChatsTitle, destination: .archivedChats))
+                case .bubbles:
+                    cardRows.append(disclosure("bubbles", icon: PresentationResourcesSettings.bubbles, title: "Bubbles", destination: .bubbles))
                 case let .contacts(warning):
                     cardRows.append(disclosure("contacts", icon: PresentationResourcesSettings.contacts, title: strings.Contacts_Title, value: warning ? .roundBadge("!", theme.list.itemDestructiveColor) : .none, destination: .contacts))
                 case let .devices(label):
@@ -221,7 +225,7 @@ enum SettingsRowBuilder {
                     let languageName = strings.primaryComponent.localizedName
                     cardRows.append(disclosure("language", icon: PresentationResourcesSettings.language, title: strings.Settings_AppLanguage, value: .text(languageName.isEmpty ? strings.Localization_LanguageName : languageName), destination: .language))
                 case .premium:
-                    cardRows.append(disclosure("premium", icon: PresentationResourcesSettings.premium, title: strings.Settings_Premium, destination: .premium))
+                    cardRows.append(disclosure("premium", icon: PresentationResourcesSettings.premium, title: bubblesDebranded(strings.Settings_Premium), destination: .premium))
                 case let .stars(showsBalance):
                     var value: ProfileDisclosureRowContent.Value = .none
                     if showsBalance, let starsState = data.starsState {
@@ -235,7 +239,7 @@ enum SettingsRowBuilder {
                     }
                     cardRows.append(disclosure("ton", icon: PresentationResourcesSettings.gramEarnings, title: strings.Settings_MyTon, value: value, destination: .ton))
                 case .business:
-                    cardRows.append(disclosure("business", icon: PresentationResourcesSettings.business, title: strings.Settings_Business, destination: .businessSetup))
+                    cardRows.append(disclosure("business", icon: PresentationResourcesSettings.business, title: bubblesDebranded(strings.Settings_Business), destination: .businessSetup))
                 case .sendGift:
                     cardRows.append(disclosure("sendGift", icon: PresentationResourcesSettings.premiumGift, title: strings.Settings_SendGift, destination: .premiumGift))
                 case .passport:
@@ -245,9 +249,9 @@ enum SettingsRowBuilder {
                 case .askQuestion:
                     cardRows.append(disclosure("support", icon: PresentationResourcesSettings.support, title: strings.Settings_Support, destination: .support))
                 case .faq:
-                    cardRows.append(disclosure("faq", icon: PresentationResourcesSettings.faq, title: strings.Settings_FAQ, destination: .faq))
+                    cardRows.append(disclosure("faq", icon: PresentationResourcesSettings.faq, title: bubblesDebranded(strings.Settings_FAQ), destination: .faq))
                 case .features:
-                    cardRows.append(disclosure("tips", icon: PresentationResourcesSettings.tips, title: strings.Settings_Tips, destination: .tips))
+                    cardRows.append(disclosure("tips", icon: PresentationResourcesSettings.tips, title: bubblesDebranded(strings.Settings_Tips), destination: .tips))
                 }
             }
             if !cardRows.isEmpty {
@@ -388,4 +392,14 @@ private func settingsWhiteIcon(_ image: UIImage) -> UIImage {
     let white = generateTintedImage(image: image, color: .white) ?? image
     settingsWhiteIcons[key] = (image, white)
     return white
+}
+
+/// Bubbles: the app is not Telegram, so its own rows drop the "Telegram " that starts a title ("Telegram Premium" →
+/// "Premium"), as the old Settings screen does.
+private func bubblesDebranded(_ text: String) -> String {
+    let prefix = "Telegram "
+    if text.hasPrefix(prefix) {
+        return String(text.dropFirst(prefix.count))
+    }
+    return text
 }

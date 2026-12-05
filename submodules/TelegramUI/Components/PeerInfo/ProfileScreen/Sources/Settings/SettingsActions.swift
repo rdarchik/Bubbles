@@ -31,6 +31,8 @@ enum SettingsDestination {
     case stories
     case savedMessages
     case recentCalls
+    case archivedChats
+    case bubbles
     case contacts
     case devices
     case chatFolders
@@ -152,6 +154,10 @@ extension SettingsScreen {
             })
         case .recentCalls:
             self.trimPush(CallListController(context: context, mode: .navigation))
+        case .archivedChats:
+            self.trimPush(context.sharedContext.makeChatListController(context: context, location: .chatList(groupId: .archive), controlsHistoryPreload: false, hideNetworkActivityStatus: false, previewing: false, enableDebugActions: false, isSideList: false))
+        case .bubbles:
+            self.trimPush(bubblesSettingsController(context: context))
         case .contacts:
             self.trimPush(ContactsController(context: context, mode: .navigation))
         case .devices:
