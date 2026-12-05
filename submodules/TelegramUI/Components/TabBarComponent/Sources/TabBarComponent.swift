@@ -734,13 +734,13 @@ public final class TabBarComponent: Component {
                 guard let self, let component = self.component else {
                     return false
                 }
-                // Bubbles: the collapsed bar's round button stands for the current tab: held a second it opens the
-                // tabs, held still for two its tab's menu opens.
+                // Bubbles: the collapsed bar's round button stands for the current tab: held half a second it opens the
+                // tabs, held still for one its tab's menu opens.
                 if self.isBubblesCollapsed {
                     guard let item = component.items.first(where: { $0.id == component.selectedId }), item.contextAction != nil else {
                         return false
                     }
-                    self.contextGestureContainerView.contextGesture?.beginDelay = 1.8
+                    self.contextGestureContainerView.contextGesture?.beginDelay = 0.8
                     self.itemWithActiveContextGesture = item.id
                     let startPoint = point
                     self.contextGestureContainerView.contextGesture?.externalUpdated = { [weak self] _, point in
@@ -753,10 +753,10 @@ public final class TabBarComponent: Component {
                     }
                     return true
                 }
-                // Bubbles: in the icon-only bar a hold first puffs the bar up (after a second) and only a finger
-                // held still for two seconds opens the tab's menu; elsewhere Telegram's quick long press.
+                // Bubbles: in the icon-only bar a hold first puffs the bar up (after half a second) and only a finger
+                // held still for a second opens the tab's menu; elsewhere Telegram's quick long press.
                 if component.axis == .horizontal && component.isCompact {
-                    self.contextGestureContainerView.contextGesture?.beginDelay = 1.8
+                    self.contextGestureContainerView.contextGesture?.beginDelay = 0.8
                 } else {
                     self.contextGestureContainerView.contextGesture?.beginDelay = 0.12
                 }
@@ -952,7 +952,7 @@ public final class TabBarComponent: Component {
 
         private func bubblesScheduleOpenByHold() {
             self.bubblesHintTimer?.invalidate()
-            self.bubblesHintTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false, block: { [weak self] _ in
+            self.bubblesHintTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false, block: { [weak self] _ in
                 guard let self, let component = self.component, self.isBubblesCollapsed else {
                     return
                 }
@@ -987,7 +987,7 @@ public final class TabBarComponent: Component {
 
         private func bubblesScheduleHint(itemId: AnyHashable) {
             self.bubblesHintTimer?.invalidate()
-            self.bubblesHintTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false, block: { [weak self] _ in
+            self.bubblesHintTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false, block: { [weak self] _ in
                 guard let self else {
                     return
                 }
