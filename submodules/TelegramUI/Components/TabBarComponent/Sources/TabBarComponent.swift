@@ -734,8 +734,24 @@ public final class TabBarComponent: Component {
                 guard let self, let component = self.component else {
                     return false
                 }
+                // Bubbles: the collapsed bar's round button stands for the current tab: held a second it opens the
+                // tabs, held still for three its tab's menu opens.
                 if self.isBubblesCollapsed {
-                    return false
+                    guard let item = component.items.first(where: { $0.id == component.selectedId }), item.contextAction != nil else {
+                        return false
+                    }
+                    self.contextGestureContainerView.contextGesture?.beginDelay = 2.8
+                    self.itemWithActiveContextGesture = item.id
+                    let startPoint = point
+                    self.contextGestureContainerView.contextGesture?.externalUpdated = { [weak self] _, point in
+                        guard let self else {
+                            return
+                        }
+                        if sqrt(pow(startPoint.x - point.x, 2.0) + pow(startPoint.y - point.y, 2.0)) > 10.0 {
+                            self.contextGestureContainerView.contextGesture?.cancel()
+                        }
+                    }
+                    return true
                 }
                 // Bubbles: in the icon-only bar a hold first puffs the bar up (after a second) and only a finger
                 // held still for three seconds opens the tab's menu; elsewhere Telegram's quick long press.
@@ -844,7 +860,7 @@ public final class TabBarComponent: Component {
                     self.state?.updated(transition: .spring(duration: 0.4), isLocal: true)
                 }
             case .changed:
-                if self.bubblesOpenedByHold && self.selectionGestureState == nil && !self.isBubblesCollapsed {
+                if self.bubblesOpenedByHold && self.selectionGestureState == nil && !self.isBubblesCollapsed && self.bubblesHoldMoved(recognizer) {
                     self.bubblesBeginHoldSelection(recognizer)
                 }
                 if self.isBubblesCollapsed {
@@ -862,7 +878,8 @@ public final class TabBarComponent: Component {
                     self.state?.updated(transition: .immediate, isLocal: true)
                 }
             case .ended, .cancelled:
-                if self.bubblesOpenedByHold && self.selectionGestureState == nil && !self.isBubblesCollapsed {
+                // A finger lifted where it was held leaves the opened tabs open; one slid to a tab picks it.
+                if self.bubblesOpenedByHold && self.selectionGestureState == nil && !self.isBubblesCollapsed && self.bubblesHoldMoved(recognizer) {
                     self.bubblesBeginHoldSelection(recognizer)
                 }
                 self.bubblesOpenedByHold = false
@@ -928,9 +945,14 @@ public final class TabBarComponent: Component {
             return super.hitTest(point, with: event)
         }
 
+        private func bubblesHoldMoved(_ recognizer: TabSelectionRecognizer) -> Bool {
+            let translation = recognizer.translation(in: self)
+            return sqrt(translation.x * translation.x + translation.y * translation.y) > 10.0
+        }
+
         private func bubblesScheduleOpenByHold() {
             self.bubblesHintTimer?.invalidate()
-            self.bubblesHintTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false, block: { [weak self] _ in
+            self.bubblesHintTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false, block: { [weak self] _ in
                 guard let self, let component = self.component, self.isBubblesCollapsed else {
                     return
                 }
