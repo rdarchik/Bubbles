@@ -4758,7 +4758,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         })
     }
 
-    /// Bubbles: the words of the voice message being recorded, live, in a glass bubble right over the pill (only with
+    /// Bubbles: the words of the voice message being recorded, live, in a glass bubble centred over the pill (only with
     /// Transcribe While Recording on and the speech models there, as Telegram's own card).
     private func bubblesUpdateLiveTranscript(interfaceState: ChatPresentationInterfaceState, recorder: ManagedAudioRecorder, pillFrame: CGRect, glassTint: GlassBackgroundView.TintColor) {
         guard self.dictation.canDictate(interfaceState: interfaceState) && ChatInputDictationModels.isAvailable else {
@@ -4787,9 +4787,10 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             return
         }
         let pillFrame = self.glassBackgroundContainer.contentView.convert(params.pillFrame, to: self.view)
-        let size = transcript.size(maxWidth: pillFrame.width)
-        // Right over the pill, at its right edge, where the outgoing message will appear.
-        let frame = CGRect(x: pillFrame.maxX - size.width, y: pillFrame.minY - 8.0 - size.height, width: size.width, height: size.height)
+        // Centred over the panel and kept clear of the lock control that rises over the mic button at the right.
+        let sideInset: CGFloat = 76.0
+        let size = transcript.size(maxWidth: max(120.0, self.view.bounds.width - sideInset * 2.0))
+        let frame = CGRect(x: floor((self.view.bounds.width - size.width) * 0.5), y: pillFrame.minY - 28.0 - size.height, width: size.width, height: size.height)
         transcript.frame = frame
         transcript.update(size: size, isDark: params.isDark, tintColor: params.tint, textColor: params.textColor)
     }
