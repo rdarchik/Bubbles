@@ -2220,9 +2220,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         // Once a recording is locked its words are written out live over the chat (the drag-to-dictate target is off,
         // `ChatTextInputMediaRecordingButton.offersDictationDrag`), so a target would not stay.
-        // Bubbles: a pinned voice message records in the Messages pill, without the live transcript card (that stays
-        // for chats that don't take voice, where the words are the point).
-        let bubblesLiveCard = canDictate && !interfaceState.voiceMessagesAvailable
+        // Bubbles: while the mic is held, the words show in a small bubble over the pill; once the recording is locked,
+        // Telegram's live card takes over, with its button that sends the words as text.
+        let bubblesLiveCard = canDictate
         self.mediaActionButtons.micButton.transcribesWhenLocked = bubblesLiveCard
         if case let .audio(recorder, isLocked) = interfaceState.inputTextPanelState.mediaRecordingState {
             if couldDictate {
@@ -4693,15 +4693,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         guard let recorder else {
             self.mediaActionButtons.micButton.bubblesHidesPresentation = false
             self.bubblesSetComposerHidden(false)
-            if let transcript = self.bubblesLiveTranscript {
-                self.bubblesLiveTranscript = nil
-                transcript.finish()
-                UIView.animate(withDuration: 0.2, animations: {
-                    transcript.alpha = 0.0
-                }, completion: { _ in
-                    transcript.removeFromSuperview()
-                })
-            }
+            self.bubblesRemoveLiveTranscript()
             if let pill = self.bubblesRecordingPill {
                 self.bubblesRecordingPill = nil
                 pill.animateOut(completion: { [weak pill] in
@@ -4740,12 +4732,30 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let rightX = fieldFrame.maxX
         pill.frame = CGRect(x: leftX, y: fieldFrame.maxY - height, width: rightX - leftX, height: height)
         self.glassBackgroundContainer.contentView.bringSubviewToFront(pill)
-        self.bubblesUpdateLiveTranscript(interfaceState: interfaceState, recorder: recorder, pillFrame: pill.frame, glassTint: glassTint)
+        if isLocked {
+            // Telegram's live card has the words now.
+            self.bubblesRemoveLiveTranscript()
+        } else {
+            self.bubblesUpdateLiveTranscript(interfaceState: interfaceState, recorder: recorder, pillFrame: pill.frame, glassTint: glassTint)
+        }
         // The pill is the composer now: the field, "+" and Telegram's dot, time and "slide to cancel" step aside.
         self.bubblesSetComposerHidden(true)
         if isNew {
             pill.animateIn()
         }
+    }
+
+    private func bubblesRemoveLiveTranscript() {
+        guard let transcript = self.bubblesLiveTranscript else {
+            return
+        }
+        self.bubblesLiveTranscript = nil
+        transcript.finish()
+        UIView.animate(withDuration: 0.2, animations: {
+            transcript.alpha = 0.0
+        }, completion: { _ in
+            transcript.removeFromSuperview()
+        })
     }
 
     /// Bubbles: the words of the voice message being recorded, live, in a glass bubble right over the pill (only with
