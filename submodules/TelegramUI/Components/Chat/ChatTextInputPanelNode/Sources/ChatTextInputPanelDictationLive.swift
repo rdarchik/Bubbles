@@ -1979,7 +1979,9 @@ extension ChatTextInputPanelDictation {
         if !live.isRecordingOver, let micFrame = self.lastMicFrame {
             narrowMaxX = micFrame.midX - 50.0 - panelRect.minX
             live.recordingFieldMaxX = narrowMaxX
-            live.recordingFieldMinX = inputFieldFrame.minX
+            // Bubbles: centred on the screen while the voice is heard (as far in from the left as the blob leaves free on
+            // the right), and held there until the draft is in.
+            live.recordingFieldMinX = max(inputFieldFrame.minX, panelRect.width - (narrowMaxX ?? panelRect.width))
         } else if live.keepsRecordingWidth {
             if interfaceState.interfaceState.mediaDraftState != nil {
                 // The voice draft is in: the field moves over the draft's field in this very layout of the composer's,
@@ -2002,6 +2004,15 @@ extension ChatTextInputPanelDictation {
             inputFieldFrame.size.width = maxX - minX
         } else if let maxX = narrowMaxX, maxX < inputFieldFrame.maxX && maxX > inputFieldFrame.minX + 120.0 {
             inputFieldFrame.size.width = maxX - inputFieldFrame.minX
+        }
+        if !live.isRecordingOver || heldMinX != nil {
+            // Bubbles: the field over a recording is centred (`recordingFieldMinX`) and stands higher, clear of the
+            // recording pill and its glow.
+            if let minX = live.recordingFieldMinX, let maxX = narrowMaxX, maxX > minX + 120.0 {
+                inputFieldFrame.origin.x = minX
+                inputFieldFrame.size.width = maxX - minX
+            }
+            inputFieldFrame.origin.y -= 16.0
         }
         let fontSize = chatTextInputBaseFontSize(for: interfaceState.fontSize)
         let theme = interfaceState.theme
