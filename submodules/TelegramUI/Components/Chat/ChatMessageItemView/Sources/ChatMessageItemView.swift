@@ -1472,6 +1472,8 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             return
         }
         self.playedEffectAnimation = true
+        // Bubbles: the effect's screen effect too (confetti, hearts, fireworks, balloons), as Messages does.
+        BubblesScreenEffects.play(emoticon: effect.emoticon, in: self.view.window)
         
         if let effectAnimation = effect.effectAnimation?._parse() {
             self.playEffectAnimation(resource: effectAnimation.resource)
