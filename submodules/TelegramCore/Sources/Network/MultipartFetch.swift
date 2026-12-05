@@ -584,8 +584,8 @@ private final class MultipartFetchManager {
                 self.defaultPartSize = 16 * 1024
                 self.parallelParts = 4 * 4
             } else {
-                self.defaultPartSize = 512 * 1024
-                self.parallelParts = 8
+                self.defaultPartSize = BubblesTransferBoost.partSize(512 * 1024, fileSize: size)
+                self.parallelParts = BubblesTransferBoost.pendingParts(8, fileSize: size)
             }
         } else {
             self.parallelParts = 1

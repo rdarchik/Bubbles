@@ -13,11 +13,13 @@ import AccountContext
 private final class BubblesSettingsControllerArguments {
     let updateShowCalls: (Bool) -> Void
     let toggle: (BubblesSettingsToggle, Bool) -> Void
+    let setDownloadBoost: (BubblesTransferBoost.DownloadMode) -> Void
     let openLink: (String) -> Void
 
-    init(updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, openLink: @escaping (String) -> Void) {
+    init(updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void) {
         self.updateShowCalls = updateShowCalls
         self.toggle = toggle
+        self.setDownloadBoost = setDownloadBoost
         self.openLink = openLink
     }
 }
@@ -30,6 +32,8 @@ enum BubblesSettingsToggle: Int32 {
     case storySwipe
     case roundZoom
     case cameraPreview
+    case hidePhoneNumber
+    case uploadBoost
 
     var value: Bool {
         switch self {
@@ -45,6 +49,10 @@ enum BubblesSettingsToggle: Int32 {
             return BubblesTabSettings.roundVideoZoomSlider
         case .cameraPreview:
             return BubblesTabSettings.attachCameraPreview
+        case .hidePhoneNumber:
+            return BubblesTabSettings.hideMyPhoneNumber
+        case .uploadBoost:
+            return BubblesTransferBoost.uploadBoost
         }
     }
 
@@ -62,6 +70,10 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTabSettings.roundVideoZoomSlider = value
         case .cameraPreview:
             BubblesTabSettings.attachCameraPreview = value
+        case .hidePhoneNumber:
+            BubblesTabSettings.hideMyPhoneNumber = value
+        case .uploadBoost:
+            BubblesTransferBoost.uploadBoost = value
         }
     }
 }
@@ -70,80 +82,19 @@ private enum BubblesSettingsSection: Int32 {
     case tabs
     case chats
     case camera
+    case privacy
+    case transfers
     case developers
 }
 
-private struct BubblesSettingsStrings {
-    let tabsHeader: String
-    let contacts: String
-    let calls: String
-    let news: String
-    let tabsFooter: String
-    let chatsHeader: String
-    let folderTabs: String
-    let storySwipe: String
-    let chatsFooter: String
-    let cameraHeader: String
-    let roundZoom: String
-    let cameraPreview: String
-    let cameraFooter: String
-    let developersHeader: String
-    let channel: String
-    let chat: String
-
-    init(languageCode: String) {
-        if languageCode.hasPrefix("ru") {
-            self.tabsHeader = "ВКЛАДКИ"
-            self.contacts = "Контакты"
-            self.calls = "Звонки"
-            self.news = "Новости"
-            self.tabsFooter = "Чаты и Настройки есть всегда. Остальные вкладки открываются кнопкой справа от поиска. Новости появляются, только если их включил Telegram, и тогда заменяют Контакты."
-            self.chatsHeader = "ЧАТЫ"
-            self.folderTabs = "Папки над списком"
-            self.storySwipe = "Свайп историй"
-            self.chatsFooter = "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Свайп историй: свайп вправо по списку чатов открывает камеру историй. Сами истории появляются, если потянуть список вниз."
-            self.cameraHeader = "КАМЕРА"
-            self.roundZoom = "Зум при записи кружков"
-            self.cameraPreview = "Предпросмотр камеры"
-            self.cameraFooter = "Зум — полоска под кружком во время записи. Без предпросмотра в меню вложений вместо живой камеры кнопка."
-            self.developersHeader = "DEVELOPER"
-            self.channel = "Канал"
-            self.chat = "Чат"
-        } else if languageCode.hasPrefix("uk") {
-            self.tabsHeader = "ВКЛАДКИ"
-            self.contacts = "Контакти"
-            self.calls = "Дзвінки"
-            self.news = "Новини"
-            self.tabsFooter = "Чати та Налаштування є завжди. Інші вкладки відкриваються кнопкою праворуч від пошуку. Новини з'являються, лише якщо їх увімкнув Telegram, і тоді замінюють Контакти."
-            self.chatsHeader = "ЧАТИ"
-            self.folderTabs = "Папки над списком"
-            self.storySwipe = "Свайп історій"
-            self.chatsFooter = "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Свайп історій: свайп праворуч по списку чатів відкриває камеру історій. Самі історії з'являються, якщо потягнути список униз."
-            self.cameraHeader = "КАМЕРА"
-            self.roundZoom = "Зум під час запису кружечків"
-            self.cameraPreview = "Попередній перегляд камери"
-            self.cameraFooter = "Зум — смужка під кружечком під час запису. Без перегляду в меню вкладень замість живої камери кнопка."
-            self.developersHeader = "DEVELOPER"
-            self.channel = "Канал"
-            self.chat = "Чат"
-        } else {
-            self.tabsHeader = "TABS"
-            self.contacts = "Contacts"
-            self.calls = "Calls"
-            self.news = "News"
-            self.tabsFooter = "Chats and Settings are always there. The other tabs open from the button beside Search. News appears only where Telegram turns it on, and then takes Contacts' place."
-            self.chatsHeader = "CHATS"
-            self.folderTabs = "Folders Above Chats"
-            self.storySwipe = "Story Swipe"
-            self.chatsFooter = "Without folders above chats they switch from the button at the top right, as in Messages. Story Swipe: swiping right on the chat list opens the story camera. Stories themselves show when you pull the list down."
-            self.cameraHeader = "CAMERA"
-            self.roundZoom = "Zoom for Video Messages"
-            self.cameraPreview = "Camera Preview"
-            self.cameraFooter = "Zoom is a slider under the round video while it records. Without the preview, the attachment menu shows a camera button instead of the live camera."
-            self.developersHeader = "DEVELOPER"
-            self.channel = "Channel"
-            self.chat = "Chat"
-        }
+/// Picks the string for the interface language: Russian, Ukrainian, otherwise English.
+private func bubblesL(_ languageCode: String, _ ru: String, _ uk: String, _ en: String) -> String {
+    if languageCode.hasPrefix("ru") {
+        return ru
+    } else if languageCode.hasPrefix("uk") {
+        return uk
+    } else {
+        return en
     }
 }
 
@@ -153,8 +104,9 @@ private let bubblesChatLink = "https://t.me/cyberneighborchat"
 private enum BubblesSettingsEntry: ItemListNodeEntry {
     case header(Int32, BubblesSettingsSection, String)
     case footer(Int32, BubblesSettingsSection, String)
-    case calls(String, Bool)
+    case calls(Int32, String, Bool)
     case toggle(Int32, BubblesSettingsSection, BubblesSettingsToggle, String, Bool)
+    case downloadBoost(Int32, BubblesTransferBoost.DownloadMode, String, Bool)
     case link(Int32, String, String, String)
 
     var section: ItemListSectionId {
@@ -163,6 +115,8 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return section.rawValue
         case .calls:
             return BubblesSettingsSection.tabs.rawValue
+        case .downloadBoost:
+            return BubblesSettingsSection.transfers.rawValue
         case .link:
             return BubblesSettingsSection.developers.rawValue
         }
@@ -170,10 +124,8 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
 
     var stableId: Int32 {
         switch self {
-        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _):
+        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _):
             return id
-        case .calls:
-            return 2
         }
     }
 
@@ -188,7 +140,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .footer(_, _, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
-        case let .calls(title, value):
+        case let .calls(_, title, value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.updateShowCalls(value)
             })
@@ -196,12 +148,77 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.toggle(toggle, value)
             })
+        case let .downloadBoost(_, mode, title, checked):
+            return ItemListCheckboxItem(presentationData: presentationData, systemStyle: .glass, title: title, style: .left, checked: checked, zeroSeparatorInsets: false, sectionId: self.section, action: {
+                arguments.setDownloadBoost(mode)
+            })
         case let .link(_, title, label, url):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.openLink(url)
             })
         }
     }
+}
+
+/// The screen's rows, in order; ids are assigned by position.
+private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool) -> [BubblesSettingsEntry] {
+    var entries: [BubblesSettingsEntry] = []
+    var id: Int32 = 0
+    func next() -> Int32 {
+        id += 1
+        return id
+    }
+    func toggle(_ section: BubblesSettingsSection, _ toggle: BubblesSettingsToggle, _ title: String) {
+        entries.append(.toggle(next(), section, toggle, title, toggle.value))
+    }
+
+    entries.append(.header(next(), .tabs, bubblesL(lang, "ВКЛАДКИ", "ВКЛАДКИ", "TABS")))
+    toggle(.tabs, .contacts, bubblesL(lang, "Контакты", "Контакти", "Contacts"))
+    entries.append(.calls(next(), bubblesL(lang, "Звонки", "Дзвінки", "Calls"), showCalls))
+    toggle(.tabs, .news, bubblesL(lang, "Новости", "Новини", "News"))
+    entries.append(.footer(next(), .tabs, bubblesL(lang,
+        "Чаты и Настройки есть всегда. Остальные вкладки открываются кнопкой справа от поиска. Новости появляются, только если их включил Telegram, и тогда заменяют Контакты.",
+        "Чати та Налаштування є завжди. Інші вкладки відкриваються кнопкою праворуч від пошуку. Новини з'являються, лише якщо їх увімкнув Telegram, і тоді замінюють Контакти.",
+        "Chats and Settings are always there. The other tabs open from the button beside Search. News appears only where Telegram turns it on, and then takes Contacts' place.")))
+
+    entries.append(.header(next(), .chats, bubblesL(lang, "ЧАТЫ", "ЧАТИ", "CHATS")))
+    toggle(.chats, .folderTabs, bubblesL(lang, "Папки над списком", "Папки над списком", "Folders Above Chats"))
+    toggle(.chats, .storySwipe, bubblesL(lang, "Свайп историй", "Свайп історій", "Story Swipe"))
+    entries.append(.footer(next(), .chats, bubblesL(lang,
+        "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Свайп историй: свайп вправо по списку чатов открывает камеру историй. Сами истории появляются, если потянуть список вниз.",
+        "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Свайп історій: свайп праворуч по списку чатів відкриває камеру історій. Самі історії з'являються, якщо потягнути список униз.",
+        "Without folders above chats they switch from the button at the top right, as in Messages. Story Swipe: swiping right on the chat list opens the story camera. Stories themselves show when you pull the list down.")))
+
+    entries.append(.header(next(), .camera, bubblesL(lang, "КАМЕРА", "КАМЕРА", "CAMERA")))
+    toggle(.camera, .roundZoom, bubblesL(lang, "Зум при записи кружков", "Зум під час запису кружечків", "Zoom for Video Messages"))
+    toggle(.camera, .cameraPreview, bubblesL(lang, "Предпросмотр камеры", "Попередній перегляд камери", "Camera Preview"))
+    entries.append(.footer(next(), .camera, bubblesL(lang,
+        "Зум — полоска под кружком во время записи. Без предпросмотра в меню вложений вместо живой камеры кнопка.",
+        "Зум — смужка під кружечком під час запису. Без перегляду в меню вкладень замість живої камери кнопка.",
+        "Zoom is a slider under the round video while it records. Without the preview, the attachment menu shows a camera button instead of the live camera.")))
+
+    entries.append(.header(next(), .privacy, bubblesL(lang, "КОНФИДЕНЦИАЛЬНОСТЬ", "КОНФІДЕНЦІЙНІСТЬ", "PRIVACY")))
+    toggle(.privacy, .hidePhoneNumber, bubblesL(lang, "Скрыть мой номер", "Приховати мій номер", "Hide My Phone Number"))
+    entries.append(.footer(next(), .privacy, bubblesL(lang,
+        "Номер не показывается в Настройках и в вашем профиле — удобно для скриншотов. Кто видит номер у других, решает настройка Конфиденциальность ▸ Номер телефона.",
+        "Номер не показується в Налаштуваннях і у вашому профілі — зручно для скриншотів. Хто бачить номер в інших, вирішує налаштування Конфіденційність ▸ Номер телефону.",
+        "Your number is not shown in Settings and on your profile, handy for screenshots. Who else sees it is up to Privacy ▸ Phone Number.")))
+
+    entries.append(.header(next(), .transfers, bubblesL(lang, "УСКОРЕНИЕ ЗАГРУЗКИ", "ПРИСКОРЕННЯ ЗАВАНТАЖЕННЯ", "DOWNLOAD BOOST")))
+    let mode = BubblesTransferBoost.downloadMode
+    entries.append(.downloadBoost(next(), .off, bubblesL(lang, "Выключено", "Вимкнено", "Off"), mode == .off))
+    entries.append(.downloadBoost(next(), .medium, bubblesL(lang, "Среднее", "Середнє", "Medium"), mode == .medium))
+    entries.append(.downloadBoost(next(), .maximum, bubblesL(lang, "Максимальное", "Максимальне", "Maximum"), mode == .maximum))
+    toggle(.transfers, .uploadBoost, bubblesL(lang, "Ускорение отправки", "Прискорення надсилання", "Upload Boost"))
+    entries.append(.footer(next(), .transfers, bubblesL(lang,
+        "Больше частей файла сразу и части крупнее — как Telegram делает для Premium. Сервер может ненадолго ограничить скорость (flood wait), тогда загрузка подождёт. Файлы меньше 1 МБ не ускоряются.",
+        "Більше частин файлу одразу і частини більші — як Telegram робить для Premium. Сервер може ненадовго обмежити швидкість (flood wait), тоді завантаження зачекає. Файли менші за 1 МБ не прискорюються.",
+        "More parts of a file at once, and larger ones, as Telegram does for Premium. The server may limit the speed for a while (flood wait); the transfer then waits. Files under 1 MB are not boosted.")))
+
+    entries.append(.header(next(), .developers, "DEVELOPER"))
+    entries.append(.link(next(), bubblesL(lang, "Канал", "Канал", "Channel"), "rdarchik", bubblesChannelLink))
+    entries.append(.link(next(), bubblesL(lang, "Чат", "Чат", "Chat"), "@cyberneighborchat", bubblesChatLink))
+    return entries
 }
 
 public func bubblesSettingsController(context: AccountContext) -> ViewController {
@@ -221,6 +238,11 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
             currentRevision += 1
             revision.set(currentRevision)
         },
+        setDownloadBoost: { mode in
+            BubblesTransferBoost.downloadMode = mode
+            currentRevision += 1
+            revision.set(currentRevision)
+        },
         openLink: { url in
             openLinkImpl?(url)
         }
@@ -233,26 +255,8 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
 
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, showCalls, revision.get())
     |> map { presentationData, showCalls, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let strings = BubblesSettingsStrings(languageCode: presentationData.strings.baseLanguageCode)
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Bubbles"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let entries: [BubblesSettingsEntry] = [
-            .header(0, .tabs, strings.tabsHeader),
-            .toggle(1, .tabs, .contacts, strings.contacts, BubblesSettingsToggle.contacts.value),
-            .calls(strings.calls, showCalls),
-            .toggle(3, .tabs, .news, strings.news, BubblesSettingsToggle.news.value),
-            .footer(4, .tabs, strings.tabsFooter),
-            .header(5, .chats, strings.chatsHeader),
-            .toggle(6, .chats, .folderTabs, strings.folderTabs, BubblesSettingsToggle.folderTabs.value),
-            .toggle(7, .chats, .storySwipe, strings.storySwipe, BubblesSettingsToggle.storySwipe.value),
-            .footer(8, .chats, strings.chatsFooter),
-            .header(9, .camera, strings.cameraHeader),
-            .toggle(10, .camera, .roundZoom, strings.roundZoom, BubblesSettingsToggle.roundZoom.value),
-            .toggle(11, .camera, .cameraPreview, strings.cameraPreview, BubblesSettingsToggle.cameraPreview.value),
-            .footer(12, .camera, strings.cameraFooter),
-            .header(13, .developers, strings.developersHeader),
-            .link(14, strings.channel, "rdarchik", bubblesChannelLink),
-            .link(15, strings.chat, "@cyberneighborchat", bubblesChatLink)
-        ]
+        let entries = bubblesSettingsEntries(languageCode: presentationData.strings.baseLanguageCode, showCalls: showCalls)
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
         return (controllerState, (listState, arguments))
     }

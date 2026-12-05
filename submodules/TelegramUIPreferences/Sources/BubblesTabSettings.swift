@@ -64,4 +64,12 @@ public enum BubblesTabSettings {
         get { return flag("bubbles.showNewsTab", default: true) }
         set { setFlag("bubbles.showNewsTab", newValue) }
     }
+
+    /// Hides the account's own phone number where the app shows it to its owner: the Settings header, the own
+    /// profile and Settings' Phone Number row (for screenshots and screen sharing). Others see it per Telegram's
+    /// privacy setting, which this does not change. Off by default.
+    public static var hideMyPhoneNumber: Bool {
+        get { return flag("bubbles.hideMyPhoneNumber", default: false) }
+        set { setFlag("bubbles.hideMyPhoneNumber", newValue) }
+    }
 }

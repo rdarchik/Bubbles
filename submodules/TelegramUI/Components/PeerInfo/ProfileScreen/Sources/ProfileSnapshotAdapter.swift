@@ -1,3 +1,4 @@
+import TelegramUIPreferences
 import Foundation
 import UIKit
 import TelegramCore
@@ -174,7 +175,7 @@ extension ProfileSnapshot {
             isFake: user.isFake,
             isScam: user.isScam,
             isBlocked: cachedUserData?.isBlocked ?? false,
-            phone: user.phone.flatMap { $0.isEmpty ? nil : formatPhoneNumber(context: context, number: $0) },
+            phone: (user.id == context.account.peerId && BubblesTabSettings.hideMyPhoneNumber) ? nil : user.phone.flatMap { $0.isEmpty ? nil : formatPhoneNumber(context: context, number: $0) },
             usernames: usernames,
             birthday: birthday,
             about: cachedUserData?.about,

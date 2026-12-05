@@ -1,3 +1,4 @@
+import TelegramUIPreferences
 import Foundation
 import UIKit
 import Display
@@ -170,7 +171,7 @@ final class SettingsScreenComponent: Component {
                 return ""
             }
             var parts: [String] = []
-            if let phone = user.phone, !phone.isEmpty {
+            if let phone = user.phone, !phone.isEmpty, !BubblesTabSettings.hideMyPhoneNumber {
                 parts.append(formatPhoneNumber(context: context, number: phone))
             }
             if let username = user.addressName, !username.isEmpty {
