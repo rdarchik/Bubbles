@@ -18,7 +18,12 @@ import PasscodeCore
 private func isLocked(passcodeSettings: PresentationPasscodeSettings, state: LockState) -> Bool {
     if state.isManuallyLocked {
         return true
-    } else if let autolockTimeout = passcodeSettings.autolockTimeout {
+    } else if var autolockTimeout = passcodeSettings.autolockTimeout {
+        // Bubbles: "Immediately" (1) locks when Bubbles goes to the background (`AppLockContextImpl`); in use, the
+        // activity timestamp is renewed only every 5 seconds, so it keeps a margin here.
+        if autolockTimeout == 1 {
+            autolockTimeout = 15
+        }
         var bootTimestamp: Int32 = 0
         let uptime = getDeviceUptimeSeconds(&bootTimestamp)
         let timestamp = MonotonicTimestamp(bootTimestamp: bootTimestamp, uptime: uptime)
@@ -173,6 +178,20 @@ public final class AppLockContextImpl: AppLockContext {
 
             if !isApplicationInForeground {
                 strongSelf.suppressAutomaticBiometrics = false
+            }
+            // Bubbles: autolock "Immediately" locks as soon as Bubbles is in the background (not merely inactive: the
+            // Face ID prompt and Control Center make it inactive too).
+            if !isApplicationInForeground, passcodeSettings.autolockTimeout == 1, accessChallengeData.data.isLockable, !strongSelf.currentStateValue.isManuallyLocked {
+                Queue.mainQueue().async {
+                    guard let strongSelf = self else {
+                        return
+                    }
+                    strongSelf.updateLockState { state in
+                        var state = state
+                        state.isManuallyLocked = true
+                        return state
+                    }
+                }
             }
             
             let timestamp = CFAbsoluteTimeGetCurrent()

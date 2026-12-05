@@ -43,6 +43,8 @@ private func passcodeOptionsAutolockString(strings: PresentationStrings, timeout
         return strings.PasscodeSettings_AutoLock_Disabled
     }
     switch timeout {
+    case 1:
+        return bubblesAutolockImmediatelyString(strings: strings)
     case 10:
         return "If away for 10 seconds"
     case 60:
@@ -602,7 +604,8 @@ private final class PasscodeOptionsScreenComponent: Component {
             }
             let presentationData = component.model.presentationData
             let currentTimeout = component.model.state.data?.presentationSettings.autolockTimeout
-            var values: [Int32] = [0, 60, 5 * 60, 60 * 60, 5 * 60 * 60]
+            // Bubbles: 1 is "Immediately", locked whenever the app is left and on every launch.
+            var values: [Int32] = [0, 1, 60, 5 * 60, 60 * 60, 5 * 60 * 60]
             #if DEBUG
             values.append(10)
             values.sort()
@@ -1013,5 +1016,17 @@ public final class PasscodeOptionsScreen: ViewControllerComponentContainer {
         if self.isBeingDismissed || self.navigationController?.isBeingDismissed == true || self.navigationController?.viewControllers.contains(where: { $0 === self }) != true {
             self.model.close()
         }
+    }
+}
+
+/// Bubbles: the autolock choice of 1 second, which locks Bubbles every time it is left and on every launch.
+func bubblesAutolockImmediatelyString(strings: PresentationStrings) -> String {
+    let code = strings.baseLanguageCode
+    if code.hasPrefix("ru") {
+        return "Сразу (и при каждом запуске)"
+    } else if code.hasPrefix("uk") {
+        return "Одразу (і під час кожного запуску)"
+    } else {
+        return "Immediately (and on every launch)"
     }
 }

@@ -480,6 +480,10 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
                                         BubblesChatLock.setLocked(true, accountPeerId: bubblesAccountPeerId, peerId: peerId.toInt64())
                                     }
                                 })))
+                                items.append(.action(ContextMenuActionItem(text: BubblesChatLock.localized(bubblesLanguage, "Скрыть чат", "Приховати чат", "Hide Chat"), icon: { theme in generateTintedImage(image: UIImage(systemName: "eye.slash"), color: theme.contextMenu.primaryColor) }, action: { _, f in
+                                    f(.default)
+                                    BubblesChatLock.setHidden(true, accountPeerId: bubblesAccountPeerId, peerId: peerId.toInt64())
+                                })))
                                 
                                 let isMuted = chatContextMenuPeerIsMuted(peer: peer, notificationSettings: notificationSettings, globalNotificationSettings: globalNotificationSettings)
                                 items.append(.action(ContextMenuActionItem(text: isMuted ? strings.ChatList_Context_Unmute : strings.ChatList_Context_Mute, icon: { theme in generateTintedImage(image: UIImage(bundleImageName: isMuted ? "Chat/Context Menu/Unmute" : "Chat/Context Menu/Muted"), color: theme.contextMenu.primaryColor) }, action: { _, f in

@@ -15,8 +15,10 @@ private final class BubblesSettingsControllerArguments {
     let toggle: (BubblesSettingsToggle, Bool) -> Void
     let setDownloadBoost: (BubblesTransferBoost.DownloadMode) -> Void
     let openLink: (String) -> Void
+    let openHiddenChats: () -> Void
 
-    init(updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void) {
+    init(updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void) {
+        self.openHiddenChats = openHiddenChats
         self.updateShowCalls = updateShowCalls
         self.toggle = toggle
         self.setDownloadBoost = setDownloadBoost
@@ -120,6 +122,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
     case toggle(Int32, BubblesSettingsSection, BubblesSettingsToggle, String, Bool)
     case downloadBoost(Int32, BubblesTransferBoost.DownloadMode, String, Bool)
     case link(Int32, String, String, String)
+    case hiddenChats(Int32, String, String)
 
     var section: ItemListSectionId {
         switch self {
@@ -131,12 +134,14 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return BubblesSettingsSection.transfers.rawValue
         case .link:
             return BubblesSettingsSection.developers.rawValue
+        case .hiddenChats:
+            return BubblesSettingsSection.privacy.rawValue
         }
     }
 
     var stableId: Int32 {
         switch self {
-        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _):
+        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _):
             return id
         }
     }
@@ -168,12 +173,16 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.openLink(url)
             })
+        case let .hiddenChats(_, title, label):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+                arguments.openHiddenChats()
+            })
         }
     }
 }
 
 /// The screen's rows, in order; ids are assigned by position.
-private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool) -> [BubblesSettingsEntry] {
+private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, hiddenChatCount: Int) -> [BubblesSettingsEntry] {
     var entries: [BubblesSettingsEntry] = []
     var id: Int32 = 0
     func next() -> Int32 {
@@ -225,10 +234,11 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool) 
 
     entries.append(.header(next(), .privacy, bubblesL(lang, "КОНФИДЕНЦИАЛЬНОСТЬ", "КОНФІДЕНЦІЙНІСТЬ", "PRIVACY")))
     toggle(.privacy, .hidePhoneNumber, bubblesL(lang, "Скрыть мой номер", "Приховати мій номер", "Hide My Phone Number"))
+    entries.append(.hiddenChats(next(), bubblesL(lang, "Скрытые чаты", "Приховані чати", "Hidden Chats"), hiddenChatCount == 0 ? "" : "\(hiddenChatCount)"))
     entries.append(.footer(next(), .privacy, bubblesL(lang,
-        "Номер не показывается в Настройках и в вашем профиле — удобно для скриншотов. Кто видит номер у других, решает настройка Конфиденциальность ▸ Номер телефона. Чтобы закрыть чат Face ID, удержите его в списке чатов ▸ Закрыть с Face ID: сообщения скроются из списка, а открыть чат можно будет только через Face ID.",
-        "Номер не показується в Налаштуваннях і у вашому профілі — зручно для скриншотів. Хто бачить номер в інших, вирішує налаштування Конфіденційність ▸ Номер телефону. Щоб закрити чат Face ID, утримайте його у списку чатів ▸ Закрити з Face ID: повідомлення сховаються зі списку, а відкрити чат можна буде лише через Face ID.",
-        "Your number is not shown in Settings and on your profile, handy for screenshots. Who else sees it is up to Privacy ▸ Phone Number. To lock a chat with Face ID, hold it in the chat list ▸ Lock with Face ID: its messages hide from the list, and it opens only after Face ID.")))
+        "Номер не показывается в Настройках и в вашем профиле — удобно для скриншотов. Кто видит номер у других, решает настройка Конфиденциальность ▸ Номер телефона. Чтобы закрыть чат Face ID, удержите его в списке чатов ▸ Закрыть с Face ID: сообщения скроются из списка, а открыть чат можно будет только через Face ID. «Скрыть чат» в том же меню убирает чат из списка: он будет в «Скрытых чатах» выше, за Face ID.",
+        "Номер не показується в Налаштуваннях і у вашому профілі — зручно для скриншотів. Хто бачить номер в інших, вирішує налаштування Конфіденційність ▸ Номер телефону. Щоб закрити чат Face ID, утримайте його у списку чатів ▸ Закрити з Face ID: повідомлення сховаються зі списку, а відкрити чат можна буде лише через Face ID. «Приховати чат» у тому ж меню прибирає чат зі списку: він буде у «Прихованих чатах» вище, за Face ID.",
+        "Your number is not shown in Settings and on your profile, handy for screenshots. Who else sees it is up to Privacy ▸ Phone Number. To lock a chat with Face ID, hold it in the chat list ▸ Lock with Face ID: its messages hide from the list, and it opens only after Face ID. Hide Chat in the same menu takes a chat out of the list: Hidden Chats above, after Face ID, lists them.")))
 
     entries.append(.header(next(), .transfers, bubblesL(lang, "УСКОРЕНИЕ ЗАГРУЗКИ", "ПРИСКОРЕННЯ ЗАВАНТАЖЕННЯ", "DOWNLOAD BOOST")))
     let mode = BubblesTransferBoost.downloadMode
@@ -252,6 +262,7 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     let revision = ValuePromise<Int>(0, ignoreRepeated: false)
     var currentRevision = 0
     var openLinkImpl: ((String) -> Void)?
+    var openHiddenChatsImpl: (() -> Void)?
 
     let arguments = BubblesSettingsControllerArguments(
         updateShowCalls: { value in
@@ -271,6 +282,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         },
         openLink: { url in
             openLinkImpl?(url)
+        },
+        openHiddenChats: {
+            openHiddenChatsImpl?()
         }
     )
 
@@ -279,10 +293,20 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         return sharedData.entries[ApplicationSpecificSharedDataKeys.callListSettings]?.get(CallListSettings.self)?.showTab ?? CallListSettings.defaultSettings.showTab
     }
 
-    let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, showCalls, revision.get())
-    |> map { presentationData, showCalls, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    // Hidden chats change from their own screen and the chat list's menu.
+    let lockChanges = Signal<Void, NoError> { subscriber in
+        subscriber.putNext(Void())
+        let observer = NotificationCenter.default.addObserver(forName: BubblesChatLock.didChangeNotification, object: nil, queue: .main, using: { _ in
+            subscriber.putNext(Void())
+        })
+        return ActionDisposable {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+    let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, showCalls, revision.get(), lockChanges)
+    |> map { presentationData, showCalls, _, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Bubbles"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let entries = bubblesSettingsEntries(languageCode: presentationData.strings.baseLanguageCode, showCalls: showCalls)
+        let entries = bubblesSettingsEntries(languageCode: presentationData.strings.baseLanguageCode, showCalls: showCalls, hiddenChatCount: BubblesChatLock.hiddenPeerIds(accountPeerId: context.account.peerId.toInt64()).count)
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
         return (controllerState, (listState, arguments))
     }
@@ -291,6 +315,16 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     openLinkImpl = { [weak controller] url in
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         context.sharedContext.openExternalUrl(context: context, urlContext: .generic, url: url, forceExternal: false, presentationData: presentationData, navigationController: controller?.navigationController as? NavigationController, dismissInput: {})
+    }
+    openHiddenChatsImpl = { [weak controller] in
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let reason = bubblesL(presentationData.strings.baseLanguageCode, "Открыть скрытые чаты", "Відкрити приховані чати", "Open hidden chats")
+        BubblesChatLock.authenticate(reason: reason, peerId: nil, completion: { success in
+            guard success, let controller else {
+                return
+            }
+            controller.push(bubblesHiddenChatsController(context: context))
+        })
     }
     return controller
 }

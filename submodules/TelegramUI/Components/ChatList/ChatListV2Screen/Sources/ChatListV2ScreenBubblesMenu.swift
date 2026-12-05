@@ -5,6 +5,7 @@ import TelegramPresentationData
 import ContextUI
 import TelegramCore
 import ChatListV2Model
+import SwiftSignalKit
 
 /// Bubbles: the root's one button at the top right, as Messages has it: a round filter button whose menu holds what the
 /// bar's buttons did (a new message, a new story) and the folders to show.
@@ -31,6 +32,18 @@ extension ChatListV2Screen {
     }
 
     func openBubblesFilterMenu(sourceView: UIView, gesture: ContextGesture?) {
+        // Whether a passcode is set decides the Lock Now item (read once, it is local).
+        let _ = (self.context.sharedContext.accountManager.accessChallengeData()
+        |> take(1)
+        |> deliverOnMainQueue).startStandalone(next: { [weak self, weak sourceView] view in
+            guard let self, let sourceView else {
+                return
+            }
+            self.openBubblesFilterMenu(sourceView: sourceView, gesture: gesture, hasPasscode: view.data.isLockable)
+        })
+    }
+
+    private func openBubblesFilterMenu(sourceView: UIView, gesture: ContextGesture?, hasPasscode: Bool) {
         let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
         let strings = presentationData.strings
         let isRussian = strings.baseLanguageCode.hasPrefix("ru") || strings.baseLanguageCode.hasPrefix("uk")
@@ -58,6 +71,14 @@ extension ChatListV2Screen {
             })))
         }
 
+        if hasPasscode {
+            items.append(.action(ContextMenuActionItem(text: strings.baseLanguageCode.hasPrefix("uk") ? "Заблокувати зараз" : (isRussian ? "Заблокировать сейчас" : "Lock Now"), icon: { theme in
+                return ChatListV2Screen.bubblesMenuIcon("lock", theme: theme)
+            }, action: { [weak self] _, f in
+                f(.default)
+                self?.context.sharedContext.appLockContext.lock()
+            })))
+        }
         if let folders = self.shared.folders, folders.tabEntries.count > 1 {
             items.append(.separator)
             let selected = self.shared.selectedFolder

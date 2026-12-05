@@ -4,6 +4,7 @@ import TelegramCore
 import TelegramPresentationData
 import MergeLists
 import AccountContext
+import TelegramUIPreferences
 
 public enum ChatListNodeEntryId: Hashable {
     case Header
@@ -727,6 +728,10 @@ public func chatListNodeEntriesForView(view: EngineChatList, state: ChatListNode
             continue loop
         }
         if let peerId = peerId, state.pendingRemovalItemIds.contains(ChatListNodeState.ItemId(peerId: peerId, threadId: threadId)) {
+            continue loop
+        }
+        // Bubbles: hidden chats leave the chat list (Settings ▸ Bubbles ▸ Hidden Chats lists them).
+        if case .chatList = mode, threadId == nil, let peerId, BubblesChatLock.isHidden(accountPeerId: accountPeerId.toInt64(), peerId: peerId.toInt64()) {
             continue loop
         }
         var updatedMessages = entry.messages
