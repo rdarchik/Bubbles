@@ -269,7 +269,6 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
 
     entries.append(.header(next(), .thanks, bubblesL(lang, "БЛАГОДАРНОСТИ", "ПОДЯКИ", "THANKS")))
     entries.append(.link(next(), .thanks, "Ghostgram", "@ghostgram", bubblesGhostgramLink))
-    entries.append(.footer(next(), .thanks, bubblesL(lang, "Спасибо за помощь.", "Дякуємо за допомогу.", "Thank you for the help.")))
     return entries
 }
 
