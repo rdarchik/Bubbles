@@ -101,6 +101,7 @@ private enum BubblesSettingsSection: Int32 {
     case privacy
     case transfers
     case developers
+    case thanks
 }
 
 /// Picks the string for the interface language: Russian, Ukrainian, otherwise English.
@@ -116,6 +117,7 @@ private func bubblesL(_ languageCode: String, _ ru: String, _ uk: String, _ en: 
 
 private let bubblesChannelLink = "https://t.me/cybernbr"
 private let bubblesChatLink = "https://t.me/cyberneighborchat"
+private let bubblesGhostgramLink = "https://t.me/ghostgram"
 
 private enum BubblesSettingsEntry: ItemListNodeEntry {
     case header(Int32, BubblesSettingsSection, String)
@@ -123,7 +125,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
     case calls(Int32, String, Bool)
     case toggle(Int32, BubblesSettingsSection, BubblesSettingsToggle, String, Bool)
     case downloadBoost(Int32, BubblesTransferBoost.DownloadMode, String, Bool)
-    case link(Int32, String, String, String)
+    case link(Int32, BubblesSettingsSection, String, String, String)
     case hiddenChats(Int32, String, String)
     case browser(Int32, String)
 
@@ -135,8 +137,8 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return BubblesSettingsSection.tabs.rawValue
         case .downloadBoost:
             return BubblesSettingsSection.transfers.rawValue
-        case .link:
-            return BubblesSettingsSection.developers.rawValue
+        case let .link(_, section, _, _, _):
+            return section.rawValue
         case .hiddenChats:
             return BubblesSettingsSection.privacy.rawValue
         case .browser:
@@ -146,7 +148,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
 
     var stableId: Int32 {
         switch self {
-        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .browser(id, _):
+        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .browser(id, _):
             return id
         }
     }
@@ -174,7 +176,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return ItemListCheckboxItem(presentationData: presentationData, systemStyle: .glass, title: title, style: .left, checked: checked, zeroSeparatorInsets: false, sectionId: self.section, action: {
                 arguments.setDownloadBoost(mode)
             })
-        case let .link(_, title, label, url):
+        case let .link(_, _, title, label, url):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.openLink(url)
             })
@@ -262,8 +264,12 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
         "More parts of a file at once, and larger ones, as Telegram does for Premium. The server may limit the speed for a while (flood wait); the transfer then waits. Files under 1 MB are not boosted.")))
 
     entries.append(.header(next(), .developers, "DEVELOPER"))
-    entries.append(.link(next(), bubblesL(lang, "Канал", "Канал", "Channel"), "rdarchik", bubblesChannelLink))
-    entries.append(.link(next(), bubblesL(lang, "Чат", "Чат", "Chat"), "@cyberneighborchat", bubblesChatLink))
+    entries.append(.link(next(), .developers, bubblesL(lang, "Канал", "Канал", "Channel"), "rdarchik", bubblesChannelLink))
+    entries.append(.link(next(), .developers, bubblesL(lang, "Чат", "Чат", "Chat"), "@cyberneighborchat", bubblesChatLink))
+
+    entries.append(.header(next(), .thanks, bubblesL(lang, "БЛАГОДАРНОСТИ", "ПОДЯКИ", "THANKS")))
+    entries.append(.link(next(), .thanks, "Ghostgram", "@ghostgram", bubblesGhostgramLink))
+    entries.append(.footer(next(), .thanks, bubblesL(lang, "Спасибо за помощь.", "Дякуємо за допомогу.", "Thank you for the help.")))
     return entries
 }
 
