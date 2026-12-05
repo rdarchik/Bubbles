@@ -72,4 +72,11 @@ public enum BubblesTabSettings {
         get { return flag("bubbles.hideMyPhoneNumber", default: false) }
         set { setFlag("bubbles.hideMyPhoneNumber", newValue) }
     }
+
+    /// Voice messages are transcribed on the device as soon as they show in a chat, without tapping Transcribe (only
+    /// where the device's path runs: no Premium or server needed). Off by default.
+    public static var autoTranscribeVoice: Bool {
+        get { return flag("bubbles.autoTranscribeVoice", default: false) }
+        set { setFlag("bubbles.autoTranscribeVoice", newValue) }
+    }
 }

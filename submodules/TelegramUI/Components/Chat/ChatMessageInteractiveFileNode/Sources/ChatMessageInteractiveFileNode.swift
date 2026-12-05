@@ -38,6 +38,7 @@ import AudioWaveform
 import DeviceProximity
 import ShimmeringLinkNode
 import StaticGlassBackground
+import TelegramUIPreferences
 import ChatInputDictation
 
 private struct FetchControls {
@@ -222,6 +223,9 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
     public var displayImportedTooltip: (ASDisplayNode) -> Void = { _ in }
     
     public var updateTranscriptionExpanded: ((AudioTranscriptionButtonComponent.TranscriptionState) -> Void)?
+    
+    /// Bubbles: messages already sent to auto-transcription this launch (each one once, also when its node is reused).
+    private static var bubblesAutoTranscribed = Set<EngineMessage.Id>()
     
     private var context: AccountContext?
     private var message: EngineRawMessage?
@@ -1245,6 +1249,11 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                             strongSelf.message = arguments.message
                             strongSelf.arguments = arguments
                             strongSelf.observeTranscriptionDownload(messageId: arguments.message.id)
+                            if isVoice && displayTranscribe && transcribedText == nil && BubblesTabSettings.autoTranscribeVoice && LocalMessageTranscription.isEnabled(context: arguments.context, peerId: arguments.message.id.peerId) && LocalMessageTranscription.fitsOnDevice(EngineMessage(arguments.message)) && ChatMessageInteractiveFileNode.bubblesAutoTranscribed.insert(arguments.message.id).inserted {
+                                Queue.mainQueue().after(0.1) { [weak strongSelf] in
+                                    strongSelf?.transcribe()
+                                }
+                            }
                             strongSelf.file = arguments.file
                             
                             let _ = titleApply()

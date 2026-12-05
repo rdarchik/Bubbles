@@ -34,6 +34,7 @@ enum BubblesSettingsToggle: Int32 {
     case cameraPreview
     case hidePhoneNumber
     case uploadBoost
+    case autoTranscribe
 
     var value: Bool {
         switch self {
@@ -53,6 +54,8 @@ enum BubblesSettingsToggle: Int32 {
             return BubblesTabSettings.hideMyPhoneNumber
         case .uploadBoost:
             return BubblesTransferBoost.uploadBoost
+        case .autoTranscribe:
+            return BubblesTabSettings.autoTranscribeVoice
         }
     }
 
@@ -74,6 +77,8 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTabSettings.hideMyPhoneNumber = value
         case .uploadBoost:
             BubblesTransferBoost.uploadBoost = value
+        case .autoTranscribe:
+            BubblesTabSettings.autoTranscribeVoice = value
         }
     }
 }
@@ -82,6 +87,7 @@ private enum BubblesSettingsSection: Int32 {
     case tabs
     case chats
     case camera
+    case voice
     case privacy
     case transfers
     case developers
@@ -196,6 +202,13 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool) 
         "Зум — полоска под кружком во время записи. Без предпросмотра в меню вложений вместо живой камеры кнопка.",
         "Зум — смужка під кружечком під час запису. Без перегляду в меню вкладень замість живої камери кнопка.",
         "Zoom is a slider under the round video while it records. Without the preview, the attachment menu shows a camera button instead of the live camera.")))
+
+    entries.append(.header(next(), .voice, bubblesL(lang, "ГОЛОСОВЫЕ", "ГОЛОСОВІ", "VOICE MESSAGES")))
+    toggle(.voice, .autoTranscribe, bubblesL(lang, "Авторасшифровка", "Авторозшифровка", "Auto-Transcribe"))
+    entries.append(.footer(next(), .voice, bubblesL(lang,
+        "Голосовые сразу превращаются в текст, без нажатия на кнопку. Расшифровка идёт на устройстве и без Premium. Языки и модели — в Данные и память ▸ Расшифровка.",
+        "Голосові одразу перетворюються на текст, без натискання кнопки. Розшифровка йде на пристрої та без Premium. Мови й моделі — у Дані та пам'ять ▸ Розшифровка.",
+        "Voice messages turn into text right away, without tapping the button. It runs on this device, no Premium needed. Languages and models are in Data and Storage ▸ Transcription.")))
 
     entries.append(.header(next(), .privacy, bubblesL(lang, "КОНФИДЕНЦИАЛЬНОСТЬ", "КОНФІДЕНЦІЙНІСТЬ", "PRIVACY")))
     toggle(.privacy, .hidePhoneNumber, bubblesL(lang, "Скрыть мой номер", "Приховати мій номер", "Hide My Phone Number"))
