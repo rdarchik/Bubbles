@@ -7,13 +7,17 @@ import UIKit
 public enum BubblesScreenEffects {
     private static weak var current: UIView?
 
+    /// Hidden for now (2026-12-05, the user's call): nothing plays while this is false. Turn it back on to bring the
+    /// screen effects back; the rest of the code is kept as is.
+    public static let isEnabled = false
+
     /// Whether `emoticon` has a screen effect.
     public static func hasEffect(emoticon: String) -> Bool {
-        return Kind(emoticon: emoticon) != nil
+        return self.isEnabled && Kind(emoticon: emoticon) != nil
     }
 
     public static func play(emoticon: String, in window: UIWindow?) {
-        guard let window, let kind = Kind(emoticon: emoticon), !UIAccessibility.isReduceMotionEnabled else {
+        guard self.isEnabled, let window, let kind = Kind(emoticon: emoticon), !UIAccessibility.isReduceMotionEnabled else {
             return
         }
         if let current = self.current, current.window != nil {
