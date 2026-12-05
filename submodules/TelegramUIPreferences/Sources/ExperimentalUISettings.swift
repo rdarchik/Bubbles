@@ -217,7 +217,7 @@ public struct ExperimentalUISettings: Codable, Equatable {
             fakeWalletTransfers: false,
             profileV2: true,
             chatListLegacy: false,
-            settingsV2: false,
+            settingsV2: true,
             useModernVideoMessagePipeline: nil,
             showCrashReportAlerts: nil,
             concurrentAudioSession: true
@@ -294,7 +294,7 @@ public struct ExperimentalUISettings: Codable, Equatable {
         fakeWalletTransfers: Bool,
         profileV2: Bool,
         chatListLegacy: Bool,
-        settingsV2: Bool = false,
+        settingsV2: Bool = true,
         useModernVideoMessagePipeline: Bool? = nil,
         videoMessageCameraMode: VideoMessageCameraMode = .hdBilinear,
         showCrashReportAlerts: Bool? = nil,
@@ -455,7 +455,8 @@ public struct ExperimentalUISettings: Codable, Equatable {
         self.fakeWalletTransfers = try container.decodeIfPresent(Bool.self, forKey: "fakeWalletTransfers") ?? false
         self.profileV2 = try container.decodeIfPresent(Bool.self, forKey: "profileV2On") ?? true
         self.chatListLegacy = try container.decodeIfPresent(Bool.self, forKey: "chatListLegacy") ?? false
-        self.settingsV2 = try container.decodeIfPresent(Bool.self, forKey: "settingsV2") ?? false
+        // Bubbles: Settings v2 is on by default; a key of its own, so a stored `false` from before does not keep it off.
+        self.settingsV2 = try container.decodeIfPresent(Bool.self, forKey: "bubblesSettingsV2") ?? true
         self.showCrashReportAlerts = try container.decodeIfPresent(Bool.self, forKey: "showCrashReportAlerts")
         self.useModernVideoMessagePipeline = try container.decodeIfPresent(Bool.self, forKey: "useModernVideoMessagePipeline")
         self.videoMessageCameraMode = (try container.decodeIfPresent(String.self, forKey: "videoMessageCameraMode")).flatMap(VideoMessageCameraMode.init(rawValue:)) ?? .hdBilinear
@@ -536,7 +537,7 @@ public struct ExperimentalUISettings: Codable, Equatable {
         try container.encodeIfPresent(self.fakeWalletTransfers, forKey: "fakeWalletTransfers")
         try container.encode(self.profileV2, forKey: "profileV2On")
         try container.encode(self.chatListLegacy, forKey: "chatListLegacy")
-        try container.encode(self.settingsV2, forKey: "settingsV2")
+        try container.encode(self.settingsV2, forKey: "bubblesSettingsV2")
         try container.encodeIfPresent(self.showCrashReportAlerts, forKey: "showCrashReportAlerts")
         try container.encodeIfPresent(self.useModernVideoMessagePipeline, forKey: "useModernVideoMessagePipeline")
         try container.encode(self.videoMessageCameraMode.rawValue, forKey: "videoMessageCameraMode")
