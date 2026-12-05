@@ -3,6 +3,7 @@ import SwiftSignalKit
 import TelegramCore
 import AccountContext
 import ReactionSelectionNode
+import TelegramUIPreferences
 
 public enum AllowedReactions {
     case set(Set<MessageReaction.Reaction>)
@@ -452,14 +453,15 @@ public func topMessageReactions(context: AccountContext, message: EngineRawMessa
             }
         }
         
-        // Bubbles: the Messages tapbacks lead the row — heart, thumbs up and down, haha, emphasis, question — as the
-        // nearest Telegram reactions (Telegram has no ‼️ or ❓). Each only where the chat allows it; the rest follow.
+        // Bubbles: the user's reactions lead the row, in their order (Settings ▸ Bubbles ▸ Reactions; by default the
+        // Messages tapbacks as the nearest Telegram reactions). Each only where the chat allows it; the rest follow.
         do {
             func normalized(_ value: String) -> String {
                 return value.replacingOccurrences(of: "\u{FE0F}", with: "")
             }
             var leading: [ReactionItem] = []
-            for emoji in ["❤", "👍", "👎", "🤣", "🤯", "🤔"] {
+            let chosen = BubblesTapbackReactions.list
+            for emoji in chosen {
                 let key = normalized(emoji)
                 if let index = result.firstIndex(where: { item in
                     if case let .builtin(value) = item.reaction.rawValue {
@@ -493,7 +495,7 @@ public func topMessageReactions(context: AccountContext, message: EngineRawMessa
                     isCustom: false
                 ))
             }
-            if leading.count == 6 {
+            if !leading.isEmpty && leading.count == chosen.count {
                 // As in Messages, just the six; every other reaction is behind the row's expand button.
                 result = leading
             } else {

@@ -17,10 +17,12 @@ private final class BubblesSettingsControllerArguments {
     let openLink: (String) -> Void
     let openHiddenChats: () -> Void
     let openBrowser: () -> Void
+    let openReactions: () -> Void
 
-    init(updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void) {
+    init(updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openReactions: @escaping () -> Void) {
         self.openHiddenChats = openHiddenChats
         self.openBrowser = openBrowser
+        self.openReactions = openReactions
         self.updateShowCalls = updateShowCalls
         self.toggle = toggle
         self.setDownloadBoost = setDownloadBoost
@@ -128,6 +130,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
     case link(Int32, BubblesSettingsSection, String, String, String)
     case hiddenChats(Int32, String, String)
     case browser(Int32, String)
+    case reactions(Int32, String, String)
 
     var section: ItemListSectionId {
         switch self {
@@ -141,14 +144,14 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return section.rawValue
         case .hiddenChats:
             return BubblesSettingsSection.privacy.rawValue
-        case .browser:
+        case .browser, .reactions:
             return BubblesSettingsSection.chats.rawValue
         }
     }
 
     var stableId: Int32 {
         switch self {
-        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .browser(id, _):
+        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .browser(id, _), let .reactions(id, _, _):
             return id
         }
     }
@@ -188,6 +191,10 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.openBrowser()
             })
+        case let .reactions(_, title, label):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+                arguments.openReactions()
+            })
         }
     }
 }
@@ -217,6 +224,7 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
     toggle(.chats, .folderTabs, bubblesL(lang, "Папки над списком", "Папки над списком", "Folders Above Chats"))
     toggle(.chats, .storySwipe, bubblesL(lang, "Свайп историй", "Свайп історій", "Story Swipe"))
     entries.append(.browser(next(), bubblesL(lang, "Открывать ссылки в", "Відкривати посилання в", "Open Links In")))
+    entries.append(.reactions(next(), bubblesL(lang, "Реакции", "Реакції", "Reactions"), BubblesTapbackReactions.list.prefix(6).joined()))
     entries.append(.footer(next(), .chats, bubblesL(lang,
         "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Свайп историй: свайп вправо по списку чатов открывает камеру историй. Сами истории появляются, если потянуть список вниз.",
         "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Свайп історій: свайп праворуч по списку чатів відкриває камеру історій. Самі історії з'являються, якщо потягнути список униз.",
@@ -279,6 +287,7 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     var openLinkImpl: ((String) -> Void)?
     var openHiddenChatsImpl: (() -> Void)?
     var openBrowserImpl: (() -> Void)?
+    var openReactionsImpl: (() -> Void)?
 
     let arguments = BubblesSettingsControllerArguments(
         updateShowCalls: { value in
@@ -304,6 +313,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         },
         openBrowser: {
             openBrowserImpl?()
+        },
+        openReactions: {
+            openReactionsImpl?()
         }
     )
 
@@ -318,8 +330,12 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         let observer = NotificationCenter.default.addObserver(forName: BubblesChatLock.didChangeNotification, object: nil, queue: .main, using: { _ in
             subscriber.putNext(Void())
         })
+        let reactionsObserver = NotificationCenter.default.addObserver(forName: BubblesTapbackReactions.didChangeNotification, object: nil, queue: .main, using: { _ in
+            subscriber.putNext(Void())
+        })
         return ActionDisposable {
             NotificationCenter.default.removeObserver(observer)
+            NotificationCenter.default.removeObserver(reactionsObserver)
         }
     }
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, showCalls, revision.get(), lockChanges)
@@ -337,6 +353,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     }
     openBrowserImpl = { [weak controller] in
         controller?.push(webBrowserSettingsController(context: context))
+    }
+    openReactionsImpl = { [weak controller] in
+        controller?.push(bubblesReactionsController(context: context))
     }
     openHiddenChatsImpl = { [weak controller] in
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
