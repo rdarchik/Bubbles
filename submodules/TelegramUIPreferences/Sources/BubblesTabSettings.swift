@@ -40,7 +40,8 @@ public enum BubblesTabSettings {
         NotificationCenter.default.post(name: didChangeNotification, object: nil)
     }
 
-    /// Whether pulling the chat list down opens the stories row (Telegram's story swipe). Off by default.
+    /// Whether a swipe to the right on the chat list opens the story camera (Telegram's story swipe). Off by default;
+    /// pulling the list down shows the stories row either way.
     public static var storySwipe: Bool {
         get { return flag("bubbles.storySwipe", default: false) }
         set { setFlag("bubbles.storySwipe", newValue) }

@@ -863,6 +863,11 @@ extension ChatListV2Screen {
     /// The stories' one-time tooltip under the title (CLC:2169-2232): on the root, with stories, the strip closed, the
     /// title not showing activity. (DEBUG builds do not record it as shown, as the old screen.)
     func maybeDisplayStoryTooltip() {
+        // Bubbles: the large title hides the stories at rest (they show when the list is pulled down), so the tooltip
+        // pointing "above" at them would point at nothing.
+        if "".isEmpty {
+            return
+        }
         if let chatListTitle = self.headerModel?.chatListTitle, chatListTitle.activity {
             return
         }

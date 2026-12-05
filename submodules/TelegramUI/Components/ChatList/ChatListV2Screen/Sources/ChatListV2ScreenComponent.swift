@@ -1622,7 +1622,7 @@ final class ChatListV2ScreenComponent: Component {
             guard let component = self.component else {
                 return
             }
-            self.storiesPull.offsetChanged(offset, isTracking: listView.isTracking, storiesShown: component.shared.storiesShown && BubblesTabSettings.storySwipe)
+            self.storiesPull.offsetChanged(offset, isTracking: listView.isTracking, storiesShown: component.shared.storiesShown)
             self.applyStoriesPull(listView: listView)
         }
 
