@@ -16,7 +16,18 @@ extension ChatListV2Screen {
 
     private static func bubblesMenuIcon(_ name: String, theme: PresentationTheme) -> UIImage? {
         let configuration = UIImage.SymbolConfiguration(pointSize: 17.0, weight: .regular)
-        return generateTintedImage(image: UIImage(systemName: name, withConfiguration: configuration), color: theme.contextMenu.primaryColor)
+        guard let symbol = generateTintedImage(image: UIImage(systemName: name, withConfiguration: configuration), color: theme.contextMenu.primaryColor) else {
+            return nil
+        }
+        // Every icon in one square, centred, so symbols of different widths (the pencil's square, the dashed circle)
+        // share one centre line, as in Messages' menus.
+        let side: CGFloat = 26.0
+        return generateImage(CGSize(width: side, height: side), opaque: false, rotatedContext: { size, context in
+            context.clear(CGRect(origin: CGPoint(), size: size))
+            UIGraphicsPushContext(context)
+            symbol.draw(in: CGRect(x: floor((size.width - symbol.size.width) * 0.5), y: floor((size.height - symbol.size.height) * 0.5), width: symbol.size.width, height: symbol.size.height))
+            UIGraphicsPopContext()
+        })
     }
 
     func openBubblesFilterMenu(sourceView: UIView, gesture: ContextGesture?) {

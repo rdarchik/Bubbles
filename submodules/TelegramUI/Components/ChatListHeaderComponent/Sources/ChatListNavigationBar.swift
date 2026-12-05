@@ -13,6 +13,8 @@ import EdgeEffect
 import GlassBackgroundComponent
 import SideColumnLayout
 import NavigationBarComponent
+import MultilineTextWithEntitiesComponent
+import TextFormat
 
 private func searchScrollHeightValue() -> CGFloat {
     return 54.0
@@ -96,6 +98,9 @@ public final class ChatListNavigationBar: Component {
     public let largeTitle: String?
     /// Bubbles: a line under the large title (the selected folder's name).
     public let largeSubtitle: String?
+    /// Bubbles: the folder name's premium emoji and whether they play.
+    public let largeSubtitleEntities: [MessageTextEntity]
+    public let largeSubtitleEnableAnimations: Bool
     
     public init(
         context: AccountContext,
@@ -129,10 +134,14 @@ public final class ChatListNavigationBar: Component {
         sideColumn: SideColumnRegion? = nil,
         openSideColumnOverflow: ((UIView, [NavigationBarComponent.OverflowItem]) -> Void)? = nil,
         largeTitle: String? = nil,
-        largeSubtitle: String? = nil
+        largeSubtitle: String? = nil,
+        largeSubtitleEntities: [MessageTextEntity] = [],
+        largeSubtitleEnableAnimations: Bool = true
     ) {
         self.largeTitle = largeTitle
         self.largeSubtitle = largeSubtitle
+        self.largeSubtitleEntities = largeSubtitleEntities
+        self.largeSubtitleEnableAnimations = largeSubtitleEnableAnimations
         self.context = context
         self.theme = theme
         self.strings = strings
@@ -247,6 +256,9 @@ public final class ChatListNavigationBar: Component {
         if lhs.largeSubtitle != rhs.largeSubtitle {
             return false
         }
+        if lhs.largeSubtitleEntities != rhs.largeSubtitleEntities || lhs.largeSubtitleEnableAnimations != rhs.largeSubtitleEnableAnimations {
+            return false
+        }
         if lhs.largeTitle != rhs.largeTitle {
             return false
         }
@@ -310,7 +322,7 @@ public final class ChatListNavigationBar: Component {
         
         private let bottomContentsContainer: UIView
         private var largeTitleView: UILabel?
-        private var largeSubtitleView: UILabel?
+        private var largeSubtitleView: ComponentView<Empty>?
         
         private var tabsNode: ASDisplayNode?
         private var tabsNodeIsSearch: Bool = false
@@ -724,38 +736,59 @@ public final class ChatListNavigationBar: Component {
                 largeTitleView.font = UIFont.systemFont(ofSize: hasSubtitle ? 30.0 : 34.0, weight: .bold)
                 let largeTitleFold = largeTitleFoldDistance / ChatListNavigationBar.largeTitleHeight
                 let largeTitleFrame = CGRect(
-                    origin: CGPoint(x: component.leftInset + 20.0, y: component.statusBarHeight + 56.0 - largeTitleFoldDistance - (hasSubtitle ? 4.0 : 0.0)),
+                    // Bubbles: pulled down (the stories row open, or a rubber band) the title rides with the list, under the
+                    // stories' avatars instead of beneath them.
+                    origin: CGPoint(x: component.leftInset + 20.0, y: component.statusBarHeight + 56.0 - largeTitleFoldDistance - (hasSubtitle ? 4.0 : 0.0) + max(0.0, -clippedScrollOffset)),
                     size: CGSize(width: max(0.0, currentLayout.size.width - component.leftInset - component.rightInset - 40.0), height: hasSubtitle ? 38.0 : ChatListNavigationBar.largeTitleHeight - 6.0)
                 )
                 transition.setFrameWithAdditivePosition(view: largeTitleView, frame: largeTitleFrame)
                 let largeTitleAlpha: CGFloat = hasLargeTitle ? max(0.0, 1.0 - largeTitleFold * 1.6) : 0.0
                 transition.setAlpha(view: largeTitleView, alpha: largeTitleAlpha)
                 if let largeSubtitle = component.largeSubtitle {
-                    let subtitleView: UILabel
+                    // Bubbles: drawn with the folder name's premium emoji, as Telegram's folder tabs draw them.
+                    let subtitle: ComponentView<Empty>
                     if let current = self.largeSubtitleView {
-                        subtitleView = current
+                        subtitle = current
                     } else {
-                        subtitleView = UILabel()
-                        subtitleView.font = UIFont.systemFont(ofSize: 15.0, weight: .semibold)
-                        subtitleView.layer.anchorPoint = CGPoint()
-                        self.largeSubtitleView = subtitleView
-                        self.contentView.insertSubview(subtitleView, aboveSubview: largeTitleView)
+                        subtitle = ComponentView()
+                        self.largeSubtitleView = subtitle
                     }
-                    subtitleView.text = largeSubtitle
-                    subtitleView.textColor = component.theme.rootController.navigationBar.secondaryTextColor
-                    let subtitleFrame = CGRect(x: largeTitleFrame.minX + 1.0, y: largeTitleFrame.maxY - 2.0, width: largeTitleFrame.width, height: 18.0)
-                    transition.setFrameWithAdditivePosition(view: subtitleView, frame: subtitleFrame)
-                    transition.setAlpha(view: subtitleView, alpha: largeTitleAlpha)
-                } else if let subtitleView = self.largeSubtitleView {
+                    let subtitleFont = UIFont.systemFont(ofSize: 15.0, weight: .semibold)
+                    let subtitleColor = component.theme.rootController.navigationBar.secondaryTextColor
+                    let subtitleString = stringWithAppliedEntities(largeSubtitle, entities: component.largeSubtitleEntities, baseColor: subtitleColor, linkColor: subtitleColor, baseFont: subtitleFont, linkFont: subtitleFont, boldFont: subtitleFont, italicFont: subtitleFont, boldItalicFont: subtitleFont, fixedFont: subtitleFont, blockQuoteFont: subtitleFont, message: nil)
+                    let subtitleSize = subtitle.update(
+                        transition: .immediate,
+                        component: AnyComponent(MultilineTextWithEntitiesComponent(
+                            context: component.context,
+                            animationCache: component.context.animationCache,
+                            animationRenderer: component.context.animationRenderer,
+                            placeholderColor: subtitleColor.withMultipliedAlpha(0.2),
+                            text: .plain(subtitleString),
+                            maximumNumberOfLines: 1,
+                            enableLooping: component.largeSubtitleEnableAnimations
+                        )),
+                        environment: {},
+                        containerSize: CGSize(width: largeTitleFrame.width, height: 22.0)
+                    )
+                    if let subtitleView = subtitle.view {
+                        if subtitleView.superview == nil {
+                            subtitleView.layer.anchorPoint = CGPoint()
+                            self.contentView.insertSubview(subtitleView, aboveSubview: largeTitleView)
+                        }
+                        let subtitleFrame = CGRect(origin: CGPoint(x: largeTitleFrame.minX + 1.0, y: largeTitleFrame.maxY - 2.0), size: subtitleSize)
+                        transition.setFrameWithAdditivePosition(view: subtitleView, frame: subtitleFrame)
+                        transition.setAlpha(view: subtitleView, alpha: largeTitleAlpha)
+                    }
+                } else if let subtitle = self.largeSubtitleView {
                     self.largeSubtitleView = nil
-                    subtitleView.removeFromSuperview()
+                    subtitle.view?.removeFromSuperview()
                 }
             } else if let largeTitleView = self.largeTitleView {
                 self.largeTitleView = nil
                 largeTitleView.removeFromSuperview()
-                if let subtitleView = self.largeSubtitleView {
+                if let subtitle = self.largeSubtitleView {
                     self.largeSubtitleView = nil
-                    subtitleView.removeFromSuperview()
+                    subtitle.view?.removeFromSuperview()
                 }
             }
             let edgeEffectFrame = CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: currentLayout.size.width, height: edgeEffectHeight))

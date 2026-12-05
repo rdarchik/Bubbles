@@ -27,6 +27,8 @@ swift_library(
         "//submodules/TelegramUI/Components/GlassBackgroundComponent",
         "//submodules/TelegramUI/Components/SideColumnLayout",
         "//submodules/TelegramUI/Components/NavigationBarComponent",
+        "//submodules/Components/MultilineTextWithEntitiesComponent",
+        "//submodules/TextFormat",
     ],
     visibility = [
         "//visibility:public",

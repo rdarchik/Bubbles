@@ -23,13 +23,13 @@ import SearchUI
 /// list's reference offset (`applyScroll`, as `ChatListControllerNode.updateNavigationScrolling` drives it).
 final class ChatListV2HeaderHost {
     /// Bubbles: the name of the selected folder, under the large title; nil for All Chats.
-    private func bubblesFolderTitle() -> String? {
+    private func bubblesFolderTitle() -> (text: String, entities: [MessageTextEntity], enableAnimations: Bool)? {
         guard let screen = self.model?.screen, !screen.isSideList, case .filter = screen.shared.selectedFolder, let folders = screen.shared.folders else {
             return nil
         }
         for entry in folders.tabEntries where ChatListV2FolderId(entry.id) == screen.shared.selectedFolder {
             if case let .filter(_, text, _) = entry {
-                return text.text
+                return (text.text, text.entities, text.enableAnimations)
             }
         }
         return nil
@@ -139,6 +139,7 @@ final class ChatListV2HeaderHost {
         default:
             storySubscriptions = self.storySubscriptions ?? EngineStorySubscriptions(accountItem: nil, items: [], hasMoreToken: nil)
         }
+        let bubblesFolderTitle = self.bubblesFolderTitle()
         let headerComponent = AnyComponent(ChatListNavigationBar(
                 context: self.context,
                 theme: theme,
@@ -192,7 +193,9 @@ final class ChatListV2HeaderHost {
                 },
                 // Bubbles: the chat lists' Messages-style large title (a forum keeps its title component).
                 largeTitle: (self.model?.screen?.isSideList == true || self.model?.chatTitleComponent != nil) ? nil : title,
-                largeSubtitle: self.bubblesFolderTitle()
+                largeSubtitle: bubblesFolderTitle?.text,
+                largeSubtitleEntities: bubblesFolderTitle?.entities ?? [],
+                largeSubtitleEnableAnimations: bubblesFolderTitle?.enableAnimations ?? true
             ))
         // What the pass draws: the bar's component (closures aside, its `==` compares everything it lays out), its size
         // and the stories' expansion, which the pass reads beside them.

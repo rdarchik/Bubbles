@@ -252,7 +252,7 @@ final class ChatListV2ScreenComponent: Component {
 
             let pagerRecognizer = InteractiveTransitionGestureRecognizer(target: self, action: #selector(self.pagerGesture(_:)), allowedDirections: { [weak self] _ in
                 return self?.pagerDirections() ?? []
-            }, edgeWidth: .widthMultiplier(factor: 1.0 / 6.0, min: 22.0, max: 80.0))
+            }, edgeWidth: .widthMultiplier(factor: 1.0 / 4.0, min: 44.0, max: 120.0))
             pagerRecognizer.delegate = self
             pagerRecognizer.delaysTouchesBegan = false
             pagerRecognizer.cancelsTouchesInView = true
@@ -970,7 +970,7 @@ final class ChatListV2ScreenComponent: Component {
             }
             let directions = chatListV2PagerDirections(
                 folderCount: order.count,
-                storyPostingAvailable: (self.environment?.controller() as? ChatListV2Screen)?.isStoryPostingAvailable ?? false,
+                storyPostingAvailable: ((self.environment?.controller() as? ChatListV2Screen)?.isStoryPostingAvailable ?? false) && BubblesTabSettings.storySwipe,
                 hasActiveCall: component.context.sharedContext.callManager?.hasActiveCall ?? false,
                 isRoot: isRoot,
                 offset: page.listView.offset,
@@ -1074,7 +1074,8 @@ final class ChatListV2ScreenComponent: Component {
                 isCompact: self.environment?.metrics.widthClass == .compact,
                 firstFolderSelected: order.first == component.shared.selectedFolder,
                 allowsRightward: !recognizer.currentAllowedDirections.intersection(.right).isEmpty,
-                storyPostingAvailable: screen.isStoryPostingAvailable,
+                // Bubbles: the swipe to the right into the story camera only with Settings ▸ Bubbles ▸ Story Swipe on.
+                storyPostingAvailable: screen.isStoryPostingAvailable && BubblesTabSettings.storySwipe,
                 hasActiveCall: component.context.sharedContext.callManager?.hasActiveCall ?? false
             )
             let hasLiveStream = canOpenStoryCamera && screen.chatListHeaderView()?.storyPeerListView()?.isLiveStreaming == true
