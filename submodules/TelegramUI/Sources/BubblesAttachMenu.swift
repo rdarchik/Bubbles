@@ -15,12 +15,16 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
     }
 
     private let panelView: UIVisualEffectView
+    /// Holds the panel and follows the "+" button: opened with the keyboard up, the composer slides down as the
+    /// keyboard hides, and the menu must ride along instead of hanging where the button was.
+    private let trackingView = UIView()
+    private var displayLink: CADisplayLink?
     private var rowViews: [UIView] = []
     private let onDismiss: () -> Void
     private var isDismissing = false
     private let panelEffect: UIVisualEffect
 
-    init(frame: CGRect, isDark: Bool, items: [Item], anchor: CGRect, textColor: UIColor, onDismiss: @escaping () -> Void) {
+    init(frame: CGRect, isDark: Bool, items: [Item], anchor: CGRect, anchorProvider: @escaping () -> CGRect?, textColor: UIColor, onDismiss: @escaping () -> Void) {
         if #available(iOS 26.0, *) {
             let glass = UIGlassEffect(style: .regular)
             glass.isInteractive = false
@@ -42,30 +46,38 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
         tap.delegate = self
         self.addGestureRecognizer(tap)
 
-        let iconSize: CGFloat = 40.0
-        let rowHeight: CGFloat = 52.0
-        let inset: CGFloat = 10.0
-        let titleFont = UIFont.systemFont(ofSize: 17.0, weight: .medium)
-        var maxTitleWidth: CGFloat = 0.0
-        for item in items {
-            maxTitleWidth = max(maxTitleWidth, ceil((item.title as NSString).size(withAttributes: [.font: titleFont]).width))
-        }
-        let panelWidth = min(frame.width - 32.0, inset + iconSize + 12.0 + maxTitleWidth + 24.0)
-        let panelHeight = inset * 2.0 + rowHeight * CGFloat(items.count)
-        let panelX = max(16.0, anchor.minX)
-        let panelFrame = CGRect(x: panelX, y: anchor.minY - 10.0 - panelHeight, width: panelWidth, height: panelHeight)
+        self.trackingView.frame = self.bounds
+        self.trackingView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        self.addSubview(self.trackingView)
+
+        // Proportions of the Messages "+" menu (iOS 26): a wide panel from near the screen's left edge whose bottom
+        // meets the bottom of the "+" button, 36pt icons, 66pt rows, large regular titles.
+        let sideInset: CGFloat = 10.0
+        let iconSize: CGFloat = 36.0
+        let horizontalInset: CGFloat = 36.0
+        let verticalInset: CGFloat = 20.0
+        let titleSpacing: CGFloat = 27.0
+        let titleFont = UIFont.systemFont(ofSize: 25.0, weight: .regular)
+        let buttonBottom = anchor.maxY - 4.0
+        // Sized for the screen, not for where the button is now: with the keyboard up the button is high and about to
+        // slide down, and the panel rides along with it.
+        let rowHeight = max(48.0, min(66.0, floor((frame.height * 0.6 - verticalInset * 2.0) / CGFloat(max(1, items.count)))))
+        let panelWidth = min(frame.width - sideInset * 2.0, 320.0)
+        let panelHeight = verticalInset * 2.0 + rowHeight * CGFloat(items.count)
+        let panelX = min(sideInset, anchor.minX)
+        let panelFrame = CGRect(x: panelX, y: buttonBottom - panelHeight, width: panelWidth, height: panelHeight)
 
         self.panelView.frame = panelFrame
-        self.panelView.layer.cornerRadius = 26.0
+        self.panelView.layer.cornerRadius = 40.0
         self.panelView.layer.cornerCurve = .continuous
         self.panelView.clipsToBounds = true
-        self.addSubview(self.panelView)
+        self.trackingView.addSubview(self.panelView)
 
         for (index, item) in items.enumerated() {
-            let row = BubblesAttachMenuRow(item: item, iconSize: iconSize, titleFont: titleFont, textColor: textColor, action: { [weak self] in
+            let row = BubblesAttachMenuRow(item: item, iconSize: iconSize, titleSpacing: titleSpacing, titleFont: titleFont, textColor: textColor, action: { [weak self] in
                 self?.dismiss(completion: item.action)
             })
-            row.frame = CGRect(x: inset, y: inset + rowHeight * CGFloat(index), width: panelWidth - inset * 2.0, height: rowHeight)
+            row.frame = CGRect(x: horizontalInset, y: verticalInset + rowHeight * CGFloat(index), width: panelWidth - horizontalInset - 16.0, height: rowHeight)
             row.tag = index
             self.panelView.contentView.addSubview(row)
             self.rowViews.append(row)
@@ -74,8 +86,9 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
         // The panel grows out of the "+" button: scaled down about its bottom-left corner, which sits over the button.
         let origin = CGPoint(x: anchor.midX, y: anchor.midY)
         let finalCenter = self.panelView.center
-        self.panelView.center = CGPoint(x: origin.x + panelWidth * 0.5 * 0.2 - 4.0, y: origin.y - panelHeight * 0.5 * 0.2)
-        self.panelView.transform = CGAffineTransform(scaleX: 0.2, y: 0.2)
+        let collapsedCenter = CGPoint(x: origin.x + panelWidth * 0.5 * 0.15 - 4.0, y: origin.y - panelHeight * 0.5 * 0.15)
+        self.panelView.center = collapsedCenter
+        self.panelView.transform = CGAffineTransform(scaleX: 0.15, y: 0.15)
         for row in self.rowViews {
             row.alpha = 0.0
         }
@@ -89,7 +102,40 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
                 row.alpha = 1.0
             })
         }
-        self.bubblesCollapsedPanelCenter = CGPoint(x: origin.x + panelWidth * 0.5 * 0.2 - 4.0, y: origin.y - panelHeight * 0.5 * 0.2)
+        self.bubblesCollapsedPanelCenter = collapsedCenter
+
+        self.initialAnchor = anchor
+        self.lastAnchor = anchor
+        self.anchorProvider = anchorProvider
+        let link = CADisplayLink(target: BubblesAttachMenuDisplayLinkTarget(self), selector: #selector(BubblesAttachMenuDisplayLinkTarget.tick))
+        link.add(to: .main, forMode: .common)
+        self.displayLink = link
+    }
+
+    deinit {
+        self.displayLink?.invalidate()
+    }
+
+    /// The "+" button's frame in this view's space, as the chat's layout has it now.
+    private var anchorProvider: (() -> CGRect?)?
+    private var lastAnchor: CGRect?
+    private var initialAnchor: CGRect?
+
+    fileprivate func trackAnchor() {
+        guard let initial = self.initialAnchor, let current = self.anchorProvider?() else {
+            return
+        }
+        if let last = self.lastAnchor, abs(last.midY - current.midY) < 0.5 {
+            return
+        }
+        self.lastAnchor = current
+        // Vertical only: the panel keeps its place at the screen's left edge while the composer's side insets change.
+        let transform = CGAffineTransform(translationX: 0.0, y: current.midY - initial.midY)
+        // The chat lays the composer out at its new place at once and animates it there with the keyboard; the
+        // menu follows on the keyboard's curve.
+        UIView.animate(withDuration: 0.5, delay: 0.0, usingSpringWithDamping: 1.0, initialSpringVelocity: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+            self.trackingView.transform = transform
+        })
     }
 
     private var bubblesCollapsedPanelCenter: CGPoint = .zero
@@ -100,7 +146,7 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
 
     // Touches on the panel belong to its rows; only the rest of the screen dismisses.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        return !self.panelView.frame.contains(touch.location(in: self))
+        return !self.panelView.bounds.contains(touch.location(in: self.panelView))
     }
 
     @objc private func backgroundTapped(_ recognizer: UITapGestureRecognizer) {
@@ -123,11 +169,26 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
             self.panelView.center = self.bubblesCollapsedPanelCenter
             self.panelView.transform = CGAffineTransform(scaleX: 0.2, y: 0.2)
         }, completion: { _ in
+            self.displayLink?.invalidate()
+            self.displayLink = nil
             self.removeFromSuperview()
             self.onDismiss()
         })
         // The chosen screen starts opening at once, over the closing menu.
         completion?()
+    }
+}
+
+/// CADisplayLink retains its target; this one holds the menu weakly so the link never keeps it alive.
+private final class BubblesAttachMenuDisplayLinkTarget: NSObject {
+    private weak var menu: BubblesAttachMenuView?
+
+    init(_ menu: BubblesAttachMenuView) {
+        self.menu = menu
+    }
+
+    @objc func tick() {
+        self.menu?.trackAnchor()
     }
 }
 
@@ -137,10 +198,12 @@ private final class BubblesAttachMenuRow: UIControl {
     private let titleLabel = UILabel()
     private let action: () -> Void
     private let iconSize: CGFloat
+    private let titleSpacing: CGFloat
 
-    init(item: BubblesAttachMenuView.Item, iconSize: CGFloat, titleFont: UIFont, textColor: UIColor, action: @escaping () -> Void) {
+    init(item: BubblesAttachMenuView.Item, iconSize: CGFloat, titleSpacing: CGFloat, titleFont: UIFont, textColor: UIColor, action: @escaping () -> Void) {
         self.action = action
         self.iconSize = iconSize
+        self.titleSpacing = titleSpacing
         super.init(frame: .zero)
 
         self.iconBackground.backgroundColor = item.color
@@ -148,7 +211,7 @@ private final class BubblesAttachMenuRow: UIControl {
         self.iconBackground.isUserInteractionEnabled = false
         self.addSubview(self.iconBackground)
 
-        self.iconView.image = UIImage(systemName: item.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18.0, weight: .semibold))
+        self.iconView.image = UIImage(systemName: item.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16.0, weight: .semibold))
         self.iconView.tintColor = .white
         self.iconView.contentMode = .center
         self.iconBackground.addSubview(self.iconView)
@@ -170,7 +233,7 @@ private final class BubblesAttachMenuRow: UIControl {
         let iconFrame = CGRect(x: 0.0, y: floor((self.bounds.height - self.iconSize) * 0.5), width: self.iconSize, height: self.iconSize)
         self.iconBackground.frame = iconFrame
         self.iconView.frame = CGRect(origin: .zero, size: iconFrame.size)
-        let labelX = iconFrame.maxX + 12.0
+        let labelX = iconFrame.maxX + self.titleSpacing
         self.titleLabel.frame = CGRect(x: labelX, y: 0.0, width: self.bounds.width - labelX, height: self.bounds.height)
     }
 
@@ -198,8 +261,6 @@ extension ChatControllerImpl {
         let strings = presentationData.strings
         let isRussian = strings.baseLanguageCode.hasPrefix("ru") || strings.baseLanguageCode.hasPrefix("uk")
 
-        self.chatDisplayNode.dismissInput()
-
         let open: (AttachmentButtonType) -> () -> Void = { [weak self] button in
             return {
                 guard let self else {
@@ -224,11 +285,15 @@ extension ChatControllerImpl {
             })
         ]
 
-        let view = BubblesAttachMenuView(frame: self.view.bounds, isDark: presentationData.theme.overallDarkAppearance, items: items, anchor: anchor, textColor: presentationData.theme.list.itemPrimaryTextColor, onDismiss: { [weak self] in
+        let view = BubblesAttachMenuView(frame: self.view.bounds, isDark: presentationData.theme.overallDarkAppearance, items: items, anchor: anchor, anchorProvider: { [weak self] in
+            return self?.chatDisplayNode.frameForAttachmentButton()
+        }, textColor: presentationData.theme.list.itemPrimaryTextColor, onDismiss: { [weak self] in
             self?.bubblesAttachMenuView = nil
         })
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         self.bubblesAttachMenuView = view
         self.view.addSubview(view)
+        // Only now: the menu took the button's place with the keyboard still up, and follows it as the keyboard hides.
+        self.chatDisplayNode.dismissInput()
     }
 }
