@@ -550,6 +550,12 @@ extension ChatControllerImpl {
                                             guard let self, let controller = controller else {
                                                 return
                                             }
+                                            // Bubbles: a tapback just pops, as in Messages, without Telegram's flight and burst.
+                                            if let itemNode, itemNode.bubblesHasTapback {
+                                                controller.dismiss()
+                                                itemNode.bubblesPopTapback()
+                                                return
+                                            }
                                             if let itemNode = itemNode, let targetView = itemNode.targetReactionView(value: chosenReaction) {
                                                 self.chatDisplayNode.messageTransitionNode.addMessageContextController(messageId: item.message.id, contextController: controller)
                                                 

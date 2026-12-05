@@ -833,6 +833,21 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         return self.bubblesTapbackView?.targetView
     }
 
+    /// Bubbles: whether the message shows a tapback, so a reaction just set pops it instead of Telegram's flight and burst.
+    public var bubblesHasTapback: Bool {
+        return self.bubblesTapbackView != nil
+    }
+
+    /// Bubbles: the tapback pops, as in Messages when a tapback is set: it grows from small with a short overshoot.
+    public func bubblesPopTapback() {
+        guard let view = self.bubblesTapbackView else {
+            return
+        }
+        view.layer.removeAllAnimations()
+        view.layer.animateSpring(from: 0.3 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.5, damping: 28.0)
+        view.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.12)
+    }
+
     /// Bubbles: Messages-style tapback over the top corner of `anchorFrame` (the bubble) — away from the tail side —
     /// or removes it when `reactions` is empty. Tapping it opens the reactions list.
     public func bubblesUpdateTapback(reactions: [MessageReaction], anchorFrame: CGRect, item: ChatMessageItem, animation: ListViewItemUpdateAnimation) {

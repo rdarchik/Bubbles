@@ -5295,6 +5295,13 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             }
             
             visibleNewIncomingReactionMessageIds.append(item.content.firstMessage.id)
+
+            // Bubbles: someone's new reaction pops the tapback, as in Messages, without Telegram's flight and burst.
+            if itemNode.bubblesHasTapback {
+                let _ = (updatedReaction, updateReactionPeer, updatedReactionIsLarge, chatDisplayNode)
+                itemNode.bubblesPopTapback()
+                return
+            }
             
             var reactionItem: ReactionItem?
             

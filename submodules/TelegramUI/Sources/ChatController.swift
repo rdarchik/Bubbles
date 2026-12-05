@@ -2331,6 +2331,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                 guard let strongSelf = self else {
                                     return
                                 }
+                                // Bubbles: a tapback just pops, as in Messages, without Telegram's flight and burst.
+                                if let itemNode, itemNode.bubblesHasTapback {
+                                    let _ = strongSelf
+                                    itemNode.bubblesPopTapback()
+                                    return
+                                }
                                 if let itemNode = itemNode, let item = itemNode.item, let availableReactions = item.associatedData.availableReactions, let targetView = itemNode.targetReactionView(value: chosenReaction) {
                                     var reactionItem: ReactionItem?
                                     
