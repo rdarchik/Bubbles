@@ -737,9 +737,12 @@ public final class TabBarComponent: Component {
                 if self.isBubblesCollapsed {
                     return false
                 }
-                // Bubbles: in the icon-only bar a hold shows the tab's name instead of its menu.
+                // Bubbles: in the icon-only bar a hold first puffs the bar up (after a second) and only a finger
+                // held still for three seconds opens the tab's menu; elsewhere Telegram's quick long press.
                 if component.axis == .horizontal && component.isCompact {
-                    return false
+                    self.contextGestureContainerView.contextGesture?.beginDelay = 2.8
+                } else {
+                    self.contextGestureContainerView.contextGesture?.beginDelay = 0.12
                 }
                 
                 if let itemId = self.item(at: point) {
@@ -962,7 +965,7 @@ public final class TabBarComponent: Component {
 
         private func bubblesScheduleHint(itemId: AnyHashable) {
             self.bubblesHintTimer?.invalidate()
-            self.bubblesHintTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false, block: { [weak self] _ in
+            self.bubblesHintTimer = Foundation.Timer.scheduledTimer(withTimeInterval: 1.0, repeats: false, block: { [weak self] _ in
                 guard let self else {
                     return
                 }
