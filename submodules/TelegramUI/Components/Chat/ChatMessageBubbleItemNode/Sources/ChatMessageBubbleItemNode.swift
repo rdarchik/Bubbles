@@ -9,6 +9,7 @@ import TelegramPresentationData
 import TelegramUIPreferences
 import TextFormat
 import AccountContext
+import BubblesNickBadge
 import TemporaryCachedPeerDataManager
 import LocalizedPeerData
 import ContextUI
@@ -845,6 +846,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     private var ephemeralBadgeIconNode: UIImageView?
 
     private var credibilityIconView: ComponentHostView<Empty>?
+    private var bubblesNickBadgeView: BubblesNickBadgeView?
     private var credibilityIconComponent: EmojiStatusComponent?
     private var credibilityIconContent: EmojiStatusComponent.Content?
     private var credibilityButtonNode: HighlightTrackingButtonNode?
@@ -1487,6 +1489,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     }
                 }
                 
+                if let nickBadgeView = strongSelf.bubblesNickBadgeView, nickBadgeView.takesTouch(at: point, in: strongSelf.view) {
+                    return .fail
+                }
                 if let nameButtonNode = strongSelf.nameButtonNode, nameButtonNode.frame.contains(point) {
                     return .fail
                 }
@@ -2686,6 +2691,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
         
         var currentCredibilityIcon: (EmojiStatusComponent.Content, UIColor?)?
+        // Bubbles: whose name badge follows the author's name.
+        var nickBadgePeerId: EnginePeer.Id?
         // The author's third-party verification icon, drawn left of the name. A channel's own posts carry no badges
         // beside its name (the chat header shows them), so it is the effective author's only.
         var authorVerificationIconFileId: Int64?
@@ -2790,6 +2797,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 authorNameColor = nameColors?.main
             } else if let effectiveAuthor = effectiveAuthor {
                 authorNameString = EnginePeer(effectiveAuthor).displayTitle(strings: item.presentationData.strings, displayOrder: item.presentationData.nameDisplayOrder)
+                if effectiveAuthor is TelegramUser {
+                    nickBadgePeerId = effectiveAuthor.id
+                }
                 // Not when the author is the chat itself (an anonymous admin), which the chat header already badges, as
                 // a broadcast channel's own posts above.
                 if effectiveAuthor.id != item.message.id.peerId {
@@ -3161,6 +3171,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                         credibilityIconWidth += 20.0
                     }
                 }
+                credibilityIconWidth += BubblesNickBadges.reservedWidth(peerId: nickBadgePeerId, height: 15.0)
                 
                 let rankBadgeSizeAndApply = rankBadgeLayout(TextNodeLayoutArguments(attributedString: rankBadgeString, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: max(0, maximumNodeWidth - layoutConstants.text.bubbleInsets.left - layoutConstants.text.bubbleInsets.right), height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
                 if rankBadgeSizeAndApply.0.size.width > 0.0 {
@@ -4357,6 +4368,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 authorNameColor: authorNameColor,
                 layoutConstants: layoutConstants,
                 currentCredibilityIcon: currentCredibilityIcon,
+                nickBadgePeerId: nickBadgePeerId,
                 authorVerificationIcon: authorVerificationIcon,
                 rankBadgeNodeSizeApply: rankBadgeNodeSizeApply,
                 ephemeralBadgeNodeSizeApply: ephemeralBadgeNodeSizeApply,
@@ -4442,6 +4454,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         authorNameColor: UIColor?,
         layoutConstants: ChatMessageItemLayoutConstants,
         currentCredibilityIcon: (EmojiStatusComponent.Content, UIColor?)?,
+        nickBadgePeerId: EnginePeer.Id?,
         authorVerificationIcon: EmojiStatusComponent.Content?,
         rankBadgeNodeSizeApply: (CGSize, () -> TextNode?, UIColor?),
         ephemeralBadgeNodeSizeApply: (CGSize, CGSize, () -> TextNode?),
@@ -4678,6 +4691,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             var nameNodeFrame = CGRect(origin: CGPoint(x: contentOrigin.x + (bubblelessCardTopInset != nil ? 0.0 : layoutConstants.text.bubbleInsets.left), y: layoutConstants.bubble.contentInsets.top + nameNodeOriginY), size: nameNodeSizeApply.0)
             
             var nameNavigateButtonOffset: CGFloat = currentCredibilityIcon == nil ? 4.0 : 28.0
+            nameNavigateButtonOffset += BubblesNickBadges.reservedWidth(peerId: nickBadgePeerId, height: 15.0)
             nameNavigateButtonOffset += 34.0
             
             if hasTitleAvatar {
@@ -4936,6 +4950,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 nameHighlightNode.image = generateFilledRoundedRectImage(size: CGSize(width: 8.0, height: 8.0), cornerRadius: 4.0, color: nameColor.withAlphaComponent(0.1))?.stretchableImage(withLeftCapWidth: 4, topCapHeight: 4)
             }
             
+            var nickBadgeOriginX = nameNodeFrame.maxX
             if let (currentCredibilityIcon, currentParticleColor) = currentCredibilityIcon {
                 let credibilityIconView: ComponentHostView<Empty>
                 var animateCredibilityIconFrame = true
@@ -5010,6 +5025,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 }
                 credibilityHighlightNode.frame = credibilityIconFrame.insetBy(dx: -1.0, dy: -1.0)
                 credibilityButtonNode.frame = credibilityIconFrame.insetBy(dx: -2.0, dy: -3.0)
+                nickBadgeOriginX = credibilityIconFrame.maxX
                 
                 if themeUpdated || credibilityHighlightNode.image == nil {
                     credibilityHighlightNode.image = generateFilledRoundedRectImage(size: CGSize(width: 8.0, height: 8.0), cornerRadius: 4.0, color: nameColor.withAlphaComponent(0.1))?.stretchableImage(withLeftCapWidth: 4, topCapHeight: 4)
@@ -5023,6 +5039,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 strongSelf.credibilityHighlightNode?.removeFromSupernode()
                 strongSelf.credibilityHighlightNode = nil
             }
+            
+            BubblesNickBadges.place(&strongSelf.bubblesNickBadgeView, peerId: nickBadgePeerId, context: item.context, container: strongSelf.clippingNode.view, originX: nickBadgeOriginX, centerY: nameNodeFrame.midY, height: 15.0, maxX: contentUpperRightCorner.x - 4.0)
             
             var boostCount: Int = 0
             if incoming {
@@ -5339,6 +5357,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 strongSelf.boostIconNode?.removeFromSuperview()
                 strongSelf.boostIconNode = nil
             }
+            strongSelf.bubblesNickBadgeView?.removeFromSuperview()
+            strongSelf.bubblesNickBadgeView = nil
             strongSelf.nameButtonNode?.removeFromSupernode()
             strongSelf.nameButtonNode = nil
             strongSelf.nameHighlightNode?.removeFromSupernode()
@@ -7586,6 +7606,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             return result
         }
         
+        if let nickBadgeView = self.bubblesNickBadgeView, nickBadgeView.takesTouch(at: point, in: self.view) {
+            return nickBadgeView
+        }
         if let nameButtonNode = self.nameButtonNode, nameButtonNode.frame.contains(point) {
             return nameButtonNode.view
         }
@@ -8616,7 +8639,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 let headerNodes = [self.nameNode, self.bubblelessHeaderDateNode, self.bubblelessHeaderViewsIconNode, self.bubblelessHeaderViewsNode].compactMap { $0 }
                 // The header's badges and icons keep alphas of their own, so they are hidden rather than faded.
                 let badgeNodes: [ASDisplayNode?] = [self.nameAvatarNode, self.rankBackgroundNode, self.rankBadgeNode, self.ephemeralBadgeBackgroundNode, self.ephemeralBadgeTextNode, self.boostBadgeNode]
-                let badgeViews: [UIView?] = [self.nameNavigateButton, self.credibilityIconView, self.verificationIconView, self.ephemeralBadgeIconNode, self.boostIconNode]
+                let badgeViews: [UIView?] = [self.nameNavigateButton, self.credibilityIconView, self.bubblesNickBadgeView, self.verificationIconView, self.ephemeralBadgeIconNode, self.boostIconNode]
                 let headerBadgeLayers = badgeNodes.compactMap { $0?.layer } + badgeViews.compactMap { $0?.layer }
                 for headerNode in headerNodes {
                     transition.updateAlpha(node: headerNode, alpha: 0.0)

@@ -12,6 +12,7 @@ import CheckNode
 import AvatarNode
 import TelegramStringFormatting
 import AccountContext
+import BubblesNickBadge
 import PeerPresenceStatusManager
 import ItemListPeerItem
 import ContextUI
@@ -564,6 +565,7 @@ public class ContactsPeerItemNode: ItemListRevealOptionsItemNode {
     private var verifiedIconView: ComponentHostView<Empty>?
     private var verifiedIconComponent: EmojiStatusComponent?
     private var emojiStatusIconView: ComponentHostView<Empty>?
+    private var bubblesNickBadgeView: BubblesNickBadgeView?
     private var emojiStatusIconComponent: EmojiStatusComponent?
     public let statusNode: TextNodeWithEntities
     private var statusIconNode: ASImageNode?
@@ -1255,6 +1257,12 @@ public class ContactsPeerItemNode: ItemListRevealOptionsItemNode {
             
             additionalTitleInset += badgeSize
             
+            var nickBadgePeerId: EnginePeer.Id?
+            if case let .peer(peer, _) = item.peer, case let .user(user) = peer {
+                nickBadgePeerId = user.id
+            }
+            additionalTitleInset += BubblesNickBadges.reservedWidth(peerId: nickBadgePeerId, height: 16.0)
+            
             if let arrowButtonImage = arrowButtonImage {
                 additionalTitleInset += arrowButtonImage.size.width + 4.0
             }
@@ -1870,6 +1878,8 @@ public class ContactsPeerItemNode: ItemListRevealOptionsItemNode {
                                 strongSelf.emojiStatusIconView = nil
                                 emojiStatusIconView.removeFromSuperview()
                             }
+                            
+                            nextIconX = BubblesNickBadges.place(&strongSelf.bubblesNickBadgeView, peerId: nickBadgePeerId, context: item.context, container: strongSelf.offsetContainerNode.view, originX: nextIconX, centerY: titleFrame.midY, height: 16.0)
                             
                             if let (titleBadgeLayout, titleBadgeApply) = titleBadgeLayoutAndApply {
                                 let titleBadgeNode = titleBadgeApply()

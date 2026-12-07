@@ -121,7 +121,7 @@ extension ProfilePageCore {
             input.musicIslandWidth = ProfileMusicIslandView.measure(content)
         }
 
-        let nameLines = ProfileHeaderView.nameLines(snapshot: snapshot, maxWidth: profileHeaderLayout(input).nameMaxWidth)
+        let nameLines = ProfileHeaderView.nameLines(snapshot: snapshot, peer: page.headerPeer, maxWidth: profileHeaderLayout(input).nameMaxWidth)
         input.nameLineCount = nameLines.lines.count
         let layout = profileHeaderLayout(input)
 

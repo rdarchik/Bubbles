@@ -6,6 +6,7 @@ import AsyncDisplayKit
 import ComponentFlow
 import SwiftSignalKit
 import AccountContext
+import BubblesNickBadge
 import TelegramCore
 import MultilineTextComponent
 import AvatarNode
@@ -559,6 +560,7 @@ public final class PeerListItemComponent: Component {
         private var avatarImageView: UIImageView?
         private let avatarButtonView: HighlightTrackingButton
         private var avatarIcon: ComponentView<Empty>?
+        private var bubblesNickBadgeView: BubblesNickBadgeView?
         
         private var avatarComponentView: ComponentView<Empty>?
         
@@ -1211,6 +1213,12 @@ public final class PeerListItemComponent: Component {
                 titleAvailableWidth -= 14.0
             }
             
+            var nickBadgePeerId: EnginePeer.Id?
+            if case let .user(user) = component.peer {
+                nickBadgePeerId = user.id
+            }
+            titleAvailableWidth -= BubblesNickBadges.reservedWidth(peerId: nickBadgePeerId, height: 16.0)
+            
             let titleSize = self.title.update(
                 transition: .immediate,
                 component: AnyComponent(MultilineTextComponent(
@@ -1353,6 +1361,8 @@ public final class PeerListItemComponent: Component {
                 self.avatarIcon = nil
                 avatarIcon.view?.removeFromSuperview()
             }
+            
+            BubblesNickBadges.place(&self.bubblesNickBadgeView, peerId: nickBadgePeerId, context: component.context, container: self.containerButton, originX: max(nextTitleIconOriginX, self.avatarIcon?.view?.frame.maxX ?? 0.0), centerY: titleFrame.midY, height: 16.0)
             
             if let labelView = self.label.view {
                 var iconLabelOffset: CGFloat = 0.0

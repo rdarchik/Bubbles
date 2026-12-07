@@ -141,6 +141,7 @@ import EmojiStatusSelectionComponent
 import EntityKeyboard
 import PeerInfoCommon
 import ProfileScreen
+import BubblesNickBadge
 
 private final class AccountUserInterfaceInUseContext {
     let subscribers = Bag<(Bool) -> Void>()
@@ -394,6 +395,13 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         self.notificationController = notificationController
         self.hasInAppPurchases = hasInAppPurchases
         self.testingEnvironment = testingEnvironment
+
+        if applicationBindings.isMainApp {
+            BubblesNickBadges.present = { context, peerId in
+                presentBubblesNickBadgeBulletin(context: context, peerId: peerId)
+            }
+            BubblesNickBadges.start(accountManager: accountManager)
+        }
 
         self.accountManager.mediaBox.fetchCachedResourceRepresentation = { (resource, representation) -> Signal<EngineCachedMediaResourceRepresentationResult, NoError> in
             return fetchCachedSharedResourceRepresentation(accountManager: accountManager, resource: resource, representation: representation)

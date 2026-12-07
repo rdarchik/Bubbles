@@ -101,6 +101,20 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.messagesSounds", newValue) }
     }
 
+    /// A person's status ("online", "last seen…") always shows under the name in the chat's header. Off by default: it shows
+    /// while the header is held, and the green dot on the avatar says who is online.
+    public static var alwaysShowStatus: Bool {
+        get { return flag("bubbles.alwaysShowStatus", default: false) }
+        set { setFlag("bubbles.alwaysShowStatus", newValue) }
+    }
+
+    /// The GCONNECT badges beside people's names, as in Ghostgram (`BubblesNickBadge`). On by default; off, nothing is
+    /// requested from their server.
+    public static var showNickBadges: Bool {
+        get { return flag("bubbles.showNickBadges", default: true) }
+        set { setFlag("bubbles.showNickBadges", newValue) }
+    }
+
     /// Whether chats are translated on the device without Premium now: the switch, on a system with Apple's
     /// translator.
     public static var translatesChatsOnDevice: Bool {

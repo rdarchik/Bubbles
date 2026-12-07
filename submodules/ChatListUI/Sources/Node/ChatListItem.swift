@@ -10,6 +10,7 @@ import PresentationDataUtils
 import AvatarNode
 import TelegramStringFormatting
 import AccountContext
+import BubblesNickBadge
 import PeerOnlineMarkerNode
 import LocalizedPeerData
 import PeerPresenceStatusManager
@@ -1274,6 +1275,22 @@ private final class ChatListMediaPreviewNode: ASDisplayNode {
 private let telegramCodeRegex = try? NSRegularExpression(pattern: "(?<=: )\\b\\d{5,8}\\b(?=\\.)", options: [])
 private let loginCodeRegex = try? NSRegularExpression(pattern: "\\b\\d{5,8}\\b", options: [])
 
+/// Bubbles: whose name badge a row shows: the other person's of a private or secret chat (Saved Messages is not named after
+/// a person).
+private func bubblesNickBadgePeerId(item: ChatListItem) -> EnginePeer.Id? {
+    guard case let .peer(peerData) = item.content else {
+        return nil
+    }
+    switch peerData.peer.peer {
+    case let .user(user):
+        return user.id == item.context.account.peerId ? nil : user.id
+    case let .secretChat(secretChat):
+        return secretChat.regularPeerId
+    default:
+        return nil
+    }
+}
+
 public class ChatListItemNode: ItemListRevealOptionsItemNode {
     final class TopicItemNode: ASDisplayNode {
         let topicTitleNode: TextNode
@@ -1656,6 +1673,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
     var statusIconComponent: EmojiStatusComponent?
     let hiddenPeerIconNode: ASImageNode
     let mutedIconNode: ASImageNode
+    private var bubblesNickBadgeView: BubblesNickBadgeView?
     var itemTagList: ComponentView<Empty>?
     var actionButtonTitleNode: TextNode?
     var actionButtonBackgroundView: UIImageView?
@@ -4293,6 +4311,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             }
                         
             var titleRectWidth = rawContentWidth - dateLayout.size.width - 10.0 - (showsDateDisclosure ? 12.0 : 0.0) - statusWidth - titleIconsWidth - titleLeftOffset
+            titleRectWidth = max(10.0, titleRectWidth - BubblesNickBadges.reservedWidth(peerId: bubblesNickBadgePeerId(item: item), height: 16.0))
             var titleCutout: TextNodeCutout?
             if !titleLeftCutout.isZero {
                 titleCutout = TextNodeCutout(topLeft: CGSize(width: titleLeftCutout, height: 10.0), topRight: nil, bottomRight: nil)
@@ -5901,6 +5920,18 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         strongSelf.mutedIconNode.isHidden = true
                     }
                     
+                    // Bubbles: the name badge, after the name's own icons, which leave their spacing behind them.
+                    if currentMutedIconImage != nil {
+                        nextTitleIconOrigin -= 5.0
+                    }
+                    let nickBadgeMaxX = BubblesNickBadges.place(&strongSelf.bubblesNickBadgeView, peerId: bubblesNickBadgePeerId(item: item), context: item.context, container: strongSelf.mainContentContainerNode.view, originX: nextTitleIconOrigin, centerY: titleFrame.maxY - lastLineRect.height * 0.5, height: 16.0, spacing: 1.0, maxX: strongSelf.dateNode.frame.minX - 4.0)
+                    if nickBadgeMaxX > nextTitleIconOrigin {
+                        nextTitleIconOrigin = nickBadgeMaxX + 4.0
+                    }
+                    if currentMutedIconImage != nil {
+                        nextTitleIconOrigin += 5.0
+                    }
+                    
                     if let (titleBadgeLayout, titleBadgeApply) = titleBadgeLayoutAndApply {
                         let titleBadgeNode = titleBadgeApply()
                         let backgroundView: UIImageView
@@ -6505,6 +6536,9 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
     override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let item = self.item, self.frame.height > 0.0 else {
             return nil
+        }
+        if !item.editing, let nickBadgeView = self.bubblesNickBadgeView, nickBadgeView.takesTouch(at: point, in: self.view) {
+            return nickBadgeView
         }
         
         if let compoundTextButtonNode = self.compoundTextButtonNode, let compoundHighlightingNode = self.compoundHighlightingNode, compoundHighlightingNode.alpha != 0.0 {

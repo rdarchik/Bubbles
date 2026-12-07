@@ -6,6 +6,7 @@ import ComponentFlow
 import AvatarNode
 import TelegramPresentationData
 import AccountContext
+import BubblesNickBadge
 import TelegramUIPreferences
 import TelegramCore
 import PeerPresenceStatusManager
@@ -183,7 +184,7 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
     public static let bubblesExtraHeight: CGFloat = 42.0
 
     private var bubblesAvatarNode: AvatarNode?
-    /// The green dot on the avatar's side while the other person is online.
+    /// The green dot in the avatar's corner while the other person is online.
     private var bubblesOnlineDot: UIView?
 
     private func bubblesUpdateOnlineDot(isOnline: Bool, theme: PresentationTheme, avatarNode: AvatarNode) {
@@ -202,14 +203,16 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
             dot.layer.borderWidth = 2.0
             self.bubblesOnlineDot = dot
         }
-        // On the avatar's own view: it goes with the avatar into the profile. Above the pill, which covers the avatar's foot.
+        // On the avatar's own view: it goes with the avatar into the profile.
         if dot.superview !== avatarNode.view {
             avatarNode.view.addSubview(dot)
         }
         let side: CGFloat = 15.0
         dot.layer.borderColor = theme.list.plainBackgroundColor.cgColor
         dot.layer.cornerRadius = side * 0.5
-        dot.frame = CGRect(x: ChatNavigationBarTitleView.bubblesAvatarSize - side + 3.0, y: 28.0, width: side, height: side)
+        // In the bottom right corner of the avatar's square, past its circle.
+        let origin = ChatNavigationBarTitleView.bubblesAvatarSize - side + 1.0
+        dot.frame = CGRect(x: origin, y: origin, width: side, height: side)
     }
 
     public var hasBubblesAvatar: Bool {
@@ -229,6 +232,9 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
             avatarNode = AvatarNode(font: avatarPlaceholderFont(size: 22.0))
             avatarNode.view.isUserInteractionEnabled = true
             avatarNode.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.bubblesAvatarTapped)))
+            let holdRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(self.bubblesAvatarHeld(_:)))
+            holdRecognizer.minimumPressDuration = bubblesStatusHoldDuration
+            avatarNode.view.addGestureRecognizer(holdRecognizer)
             self.bubblesAvatarNode = avatarNode
             self.insertSubview(avatarNode.view, at: 0)
         }
@@ -242,6 +248,11 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
             self.bubblesOnlineDot = nil
             avatarNode.view.removeFromSuperview()
         }
+    }
+
+    /// Holding the avatar shows the status, as holding the pill does.
+    @objc private func bubblesAvatarHeld(_ recognizer: UILongPressGestureRecognizer) {
+        (self.title.view as? ChatTitleComponent.View)?.bubblesHoldGesture(recognizer)
     }
 
     @objc private func bubblesAvatarTapped() {
@@ -437,6 +448,10 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
 
 /// How far a tap on the chat title may drift (UIKit's own tap tolerance) before it is not a tap.
 private let chatTitleTapMovement: CGFloat = 10.0
+/// Bubbles: how long a touch holds the header before the status shows, and how long the status stays after it.
+private let bubblesStatusHoldDuration: Double = 0.2
+private let bubblesStatusLingerDuration: Double = 1.2
+
 public final class ChatTitleComponent: Component {
     public struct Activities: Equatable {
         public struct Item: Equatable {
@@ -555,7 +570,7 @@ public final class ChatTitleComponent: Component {
         return true
     }
     
-    public final class View: UIView, InteractiveTransitionGestureRecognizerTapTarget {
+    public final class View: UIView, InteractiveTransitionGestureRecognizerTapTarget, UIGestureRecognizerDelegate {
         // A tap on the title may drift this far, and a back swipe that starts on it takes the touch only past it.
         public var interactiveTransitionMinimumMovement: CGFloat {
             return chatTitleTapMovement
@@ -698,6 +713,12 @@ public final class ChatTitleComponent: Component {
         private var bubblesChevronView: UIImageView?
         /// Bubbles: whether the private chat's other person is online, as of the last update.
         private(set) var bubblesIsPeerOnline = false
+        private var bubblesNickBadgeView: BubblesNickBadgeView?
+        /// Bubbles: the pill keeps a person's status ("online", "last seen…") to itself until it is held, as the tab bar does
+        /// its titles; a setting shows it always.
+        private var bubblesCanHoldForStatus = false
+        private var bubblesIsHeld = false
+        private var bubblesHoldEndTimer: Foundation.Timer?
         private var credibilityIcon: ComponentView<Empty>?
         private var verifiedIcon: ComponentView<Empty>?
         private var statusIcon: ComponentView<Empty>?
@@ -734,6 +755,55 @@ public final class ChatTitleComponent: Component {
             // tap, and the profile opened only some of the time.
             recognizer.maximumTapMovement = chatTitleTapMovement
             self.contentContainer.addGestureRecognizer(recognizer)
+            
+            let holdRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(self.bubblesHoldGesture(_:)))
+            holdRecognizer.minimumPressDuration = bubblesStatusHoldDuration
+            holdRecognizer.cancelsTouchesInView = false
+            holdRecognizer.delegate = self
+            self.addGestureRecognizer(holdRecognizer)
+            
+            NotificationCenter.default.addObserver(self, selector: #selector(self.bubblesSettingsChanged), name: BubblesTabSettings.didChangeNotification, object: nil)
+        }
+        
+        public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            return otherGestureRecognizer is TapLongTapOrDoubleTapGestureRecognizer
+        }
+        
+        @objc private func bubblesSettingsChanged() {
+            if self.component?.bubblesChevron == true {
+                self.state?.updated(transition: .immediate)
+            }
+        }
+        
+        @objc func bubblesHoldGesture(_ recognizer: UILongPressGestureRecognizer) {
+            switch recognizer.state {
+            case .began:
+                guard self.bubblesCanHoldForStatus else {
+                    return
+                }
+                self.bubblesHoldEndTimer?.invalidate()
+                self.bubblesHoldEndTimer = nil
+                if !self.bubblesIsHeld {
+                    self.bubblesIsHeld = true
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    self.state?.updated(transition: .spring(duration: 0.4))
+                }
+            case .ended, .cancelled, .failed:
+                guard self.bubblesIsHeld, self.bubblesHoldEndTimer == nil else {
+                    return
+                }
+                // The finger covered the status: it stays a moment to be read.
+                self.bubblesHoldEndTimer = Foundation.Timer.scheduledTimer(withTimeInterval: bubblesStatusLingerDuration, repeats: false, block: { [weak self] _ in
+                    guard let self else {
+                        return
+                    }
+                    self.bubblesHoldEndTimer = nil
+                    self.bubblesIsHeld = false
+                    self.state?.updated(transition: .spring(duration: 0.4))
+                })
+            default:
+                break
+            }
         }
         
         required init?(coder: NSCoder) {
@@ -742,6 +812,7 @@ public final class ChatTitleComponent: Component {
         
         deinit {
             self.agentSettingsDisposable.dispose()
+            self.bubblesHoldEndTimer?.invalidate()
         }
         
         private func observeAgentSettings(context: AccountContext) {
@@ -766,12 +837,19 @@ public final class ChatTitleComponent: Component {
         }
         
         @objc private func onTapGesture(_ recognizer: TapLongTapOrDoubleTapGestureRecognizer) {
-            if let (gesture, _) = recognizer.lastRecognizedGestureAndLocation {
+            if let (gesture, location) = recognizer.lastRecognizedGestureAndLocation {
                 switch gesture {
                 case .tap:
-                    self.component?.tapped()
+                    if let nickBadgeView = self.bubblesNickBadgeView, nickBadgeView.takesTouch(at: location, in: self.contentContainer) {
+                        nickBadgeView.showInfo()
+                    } else {
+                        self.component?.tapped()
+                    }
                 case .longTap:
-                    self.component?.longTapped()
+                    // Held, the pill shows the status; search has its own button.
+                    if !self.bubblesCanHoldForStatus {
+                        self.component?.longTapped()
+                    }
                 default:
                     break
                 }
@@ -1564,6 +1642,12 @@ public final class ChatTitleComponent: Component {
             if let statusIconSize {
                 titleRightIconsWidth += statusIconSize.width + statusIconsSpacing
             }
+            var nickBadgePeerId: EnginePeer.Id?
+            if case let .peer(peerView, customTitle, _, _, isScheduledMessages, _, _, _, _) = component.content, customTitle == nil, !isScheduledMessages, let user = peerView.peer as? TelegramUser, user.id != component.context.account.peerId {
+                nickBadgePeerId = user.id
+            }
+            let nickBadgeHeight: CGFloat = component.bubblesChevron ? 16.0 : 18.0
+            titleRightIconsWidth += BubblesNickBadges.reservedWidth(peerId: nickBadgePeerId, height: nickBadgeHeight, spacing: statusIconsSpacing)
             let bubblesChevronSpacing: CGFloat = 4.0
             let bubblesChevronImage: UIImage? = component.bubblesChevron ? UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11.0, weight: .bold))?.withRenderingMode(.alwaysTemplate) : nil
             if let bubblesChevronImage {
@@ -1604,20 +1688,56 @@ public final class ChatTitleComponent: Component {
             let activityMeasureSubtitleSize = activityMeasureSubtitleNode.updateLayout(CGSize(width: availableSize.width - containerSideInset * 2.0, height: 100.0), alignment: .center)
             minSubtitleWidth = activityMeasureSubtitleSize.width
             
+            // Bubbles: only a person's presence hides; typing, connecting and a group's members show as they come.
+            var isPresenceStatus = false
+            var isStatusEmpty = false
+            switch state {
+            case .none:
+                isStatusEmpty = true
+            case let .info(text, type):
+                isStatusEmpty = text.length == 0
+                switch type {
+                case .online, .lastSeenTime:
+                    isPresenceStatus = !isStatusEmpty
+                default:
+                    break
+                }
+            default:
+                break
+            }
+            self.bubblesCanHoldForStatus = component.bubblesChevron && isPresenceStatus && !BubblesTabSettings.alwaysShowStatus
+            let showsStatus = !component.bubblesChevron || (!isStatusEmpty && (!self.bubblesCanHoldForStatus || self.bubblesIsHeld))
+            let isInflated = self.bubblesCanHoldForStatus && self.bubblesIsHeld
+            
             var contentSize = titleSize
             contentSize.width += titleLeftIconsWidth + titleRightIconsWidth
-            contentSize.width = max(contentSize.width, subtitleSize.width)
-            if let minSubtitleWidth {
+            if showsStatus {
+                contentSize.width = max(contentSize.width, subtitleSize.width)
+            }
+            if let minSubtitleWidth, showsStatus {
                 contentSize.width = max(contentSize.width, minSubtitleWidth)
             }
             // Bubbles: under the avatar the pill hugs the name, as in Messages.
             if !component.bubblesChevron {
                 contentSize.width = max(min(150.0, availableSize.width - containerSideInset * 2.0), contentSize.width)
             }
-            contentSize.height += subtitleSize.height
+            if showsStatus {
+                contentSize.height += subtitleSize.height
+            }
             
-            let containerSize = CGSize(width: contentSize.width + containerSideInset * 2.0, height: component.bubblesChevron ? 38.0 : 44.0)
-            let containerFrame = CGRect(origin: CGPoint(x: 0.0, y: floorToScreenPixels((availableSize.height - containerSize.height) * 0.5)), size: containerSize)
+            var containerSize = CGSize(width: contentSize.width + containerSideInset * 2.0, height: 44.0)
+            var containerOriginY = floorToScreenPixels((availableSize.height - containerSize.height) * 0.5)
+            if component.bubblesChevron {
+                // The pill hangs from the avatar: it grows downwards.
+                let statusHeight: CGFloat = 38.0
+                containerOriginY = floorToScreenPixels((availableSize.height - statusHeight) * 0.5)
+                containerSize.height = showsStatus ? statusHeight : 28.0
+                if isInflated {
+                    containerSize.width = min(availableSize.width, containerSize.width + 16.0)
+                    containerSize.height += 6.0
+                }
+            }
+            let containerFrame = CGRect(origin: CGPoint(x: 0.0, y: containerOriginY), size: containerSize)
             
             let titleFrame = CGRect(origin: CGPoint(x: titleLeftIconsWidth + floor((containerFrame.width - titleSize.width - titleLeftIconsWidth - titleRightIconsWidth) * 0.5), y: floor((containerFrame.height - contentSize.height) * 0.5)), size: titleSize)
             if let titleView = self.title.view {
@@ -1639,7 +1759,8 @@ public final class ChatTitleComponent: Component {
             if self.lentExpansionLabels?.status == nil {
                 transition.setFrame(view: subtitleNode.view, frame: subtitleViewFrame)
             }
-            self.expansionLayout = ExpansionLayout(titleFrame: titleFrame, statusFrame: subtitleViewFrame, statusTextSize: subtitleSize, containerFrame: component.displayBackground ? CGRect(origin: CGPoint(), size: containerFrame.size) : containerFrame)
+            transition.setAlpha(view: subtitleNode.view, alpha: showsStatus ? 1.0 : 0.0)
+            self.expansionLayout = ExpansionLayout(titleFrame: titleFrame, statusFrame: subtitleViewFrame, statusTextSize: showsStatus ? subtitleSize : CGSize(), containerFrame: component.displayBackground ? CGRect(origin: CGPoint(), size: containerFrame.size) : containerFrame)
             
             let leadingIconsLayout = chatTitleLeadingIconsLayout(titleFrame: titleFrame, lockIconSize: leftIconSize, lockIconSpacing: leftTitleIconSpacing, verificationIconSize: verifiedIconSize, verificationIconSpacing: statusIconsSpacing, lockIconIsOutermost: leadingEmojiStatus != nil || leadingAvatar != nil)
             
@@ -1732,6 +1853,10 @@ public final class ChatTitleComponent: Component {
                 transition.setScale(view: rightIconView, scale: 1.0)
                 nextRightIconX += rightTitleIconSpacing + rightIconSize.width
             }
+            
+            nextRightIconX = BubblesNickBadges.place(&self.bubblesNickBadgeView, peerId: nickBadgePeerId, context: component.context, container: self.contentContainer, originX: nextRightIconX, centerY: titleFrame.midY, height: nickBadgeHeight, spacing: statusIconsSpacing)
+            // The title's recognizer takes the taps and hands the badge its own.
+            self.bubblesNickBadgeView?.isUserInteractionEnabled = false
             
             if let bubblesChevronImage {
                 let chevronView: UIImageView

@@ -44,6 +44,8 @@ enum BubblesSettingsToggle: Int32 {
     case freeTranslation
     case deviceMicrophone
     case messagesSounds
+    case alwaysShowStatus
+    case nickBadges
 
     var value: Bool {
         switch self {
@@ -71,6 +73,10 @@ enum BubblesSettingsToggle: Int32 {
             return BubblesTabSettings.recordWithDeviceMicrophone
         case .messagesSounds:
             return BubblesTabSettings.messagesSounds
+        case .alwaysShowStatus:
+            return BubblesTabSettings.alwaysShowStatus
+        case .nickBadges:
+            return BubblesTabSettings.showNickBadges
         }
     }
 
@@ -100,6 +106,10 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTabSettings.recordWithDeviceMicrophone = value
         case .messagesSounds:
             BubblesTabSettings.messagesSounds = value
+        case .alwaysShowStatus:
+            BubblesTabSettings.alwaysShowStatus = value
+        case .nickBadges:
+            BubblesTabSettings.showNickBadges = value
         }
     }
 }
@@ -234,12 +244,14 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
     toggle(.chats, .folderTabs, bubblesL(lang, "Папки над списком", "Папки над списком", "Folders Above Chats"))
     toggle(.chats, .storySwipe, bubblesL(lang, "Свайп историй", "Свайп історій", "Story Swipe"))
     toggle(.chats, .messagesSounds, bubblesL(lang, "Звуки как в Сообщениях", "Звуки як у Повідомленнях", "Messages Sounds"))
+    toggle(.chats, .alwaysShowStatus, bubblesL(lang, "Всегда показывать статус", "Завжди показувати статус", "Always Show Status"))
+    toggle(.chats, .nickBadges, bubblesL(lang, "Значки у имён", "Значки біля імен", "Name Badges"))
     entries.append(.browser(next(), bubblesL(lang, "Открывать ссылки в", "Відкривати посилання в", "Open Links In")))
     entries.append(.reactions(next(), bubblesL(lang, "Реакции", "Реакції", "Reactions"), BubblesTapbackReactions.list.prefix(6).joined()))
     entries.append(.footer(next(), .chats, bubblesL(lang,
-        "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Свайп историй: свайп вправо по списку чатов открывает камеру историй. Сами истории появляются, если потянуть список вниз.",
-        "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Свайп історій: свайп праворуч по списку чатів відкриває камеру історій. Самі історії з'являються, якщо потягнути список униз.",
-        "Without folders above chats they switch from the button at the top right, as in Messages. Story Swipe: swiping right on the chat list opens the story camera. Stories themselves show when you pull the list down.")))
+        "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Свайп историй: свайп вправо по списку чатов открывает камеру историй. Сами истории появляются, если потянуть список вниз. Статус («в сети», «был(а)…») виден, пока удерживаете имя или аватарку в чате, или всегда. Значки у имён — GCONNECT, как в Ghostgram: их список загружается с badges.gconnect.cc без ваших данных.",
+        "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Свайп історій: свайп праворуч по списку чатів відкриває камеру історій. Самі історії з'являються, якщо потягнути список униз. Статус («у мережі», «був(ла)…») видно, поки утримуєте ім'я або аватарку в чаті, або завжди. Значки біля імен — GCONNECT, як у Ghostgram: їх список завантажується з badges.gconnect.cc без ваших даних.",
+        "Without folders above chats they switch from the button at the top right, as in Messages. Story Swipe: swiping right on the chat list opens the story camera. Stories themselves show when you pull the list down. A person's status (online, last seen) shows while you hold the name or photo in a chat, or always. Name badges are GCONNECT's, as in Ghostgram: their list loads from badges.gconnect.cc without your data.")))
 
     entries.append(.header(next(), .camera, bubblesL(lang, "КАМЕРА", "КАМЕРА", "CAMERA")))
     toggle(.camera, .roundZoom, bubblesL(lang, "Зум при записи кружков", "Зум під час запису кружечків", "Zoom for Video Messages"))
