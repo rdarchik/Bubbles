@@ -101,9 +101,19 @@ public struct PresentationResourcesChat {
         })
     }
     
+    // A gradient bubble's image has the plain wallpaper's colour around the bubble, and clear over any other wallpaper.
+    // Without the colour in the key a chat with a plain wallpaper gets the clear corners of the chat opened before it,
+    // and its bubbles, which no mask shapes there, are rectangles.
+    public static func principalGraphicsKey(wallpaper: TelegramWallpaper, bubbleCorners: PresentationChatBubbleCorners) -> PresentationResourceParameterKey {
+        var plainColor: UInt32?
+        if case let .color(color) = wallpaper {
+            plainColor = color
+        }
+        return .chatPrincipalThemeEssentialGraphics(hasWallpaper: !wallpaper.isEmpty, plainColor: plainColor, bubbleCorners: bubbleCorners)
+    }
+    
     public static func principalGraphics(theme: PresentationTheme, wallpaper: TelegramWallpaper, bubbleCorners: PresentationChatBubbleCorners) -> PrincipalThemeEssentialGraphics {
-        let hasWallpaper = !wallpaper.isEmpty
-        return theme.object(PresentationResourceParameterKey.chatPrincipalThemeEssentialGraphics(hasWallpaper: hasWallpaper, bubbleCorners: bubbleCorners), { theme in
+        return theme.object(principalGraphicsKey(wallpaper: wallpaper, bubbleCorners: bubbleCorners), { theme in
             return PrincipalThemeEssentialGraphics(presentationTheme: theme, wallpaper: wallpaper, preview: theme.preview, bubbleCorners: bubbleCorners)
         }) as! PrincipalThemeEssentialGraphics
     }

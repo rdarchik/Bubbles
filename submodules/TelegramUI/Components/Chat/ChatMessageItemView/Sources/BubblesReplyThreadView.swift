@@ -53,8 +53,8 @@ final class BubblesReplyThreadView: UIView {
     }
 
     /// Lays the thread out in the parent's space, from the original's side and the reply bubble's frame.
-    /// `minX`/`maxX` are how far the faded original may run.
-    func update(text: String, thumbnailDimensions: CGSize? = nil, originalIncoming: Bool, replyIncoming: Bool, bubbleFrame: CGRect, minX: CGFloat, maxX: CGFloat, fillColor: UIColor, textColor: UIColor, lineColor: UIColor) {
+    /// `gap` is the space between the original and the bubble; `minX`/`maxX` are how far the faded original may run.
+    func update(text: String, thumbnailDimensions: CGSize? = nil, originalIncoming: Bool, replyIncoming: Bool, bubbleFrame: CGRect, gap: CGFloat, minX: CGFloat, maxX: CGFloat, fillColor: UIColor, textColor: UIColor, lineColor: UIColor) {
         self.label.attributedText = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 14.0), .foregroundColor: textColor])
         let horizontalInset: CGFloat = 12.0
         let height = BubblesReplyThreadView.ghostHeight
@@ -63,7 +63,7 @@ final class BubblesReplyThreadView: UIView {
         let maxWidth = max(60.0, min(maxX - minX, (maxX - minX) * 0.75))
         let textSize = self.label.sizeThatFits(CGSize(width: maxWidth - horizontalInset - leadingInset, height: 20.0))
         let ghostWidth = min(maxWidth, ceil(textSize.width) + horizontalInset + leadingInset)
-        let ghostY = bubbleFrame.minY - bubblesReplyGap - height
+        let ghostY = bubbleFrame.minY - gap - height
         let ghostX = originalIncoming ? minX : maxX - ghostWidth
         let ghostFrame = CGRect(x: ghostX, y: ghostY, width: ghostWidth, height: height)
 

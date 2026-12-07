@@ -2866,6 +2866,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             }
         }
         
+        // Bubbles: a reply shown above the bubble leaves no header in it, so a photo keeps its rounded top corners.
+        let bubblesReply: BubblesReplyPreview? = initialDisplayHeader && bubbleStyle == .bubble ? bubblesReplyPreview(item: item) : nil
+        
         var displayHeader = false
         if initialDisplayHeader {
             if authorNameString != nil {
@@ -2883,7 +2886,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             if firstMessage.media.contains(where: { $0 is TelegramMediaStory }) {
                 displayHeader = true
             }
-            if replyMessage != nil || replyForward != nil || replyStory != nil || replyIsLoading {
+            if bubblesReply == nil && (replyMessage != nil || replyForward != nil || replyStory != nil || replyIsLoading) {
                 displayHeader = true
             }
             if !displayHeader, case .peer = item.chatLocation, let channel = item.message.peers[item.message.id.peerId] as? TelegramChannel, channel.isForumOrMonoForum, item.message.associatedThreadInfo != nil {
@@ -3044,7 +3047,6 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         let threadInfoSizeApply: (CGSize, (Bool) -> ChatMessageThreadInfoNode?) = (CGSize(), {  _ in nil })
         
         var replyInfoOriginY: CGFloat = 0.0
-        var bubblesReply: BubblesReplyPreview?
         var replyInfoSizeApply: (CGSize, (CGSize, Bool, ListViewItemUpdateAnimation) -> ChatMessageReplyInfoNode?) = (CGSize(), { _, _, _ in nil })
         
         var forwardInfoOriginY: CGFloat = 0.0
@@ -3358,7 +3360,6 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             }
             
             let hasThreadInfo = !"".isEmpty
-            bubblesReply = bubbleStyle == .bubble ? bubblesReplyPreview(item: item) : nil
                         
             var hasReply = replyMessage != nil || replyForward != nil || replyStory != nil || replyIsLoading
             if !isInstantVideo && hasThreadInfo {
@@ -4273,7 +4274,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         if bubbleStyle == .bubble {
             bubblesTapback = bubblesTapbackReactions(item: item)
             if !bubblesTapback.isEmpty {
-                layoutInsets.top += bubblesTapbackTopInset
+                layoutInsets.top += bubblesReply != nil ? bubblesTapbackReplyInset : bubblesTapbackTopInset
             }
         }
         

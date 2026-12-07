@@ -101,11 +101,9 @@ extension ChatListV2Screen {
                     
                     if openAsInlineForum, case let .channel(channel) = peer, channel.isForum, threadId == nil {
                         self.clearRowHighlight()
-                        if self.inlineChatListLocation == .forum(peerId: channel.id) {
-                            self.setInlineChatList(location: nil)
-                        } else {
-                            self.setInlineChatList(location: .forum(peerId: channel.id))
-                        }
+                        // Bubbles: the topics take the whole screen. Over the root list (Telegram's way) they left only a strip of
+                        // it, which cut the pinned grid's avatars and showed the large title under the group's.
+                        self.context.sharedContext.navigateToForumChannel(context: self.context, peerId: channel.id, navigationController: navigationController)
                         return
                     }
                     

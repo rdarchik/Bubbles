@@ -1300,11 +1300,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                     
                     if openAsInlineForum, case let .channel(channel) = peer, channel.isForum, threadId == nil {
                         self.chatListDisplayNode.clearHighlightAnimated(true)
-                        if self.chatListDisplayNode.inlineStackContainerNode?.location == .forum(peerId: channel.id) {
-                            self.setInlineChatList(location: nil)
-                        } else {
-                            self.setInlineChatList(location: .forum(peerId: channel.id))
-                        }
+                        // Bubbles: the topics take the whole screen, as in the v2 list (`ChatListV2ScreenRowActions`).
+                        self.context.sharedContext.navigateToForumChannel(context: self.context, peerId: channel.id, navigationController: navigationController)
                         return
                     }
                     

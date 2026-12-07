@@ -32,12 +32,16 @@ final class BubblesSpringyScroll: NSObject {
     private var quietFrames = 0
 
     // How far a row's content trails per point the row moves, at the far end of the screen.
-    private let maxLag: CGFloat = 0.32
+    private let maxLag: CGFloat = 0.24
     // The distance from the finger at which a row trails fully.
     private let lagDistance: CGFloat = 520.0
-    private let maxOffset: CGFloat = 36.0
-    private let stiffness: CGFloat = 260.0
-    private let damping: CGFloat = 26.0
+    // What the drawn lag tends to and never reaches: a fast scroll eases into it. (A hard limit made every fling jerk: the
+    // content stopped dead at it while the spring's velocity went on growing.)
+    private let maxOffset: CGFloat = 30.0
+    // The spring's natural frequency, per second; it is critically damped, so the content never swings past its row.
+    private let frequency: CGFloat = 16.0
+    // How far a tracked row may be for a row coming on screen to take up its lag.
+    private let neighborDistance: CGFloat = 600.0
 
     init(rows: @escaping () -> [ChatMessageItemView], fingerLocation: @escaping () -> CGPoint?) {
         self.rows = rows
@@ -101,7 +105,15 @@ final class BubblesSpringyScroll: NSObject {
             let id = ObjectIdentifier(row)
             let position = row.view.convert(CGPoint(x: row.bounds.midX, y: row.bounds.midY), to: nil).y
             guard var state = self.states[id] else {
-                updated[id] = RowState(lastPosition: position, offset: 0.0, velocity: 0.0)
+                // A row coming on screen joins its nearest neighbour's lag: starting from none, it would stand apart from
+                // the rows beside it, and jump as it caught up with them.
+                var joined = RowState(lastPosition: position, offset: 0.0, velocity: 0.0)
+                if let neighbor = self.states.values.min(by: { abs($0.lastPosition - position) < abs($1.lastPosition - position) }), abs(neighbor.lastPosition - position) < self.neighborDistance {
+                    joined.offset = neighbor.offset
+                    joined.velocity = neighbor.velocity
+                }
+                updated[id] = joined
+                BubblesSpringyScroll.apply(offset: self.drawnOffset(joined.offset), to: row)
                 continue
             }
             let delta = position - state.lastPosition
@@ -116,10 +128,11 @@ final class BubblesSpringyScroll: NSObject {
                 state.offset -= delta * lag
                 isMoving = true
             }
-            let acceleration = -self.stiffness * state.offset - self.damping * state.velocity
-            state.velocity += acceleration * dt
-            state.offset += state.velocity * dt
-            state.offset = max(-self.maxOffset, min(self.maxOffset, state.offset))
+            // The critically damped spring solved over the frame: the same motion at 60 and 120 Hz and after a late frame.
+            let decay = exp(-self.frequency * dt)
+            let carried = (state.velocity + self.frequency * state.offset) * dt
+            state.offset = (state.offset + carried) * decay
+            state.velocity = (state.velocity - self.frequency * carried) * decay
             if abs(state.offset) > 0.05 || abs(state.velocity) > 0.5 {
                 isMoving = true
             } else {
@@ -127,7 +140,7 @@ final class BubblesSpringyScroll: NSObject {
                 state.velocity = 0.0
             }
             updated[id] = state
-            BubblesSpringyScroll.apply(offset: state.offset, to: row)
+            BubblesSpringyScroll.apply(offset: self.drawnOffset(state.offset), to: row)
         }
         self.states = updated
 
@@ -139,6 +152,10 @@ final class BubblesSpringyScroll: NSObject {
                 self.stop()
             }
         }
+    }
+
+    private func drawnOffset(_ offset: CGFloat) -> CGFloat {
+        return self.maxOffset * tanh(offset / self.maxOffset)
     }
 
     /// The offset is in screen points, downward positive; a row of the rotated history is itself turned, so its own

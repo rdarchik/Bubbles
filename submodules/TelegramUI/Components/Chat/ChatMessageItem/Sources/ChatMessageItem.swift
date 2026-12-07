@@ -306,6 +306,9 @@ public let bubblesReceiptHeight: CGFloat = 18.0
 /// Bubbles: the room a tapback takes above a message.
 public let bubblesTapbackTopInset: CGFloat = 28.0
 
+/// Bubbles: the same over a reply, whose faded original stands higher by this much, clear of the tapback.
+public let bubblesTapbackReplyInset: CGFloat = 16.0
+
 /// Bubbles: the reactions a message shows as a Messages tapback instead of Telegram's reaction buttons; empty for saved
 /// message tags (which keep Telegram's tag buttons), previews and messages without reactions.
 public func bubblesTapbackReactions(item: ChatMessageItem) -> [MessageReaction] {

@@ -747,7 +747,8 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     statusSuggestedWidthAndContinue = statusLayout(ChatMessageDateAndStatusNode.Arguments(
                         context: item.context,
                         presentationData: item.presentationData,
-                        edited: edited && !item.presentationData.isPreview,
+                        // Bubbles: in a bubble "Edited" goes under it (`bubblesEditedString`), not beside the time as well.
+                        edited: edited && !item.presentationData.isPreview && (item.bubbleStyle != .bubble || item.associatedData.subject != nil),
                         impressionCount: !item.presentationData.isPreview ? viewCount : nil,
                         dateText: dateText,
                         type: statusType,

@@ -419,7 +419,8 @@ public class ChatMessageMediaBubbleContentNode: ChatMessageBubbleContentNode {
             let dateAndStatus = statusType.flatMap { statusType -> ChatMessageDateAndStatus in
                 ChatMessageDateAndStatus(
                     type: statusType,
-                    edited: edited,
+                    // Bubbles: in a bubble "Edited" goes under it (`bubblesEditedString`), not beside the time as well.
+                    edited: edited && (item.bubbleStyle != .bubble || item.associatedData.subject != nil),
                     viewCount: viewCount,
                     dateReactions: dateReactionsAndPeers.reactions,
                     dateReactionPeers: dateReactionsAndPeers.peers,

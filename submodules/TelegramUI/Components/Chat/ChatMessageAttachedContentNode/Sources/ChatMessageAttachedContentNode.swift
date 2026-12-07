@@ -774,7 +774,8 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                             let statusLayoutAndContinueValue = makeStatusLayout(ChatMessageDateAndStatusNode.Arguments(
                                 context: context,
                                 presentationData: presentationData,
-                                edited: edited && !isPreview,
+                                // Bubbles: in a bubble "Edited" goes under it (`bubblesEditedString`), not beside the time as well.
+                                edited: edited && !isPreview && (bubbleStyle != .bubble || associatedData.subject != nil),
                                 impressionCount: !isPreview ? viewCount : nil,
                                 dateText: dateText,
                                 type: statusType,

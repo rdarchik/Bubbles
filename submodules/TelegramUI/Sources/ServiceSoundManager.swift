@@ -2,6 +2,7 @@ import Foundation
 import SwiftSignalKit
 import AudioToolbox
 import AppBundle
+import TelegramUIPreferences
 
 private func loadSystemSoundFromBundle(name: String) -> SystemSoundID? {
     let path = "\(getAppBundle().resourcePath!)/\(name)"
@@ -12,6 +13,10 @@ private func loadSystemSoundFromBundle(name: String) -> SystemSoundID? {
     }
     return nil
 }
+
+/// Bubbles: the system's own Messages sounds (ReceivedMessage.caf and SentMessage.caf), played from the system.
+private let bubblesReceivedMessageSound: SystemSoundID = 1003
+private let bubblesSentMessageSound: SystemSoundID = 1004
 
 public final class ServiceSoundManager {
     private let queue = Queue()
@@ -27,7 +32,9 @@ public final class ServiceSoundManager {
     
     public func playMessageDeliveredSound() {
         self.queue.async {
-            if let messageDeliverySound = self.messageDeliverySound {
+            if BubblesTabSettings.messagesSounds {
+                AudioServicesPlaySystemSound(bubblesSentMessageSound)
+            } else if let messageDeliverySound = self.messageDeliverySound {
                 AudioServicesPlaySystemSound(messageDeliverySound)
             }
         }
@@ -35,7 +42,9 @@ public final class ServiceSoundManager {
     
     public func playIncomingMessageSound() {
         self.queue.async {
-            if let incomingMessageSound = self.incomingMessageSound {
+            if BubblesTabSettings.messagesSounds {
+                AudioServicesPlaySystemSound(bubblesReceivedMessageSound)
+            } else if let incomingMessageSound = self.incomingMessageSound {
                 AudioServicesPlaySystemSound(incomingMessageSound)
             }
         }

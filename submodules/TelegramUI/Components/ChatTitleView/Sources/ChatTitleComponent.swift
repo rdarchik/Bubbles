@@ -178,11 +178,39 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
     /// The avatar's side.
     public static let bubblesAvatarSize: CGFloat = 56.0
     /// How much the pill overlaps the avatar's bottom, as in Messages.
-    public static let bubblesPillOverlap: CGFloat = 8.0
+    public static let bubblesPillOverlap: CGFloat = 11.0
     /// What the bar grows by to hold the pill under the avatar.
-    public static let bubblesExtraHeight: CGFloat = 48.0
+    public static let bubblesExtraHeight: CGFloat = 42.0
 
     private var bubblesAvatarNode: AvatarNode?
+    /// The green dot on the avatar's side while the other person is online.
+    private var bubblesOnlineDot: UIView?
+
+    private func bubblesUpdateOnlineDot(isOnline: Bool, theme: PresentationTheme, avatarNode: AvatarNode) {
+        guard isOnline else {
+            self.bubblesOnlineDot?.removeFromSuperview()
+            self.bubblesOnlineDot = nil
+            return
+        }
+        let dot: UIView
+        if let current = self.bubblesOnlineDot {
+            dot = current
+        } else {
+            dot = UIView()
+            dot.isUserInteractionEnabled = false
+            dot.backgroundColor = UIColor(rgb: 0x34c759)
+            dot.layer.borderWidth = 2.0
+            self.bubblesOnlineDot = dot
+        }
+        // On the avatar's own view: it goes with the avatar into the profile. Above the pill, which covers the avatar's foot.
+        if dot.superview !== avatarNode.view {
+            avatarNode.view.addSubview(dot)
+        }
+        let side: CGFloat = 15.0
+        dot.layer.borderColor = theme.list.plainBackgroundColor.cgColor
+        dot.layer.cornerRadius = side * 0.5
+        dot.frame = CGRect(x: ChatNavigationBarTitleView.bubblesAvatarSize - side + 3.0, y: 28.0, width: side, height: side)
+    }
 
     public var hasBubblesAvatar: Bool {
         return self.bubblesAvatarNode != nil
@@ -211,6 +239,7 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
     public func removeBubblesAvatar() {
         if let avatarNode = self.bubblesAvatarNode {
             self.bubblesAvatarNode = nil
+            self.bubblesOnlineDot = nil
             avatarNode.view.removeFromSuperview()
         }
     }
@@ -394,6 +423,7 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                     let avatarY: CGFloat = -rowOriginY - 4.0
                     titleY = avatarY + avatarSize - ChatNavigationBarTitleView.bubblesPillOverlap
                     transition.containedViewLayoutTransition.updateFrame(node: avatarNode, frame: CGRect(origin: CGPoint(x: floorToScreenPixels((titleSize.width - avatarSize) / 2.0), y: avatarY), size: CGSize(width: avatarSize, height: avatarSize)))
+                    self.bubblesUpdateOnlineDot(isOnline: (titleView as? ChatTitleComponent.View)?.bubblesIsPeerOnline ?? false, theme: contentData.theme, avatarNode: avatarNode)
                 }
                 transition.setFrame(view: titleView, frame: CGRect(origin: CGPoint(x: 0.0, y: titleY), size: titleSize))
             }
@@ -666,6 +696,8 @@ public final class ChatTitleComponent: Component {
         private var leftIconKind: LeftIconKind = .icon
         private var rightIcon: ComponentView<Empty>?
         private var bubblesChevronView: UIImageView?
+        /// Bubbles: whether the private chat's other person is online, as of the last update.
+        private(set) var bubblesIsPeerOnline = false
         private var credibilityIcon: ComponentView<Empty>?
         private var verifiedIcon: ComponentView<Empty>?
         private var statusIcon: ComponentView<Empty>?
@@ -750,7 +782,14 @@ public final class ChatTitleComponent: Component {
             let statusIconsSpacing: CGFloat = 4.0
             var leftTitleIconSpacing: CGFloat = 3.0
             let rightTitleIconSpacing: CGFloat = 3.0
-            let containerSideInset: CGFloat = 14.0
+            let containerSideInset: CGFloat = component.bubblesChevron ? 12.0 : 14.0
+            // Typing too: the person is online whatever the subtitle says.
+            self.bubblesIsPeerOnline = false
+            if case let .peer(peerView, _, _, _, _, _, _, _, _) = component.content, let user = peerView.peer as? TelegramUser, user.id != component.context.account.peerId, user.botInfo == nil, let presence = peerView.peerPresences[user.id] as? TelegramUserPresence {
+                if case .online = relativeUserPresenceStatus(EnginePeer.Presence(presence), relativeTo: Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)) {
+                    self.bubblesIsPeerOnline = true
+                }
+            }
             
             let isUpdate = self.component != nil
             self.component = component
@@ -1536,7 +1575,7 @@ public final class ChatTitleComponent: Component {
             let titleSize = self.title.update(
                 transition: transition,
                 component: AnyComponent(AnimatedTextComponent(
-                    font: Font.semibold(17.0),
+                    font: Font.semibold(component.bubblesChevron ? 15.0 : 17.0),
                     color: component.theme.chat.inputPanel.panelControlColor,
                     items: titleSegments,
                     noDelay: false,
@@ -1571,10 +1610,13 @@ public final class ChatTitleComponent: Component {
             if let minSubtitleWidth {
                 contentSize.width = max(contentSize.width, minSubtitleWidth)
             }
-            contentSize.width = max(min(150.0, availableSize.width - containerSideInset * 2.0), contentSize.width)
+            // Bubbles: under the avatar the pill hugs the name, as in Messages.
+            if !component.bubblesChevron {
+                contentSize.width = max(min(150.0, availableSize.width - containerSideInset * 2.0), contentSize.width)
+            }
             contentSize.height += subtitleSize.height
             
-            let containerSize = CGSize(width: contentSize.width + containerSideInset * 2.0, height: 44.0)
+            let containerSize = CGSize(width: contentSize.width + containerSideInset * 2.0, height: component.bubblesChevron ? 38.0 : 44.0)
             let containerFrame = CGRect(origin: CGPoint(x: 0.0, y: floorToScreenPixels((availableSize.height - containerSize.height) * 0.5)), size: containerSize)
             
             let titleFrame = CGRect(origin: CGPoint(x: titleLeftIconsWidth + floor((containerFrame.width - titleSize.width - titleLeftIconsWidth - titleRightIconsWidth) * 0.5), y: floor((containerFrame.height - contentSize.height) * 0.5)), size: titleSize)

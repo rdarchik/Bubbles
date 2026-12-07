@@ -144,6 +144,15 @@ public func messageBubbleArguments(maxCornerRadius: CGFloat, minCornerRadius: CG
 }
 
 public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloat, incoming: Bool, fillColor: UIColor, strokeColor: UIColor, neighbors: MessageBubbleImageNeighbors, shadow: PresentationThemeBubbleShadow?, wallpaper: TelegramWallpaper, knockout knockoutValue: Bool, mask: Bool = false, extendedEdges: Bool = false, onlyOutline: Bool = false, onlyShadow: Bool = false, alwaysFillColor: Bool = false, tail: Bool = true) -> UIImage {
+    // Bubbles: two corners have to fit into the image, or their arcs cross and meet the straight edges with a kink.
+    // The image grows up to the height of a one-line bubble (`ChatMessageItemBubbleLayoutConstants.minimumSize`), which
+    // then ends in a half circle; a larger radius is drawn as that half circle.
+    let fixedMainDiameter = min(35.0, max(33.0, maxCornerRadius * 2.0, minCornerRadius * 2.0))
+    let maxCornerRadius = min(maxCornerRadius, fixedMainDiameter / 2.0)
+    let minCornerRadius = min(minCornerRadius, fixedMainDiameter / 2.0)
+    // The tail is laid out for a 33 pt image and keeps its place at the bottom right corner.
+    let tailOffset = fixedMainDiameter - 33.0
+    
     let topLeftRadius: CGFloat
     let topRightRadius: CGFloat
     let bottomLeftRadius: CGFloat
@@ -193,7 +202,6 @@ public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloa
         drawTail = false
     }
     
-    let fixedMainDiameter: CGFloat = 33.0
     let innerSize = CGSize(width: fixedMainDiameter + 6.0, height: fixedMainDiameter)
     let strokeInset: CGFloat = 1.0
     let sourceRawSize = CGSize(width: innerSize.width + strokeInset * 2.0, height: innerSize.height + strokeInset * 2.0)
@@ -206,8 +214,8 @@ public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloa
     
     let rawSize = imageSize
     
-    let bottomEllipse = CGRect(origin: CGPoint(x: 24.0, y: 16.0), size: CGSize(width: 27.0, height: 17.0))
-    let topEllipse = CGRect(origin: CGPoint(x: 33.0, y: 14.0), size: CGSize(width: 23.0, height: 21.0))
+    let bottomEllipse = CGRect(origin: CGPoint(x: 24.0 + tailOffset, y: 16.0 + tailOffset), size: CGSize(width: 27.0, height: 17.0))
+    let topEllipse = CGRect(origin: CGPoint(x: 33.0 + tailOffset, y: 14.0 + tailOffset), size: CGSize(width: 23.0, height: 21.0))
     
     let formContext = DrawingContext(size: imageSize)!
     formContext.withFlippedContext { context in

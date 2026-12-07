@@ -990,7 +990,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             }
         }
         view.thumbnailMediaId = thumbnailMediaId
-        view.update(text: preview.text, thumbnailDimensions: thumbnailDimensions, originalIncoming: preview.incoming, replyIncoming: replyIncoming, bubbleFrame: anchorFrame, minX: minX, maxX: maxX, fillColor: bubbleColor.withAlphaComponent(0.5), textColor: theme.list.itemPrimaryTextColor.withAlphaComponent(0.6), lineColor: secondary.withAlphaComponent(0.6))
+        view.update(text: preview.text, thumbnailDimensions: thumbnailDimensions, originalIncoming: preview.incoming, replyIncoming: replyIncoming, bubbleFrame: anchorFrame, gap: bubblesReplyGap + (self.bubblesTapbackView != nil ? bubblesTapbackReplyInset : 0.0), minX: minX, maxX: maxX, fillColor: bubbleColor.withAlphaComponent(0.5), textColor: theme.list.itemPrimaryTextColor.withAlphaComponent(0.6), lineColor: secondary.withAlphaComponent(0.6))
     }
 
     private var bubblesEditedNode: ImmediateTextNode?

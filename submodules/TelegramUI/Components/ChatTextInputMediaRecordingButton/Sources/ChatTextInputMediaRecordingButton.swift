@@ -39,7 +39,10 @@ private func findTargetView(_ view: UIView, point: CGPoint) -> UIView? {
 
 private final class ChatTextInputMediaRecordingButtonPresenterContainer: UIView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        if self.alpha < 0.01 || !self.isUserInteractionEnabled || self.isHidden {
+        // Bubbles: hidden behind the recording pill (`bubblesHidesPresentation`), it takes no touches. Only the alpha
+        // says so: `isUserInteractionEnabled` is off in every recording (`animateIn` sets it to `blocking`), and the
+        // locked round video's send and pause buttons are reached through this method all the same.
+        if self.alpha < 0.01 {
             return nil
         }
         if let result = findTargetView(self, point: point) {
@@ -99,10 +102,6 @@ private final class ChatTextInputMediaRecordingButtonPresenterControllerNode: Vi
     
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if let containerView = self.containerView {
-            // Bubbles: hidden behind the recording pill (`bubblesHidesPresentation`), it takes no touches.
-            if containerView.alpha < 0.01 || !containerView.isUserInteractionEnabled {
-                return nil
-            }
             if let result = containerView.hitTest(point, with: event), result !== containerView {
                 return result
             }
@@ -257,7 +256,6 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
         didSet {
             if self.bubblesHidesPresentation != oldValue {
                 self.currentPresenter?.alpha = self.bubblesHidesPresentation ? 0.0 : 1.0
-                self.currentPresenter?.isUserInteractionEnabled = !self.bubblesHidesPresentation
             }
         }
     }

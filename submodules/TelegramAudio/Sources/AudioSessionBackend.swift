@@ -351,6 +351,12 @@ func applyVoiceChatOutputModeToAudioSession(outputMode: AudioSessionOutputMode) 
     }
 }
 
+/// Bubbles: messages are recorded with the device's microphone even with headphones connected. The switch is
+/// `BubblesTabSettings.recordWithDeviceMicrophone`, in a module this one does not depend on; the key is the same.
+private var bubblesRecordsWithDeviceMicrophone: Bool {
+    return UserDefaults.standard.bool(forKey: "bubbles.recordWithDeviceMicrophone")
+}
+
 /// Points the active session's output (and, for recording and calls, input) where `outputMode`
 /// asks for `type`.
 func applyAudioSessionOutputMode(_ outputMode: AudioSessionOutputMode, type: ManagedAudioSessionType, isHeadsetPluggedIn: Bool) throws {
@@ -460,6 +466,11 @@ func applyAudioSessionOutputMode(_ outputMode: AudioSessionOutputMode, type: Man
             default:
                 try AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
         }
+    }
+
+    if type.isRecord, bubblesRecordsWithDeviceMicrophone, let input = AVAudioSession.sharedInstance().availableInputs?.first(where: { $0.portType == .builtInMic }) {
+        managedAudioSessionLog("ManagedAudioSession pinning the device's microphone for \(type)")
+        let _ = try? AVAudioSession.sharedInstance().setPreferredInput(input)
     }
 }
 

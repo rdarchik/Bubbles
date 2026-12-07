@@ -42,6 +42,8 @@ enum BubblesSettingsToggle: Int32 {
     case uploadBoost
     case autoTranscribe
     case freeTranslation
+    case deviceMicrophone
+    case messagesSounds
 
     var value: Bool {
         switch self {
@@ -65,6 +67,10 @@ enum BubblesSettingsToggle: Int32 {
             return BubblesTabSettings.autoTranscribeVoice
         case .freeTranslation:
             return BubblesTabSettings.freeChatTranslation
+        case .deviceMicrophone:
+            return BubblesTabSettings.recordWithDeviceMicrophone
+        case .messagesSounds:
+            return BubblesTabSettings.messagesSounds
         }
     }
 
@@ -90,6 +96,10 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTabSettings.autoTranscribeVoice = value
         case .freeTranslation:
             BubblesTabSettings.freeChatTranslation = value
+        case .deviceMicrophone:
+            BubblesTabSettings.recordWithDeviceMicrophone = value
+        case .messagesSounds:
+            BubblesTabSettings.messagesSounds = value
         }
     }
 }
@@ -223,6 +233,7 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
     entries.append(.header(next(), .chats, bubblesL(lang, "ЧАТЫ", "ЧАТИ", "CHATS")))
     toggle(.chats, .folderTabs, bubblesL(lang, "Папки над списком", "Папки над списком", "Folders Above Chats"))
     toggle(.chats, .storySwipe, bubblesL(lang, "Свайп историй", "Свайп історій", "Story Swipe"))
+    toggle(.chats, .messagesSounds, bubblesL(lang, "Звуки как в Сообщениях", "Звуки як у Повідомленнях", "Messages Sounds"))
     entries.append(.browser(next(), bubblesL(lang, "Открывать ссылки в", "Відкривати посилання в", "Open Links In")))
     entries.append(.reactions(next(), bubblesL(lang, "Реакции", "Реакції", "Reactions"), BubblesTapbackReactions.list.prefix(6).joined()))
     entries.append(.footer(next(), .chats, bubblesL(lang,
@@ -240,10 +251,11 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
 
     entries.append(.header(next(), .voice, bubblesL(lang, "ГОЛОСОВЫЕ", "ГОЛОСОВІ", "VOICE MESSAGES")))
     toggle(.voice, .autoTranscribe, bubblesL(lang, "Авторасшифровка", "Авторозшифровка", "Auto-Transcribe"))
+    toggle(.voice, .deviceMicrophone, bubblesL(lang, "Микрофон телефона", "Мікрофон телефону", "Use Device Microphone"))
     entries.append(.footer(next(), .voice, bubblesL(lang,
-        "Голосовые сразу превращаются в текст, без нажатия на кнопку. Расшифровка идёт на устройстве и без Premium. Языки и модели — в Данные и память ▸ Расшифровка.",
-        "Голосові одразу перетворюються на текст, без натискання кнопки. Розшифровка йде на пристрої та без Premium. Мови й моделі — у Дані та пам'ять ▸ Розшифровка.",
-        "Voice messages turn into text right away, without tapping the button. It runs on this device, no Premium needed. Languages and models are in Data and Storage ▸ Transcription.")))
+        "Голосовые сразу превращаются в текст, без нажатия на кнопку. Расшифровка идёт на устройстве и без Premium. Языки и модели — в Данные и память ▸ Расшифровка. Микрофон телефона: голосовые и кружки записываются с него, даже когда подключены наушники.",
+        "Голосові одразу перетворюються на текст, без натискання кнопки. Розшифровка йде на пристрої та без Premium. Мови й моделі — у Дані та пам'ять ▸ Розшифровка. Мікрофон телефону: голосові й кружечки записуються з нього, навіть коли підключені навушники.",
+        "Voice messages turn into text right away, without tapping the button. It runs on this device, no Premium needed. Languages and models are in Data and Storage ▸ Transcription. Use Device Microphone: voice and video messages are recorded with it even while headphones are connected.")))
 
     entries.append(.header(next(), .translation, bubblesL(lang, "ПЕРЕВОД", "ПЕРЕКЛАД", "TRANSLATION")))
     toggle(.translation, .freeTranslation, bubblesL(lang, "Перевод на устройстве", "Переклад на пристрої", "On-Device Translation"))

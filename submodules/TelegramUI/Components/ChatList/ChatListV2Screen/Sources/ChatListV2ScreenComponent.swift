@@ -707,6 +707,7 @@ final class ChatListV2ScreenComponent: Component {
                 bake.end(at: chatListV2HeaderInput(previous.listView.offset))
             }
             previous?.selectionRecognizer.cancel()
+            self.closeRevealedRow(of: previous)
             previous?.setIsShown(false)
             self.suppressesPageLayout = true
             component.shared.setSelectedFolder(id)
@@ -1051,6 +1052,36 @@ final class ChatListV2ScreenComponent: Component {
             return false
         }
 
+        /// Bubbles: the pager's edge zones are wide (a quarter of the screen each), so it begins only on a sideways drag
+        /// heading inwards: a scroll started near an edge is the list's, an outward swipe the row's.
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let recognizer = self.pagerRecognizer, gestureRecognizer === recognizer else {
+                return super.gestureRecognizerShouldBegin(gestureRecognizer)
+            }
+            var movement = recognizer.translation(in: self)
+            if movement.x.isZero && movement.y.isZero {
+                movement = recognizer.velocity(in: self)
+            }
+            if abs(movement.x) <= abs(movement.y) {
+                return false
+            }
+            let startX = recognizer.location(in: self).x - recognizer.translation(in: self).x
+            return startX < self.bounds.width * 0.5 ? movement.x > 0.0 : movement.x < 0.0
+        }
+
+        /// Bubbles: a row left open by a swipe closes when its folder goes: pages are not clipped, and the open row, moved
+        /// sideways, stuck out over the next folder's rows for as long as that folder showed.
+        private func closeRevealedRow(of page: ChatListV2PageView?) {
+            guard let page, page.data.interactionHost.currentState.peerIdWithRevealedOptions != nil else {
+                return
+            }
+            page.data.interactionHost.updateState { state in
+                var state = state
+                state.peerIdWithRevealedOptions = nil
+                return state
+            }
+        }
+
         /// Every other pan (the list's scroll, a pushed screen's) waits for the pager to fail.
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
             if otherGestureRecognizer is InteractiveTransitionGestureRecognizer {
@@ -1100,6 +1131,7 @@ final class ChatListV2ScreenComponent: Component {
                         page.layer.removeAllAnimations()
                     }
                 }
+                self.closeRevealedRow(of: self.page)
                 self.matchNeighbours()
                 self.pagerFraction = self.pagerFractionOffset
                 self.isPagerDragging = true

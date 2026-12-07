@@ -87,6 +87,20 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.freeChatTranslation", newValue) }
     }
 
+    /// Voice and round video messages are recorded with the device's own microphone while headphones are connected. Off
+    /// by default. `TelegramAudio`, which does not depend on this module, reads the same key
+    /// (`bubblesRecordsWithDeviceMicrophone`).
+    public static var recordWithDeviceMicrophone: Bool {
+        get { return flag("bubbles.recordWithDeviceMicrophone", default: false) }
+        set { setFlag("bubbles.recordWithDeviceMicrophone", newValue) }
+    }
+
+    /// The system's Messages sounds for a message sent and received in the app, instead of Telegram's. On by default.
+    public static var messagesSounds: Bool {
+        get { return flag("bubbles.messagesSounds", default: true) }
+        set { setFlag("bubbles.messagesSounds", newValue) }
+    }
+
     /// Whether chats are translated on the device without Premium now: the switch, on a system with Apple's
     /// translator.
     public static var translatesChatsOnDevice: Bool {
