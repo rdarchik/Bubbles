@@ -1205,6 +1205,9 @@ public final class ChatListNavigationBar: Component {
                     if component.searchAccessory != nil {
                         contentHeight += component.searchAccessoryHeight
                     }
+                } else if component.largeTitle != nil {
+                    // Bubbles: the gap the folded search field leaves under the title.
+                    contentHeight += 8.0
                 }
             }
             

@@ -115,6 +115,21 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.showNickBadges", newValue) }
     }
 
+    /// Telegram's own gestures: a swipe across the middle of the chat list switches folders (a row's actions open from
+    /// the screen's edges), and in a chat a swipe left replies, a swipe right goes back and the times show on a swipe
+    /// from the right edge. Off by default: Messages' gestures.
+    public static var classicGestures: Bool {
+        get { return flag("bubbles.classicGestures", default: false) }
+        set { setFlag("bubbles.classicGestures", newValue) }
+    }
+
+    /// Telegram's search field over the chats, shown when the list is pulled down, beside the one in the tab bar. Off by
+    /// default.
+    public static var showTopSearch: Bool {
+        get { return flag("bubbles.showTopSearch", default: false) }
+        set { setFlag("bubbles.showTopSearch", newValue) }
+    }
+
     /// Whether chats are translated on the device without Premium now: the switch, on a system with Apple's
     /// translator.
     public static var translatesChatsOnDevice: Bool {

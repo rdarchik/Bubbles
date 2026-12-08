@@ -108,7 +108,8 @@ public enum InteractiveTransitionGestureRecognizerEdgeWidth {
 }
 
 public class InteractiveTransitionGestureRecognizer: UIPanGestureRecognizer {
-    private let edgeWidth: InteractiveTransitionGestureRecognizerEdgeWidth
+    /// Bubbles: can change between touches (the chat list's folder pager).
+    public var edgeWidth: InteractiveTransitionGestureRecognizerEdgeWidth
     private let allowedDirections: (CGPoint) -> InteractiveTransitionGestureRecognizerDirections
     
     private var validatedGesture = false

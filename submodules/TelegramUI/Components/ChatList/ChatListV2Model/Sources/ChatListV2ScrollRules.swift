@@ -36,11 +36,13 @@ public enum ChatListV2HeaderMetrics {
 
     /// The offsets where the header's pose bends: a recording inserts a vertex where the content crosses one, so the
     /// header's linear keyframes stay on its pose between the flight's vertices.
-    public static func kinks(allowsAvatarsExpansion: Bool) -> [CGFloat] {
+    public static func kinks(allowsAvatarsExpansion: Bool, searchFold: CGFloat = ChatListV2HeaderMetrics.searchFold) -> [CGFloat] {
+        // Bubbles: without the field over the list (`searchFold` 0) its fold is the list's top.
+        let folds = searchFold > 0.0 ? [searchFold + largeTitleFold, searchFold, 0.0] : [largeTitleFold, 0.0]
         if allowsAvatarsExpansion {
-            return [collapse, searchFold, 0.0, storiesRelock, storiesUnlock, -storiesHeight]
+            return folds + [storiesRelock, storiesUnlock, -storiesHeight]
         } else {
-            return [collapse, searchFold, 0.0]
+            return folds
         }
     }
 }
@@ -59,27 +61,29 @@ public func chatListV2ReferenceOffset(insetEdgeOffset: CGFloat, firstRowLoaded: 
 
 /// The offset the header is given (`ChatListControllerNode.updateNavigationScrolling`): clamped to the fold, with an
 /// unknown or missing offset treated as fully scrolled.
-public func chatListV2HeaderInput(_ offset: ChatListV2ScrollOffset) -> CGFloat {
+/// Bubbles: `searchFold` here and below is the field's fold, 0 for a list without the field over it.
+public func chatListV2HeaderInput(_ offset: ChatListV2ScrollOffset, searchFold: CGFloat = ChatListV2HeaderMetrics.searchFold) -> CGFloat {
+    let collapse = searchFold + ChatListV2HeaderMetrics.largeTitleFold
     switch offset {
     case let .known(value):
-        let clamped = min(value, ChatListV2HeaderMetrics.collapse)
+        let clamped = min(value, collapse)
         if abs(clamped) < 0.1 {
             return 0.0
         }
         return clamped
     case .unknown, .none:
-        return ChatListV2HeaderMetrics.collapse
+        return collapse
     }
 }
 
 /// Whether a release is stopped instead of flung (`ChatListControllerNode.shouldStopScrolling`): a slow release
 /// inside the search fold or the open strip's range.
-public func chatListV2ReleaseStops(offset: ChatListV2ScrollOffset, velocityPointsPerMs: CGFloat, storiesInset: CGFloat) -> Bool {
+public func chatListV2ReleaseStops(offset: ChatListV2ScrollOffset, velocityPointsPerMs: CGFloat, storiesInset: CGFloat, searchFold: CGFloat = ChatListV2HeaderMetrics.searchFold) -> Bool {
     if abs(velocityPointsPerMs) > ChatListV2HeaderMetrics.slowReleaseVelocity {
         return false
     }
-    let clipped = chatListV2HeaderInput(offset)
-    if clipped > 0.0 && clipped < ChatListV2HeaderMetrics.collapse && clipped != ChatListV2HeaderMetrics.searchFold {
+    let clipped = chatListV2HeaderInput(offset, searchFold: searchFold)
+    if clipped > 0.0 && clipped < searchFold + ChatListV2HeaderMetrics.largeTitleFold && clipped != searchFold {
         return true
     }
     if clipped < 0.0 && clipped > -storiesInset {
@@ -90,21 +94,21 @@ public func chatListV2ReleaseStops(offset: ChatListV2ScrollOffset, velocityPoint
 
 /// Where the list snaps when scrolling ends (`ChatListControllerNode.contentScrollingEnded`), or nil: the field to 0 or
 /// 54 at the midpoint; the strip open when unlocked, else closed.
-public func chatListV2SnapTarget(offset: ChatListV2ScrollOffset, storiesInset: CGFloat, storiesUnlocked: Bool) -> CGFloat? {
-    let clipped = chatListV2HeaderInput(offset)
-    if clipped > 0.0 && clipped < ChatListV2HeaderMetrics.searchFold {
+public func chatListV2SnapTarget(offset: ChatListV2ScrollOffset, storiesInset: CGFloat, storiesUnlocked: Bool, searchFold: CGFloat = ChatListV2HeaderMetrics.searchFold) -> CGFloat? {
+    let clipped = chatListV2HeaderInput(offset, searchFold: searchFold)
+    if clipped > 0.0 && clipped < searchFold {
         if clipped < ChatListV2HeaderMetrics.snapMidpoint {
             return 0.0
         } else {
-            return ChatListV2HeaderMetrics.searchFold
+            return searchFold
         }
     }
     // Bubbles: the large title snaps open or folded at its midpoint.
-    if clipped > ChatListV2HeaderMetrics.searchFold && clipped < ChatListV2HeaderMetrics.collapse {
-        if clipped < ChatListV2HeaderMetrics.searchFold + ChatListV2HeaderMetrics.largeTitleFold * 0.5 {
-            return ChatListV2HeaderMetrics.searchFold
+    if clipped > searchFold && clipped < searchFold + ChatListV2HeaderMetrics.largeTitleFold {
+        if clipped < searchFold + ChatListV2HeaderMetrics.largeTitleFold * 0.5 {
+            return searchFold
         } else {
-            return ChatListV2HeaderMetrics.collapse
+            return searchFold + ChatListV2HeaderMetrics.largeTitleFold
         }
     }
     if clipped < 0.0 && clipped > -storiesInset {
@@ -193,14 +197,14 @@ public func chatListV2AllowsAvatarsExpansion(startedAtTop: Bool, storiesUnlocked
 /// The offset at which the first row stays through a data pass, or nil. CoreList pins index 0 only at its min edge
 /// (offset 0), but the list rests at 54 with the field folded; resting anywhere in the fold, the first row keeps its
 /// place, so a chat moving to the top is seen arriving, as `ListViewImpl` showed it. Never while the list moves.
-public func chatListV2RestPin(offset: ChatListV2ScrollOffset, isMoving: Bool) -> CGFloat? {
+public func chatListV2RestPin(offset: ChatListV2ScrollOffset, isMoving: Bool, searchFold: CGFloat = ChatListV2HeaderMetrics.searchFold) -> CGFloat? {
     if isMoving {
         return nil
     }
     guard case let .known(value) = offset else {
         return nil
     }
-    if value > 0.0 && value <= ChatListV2HeaderMetrics.collapse + 0.5 {
+    if value > 0.0 && value <= searchFold + ChatListV2HeaderMetrics.largeTitleFold + 0.5 {
         return value
     }
     return nil

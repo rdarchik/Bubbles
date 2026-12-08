@@ -1630,8 +1630,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         if let item = self.item {
             let _ = item
             // Bubbles: right is reply, left shows the times (Messages).
-            replyRecognizer.allowBothDirections = true
-            self.view.disablesInteractiveTransitionGestureRecognizer = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+            replyRecognizer.allowBothDirections = !bubblesClassicGestures()
+            self.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
         }
         replyRecognizer.shouldBegin = { [weak self, weak replyRecognizer] in
             if let strongSelf = self, let item = strongSelf.item {
@@ -4532,8 +4532,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         strongSelf.authorNameColor = authorNameColor
         strongSelf.authorRank = authorRank
         
-        strongSelf.replyRecognizer?.allowBothDirections = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
-        strongSelf.view.disablesInteractiveTransitionGestureRecognizer = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+        strongSelf.replyRecognizer?.allowBothDirections = !bubblesClassicGestures()
+        strongSelf.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
         
         var animation = animation
         if strongSelf.mainContextSourceNode.isExtractedToContextPreview {
@@ -8286,13 +8286,13 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             case .changed:
                 var translation = recognizer.translation(in: self.view)
                 if self.bubblesSwipeIsTimeReveal == nil, translation.x != 0.0 {
-                    self.bubblesSwipeIsTimeReveal = translation.x < 0.0
+                    self.bubblesSwipeIsTimeReveal = bubblesSwipeRevealsTime(translationX: translation.x, startX: recognizer.firstLocation.x, width: self.view.bounds.width)
                 }
                 if self.bubblesSwipeIsTimeReveal == true {
                     self.item?.controllerInteraction.bubblesTimeReveal(min(0.0, translation.x), false)
                     return
                 }
-                if translation.x < 0.0 {
+                if recognizer.allowBothDirections && translation.x < 0.0 {
                     translation.x = 0.0
                 }
                 if let currentSwipeAction = self.currentSwipeAction, case .none = currentSwipeAction {

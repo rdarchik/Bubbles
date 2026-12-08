@@ -46,6 +46,8 @@ enum BubblesSettingsToggle: Int32 {
     case messagesSounds
     case alwaysShowStatus
     case nickBadges
+    case classicGestures
+    case topSearch
 
     var value: Bool {
         switch self {
@@ -77,6 +79,10 @@ enum BubblesSettingsToggle: Int32 {
             return BubblesTabSettings.alwaysShowStatus
         case .nickBadges:
             return BubblesTabSettings.showNickBadges
+        case .classicGestures:
+            return BubblesTabSettings.classicGestures
+        case .topSearch:
+            return BubblesTabSettings.showTopSearch
         }
     }
 
@@ -110,12 +116,17 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTabSettings.alwaysShowStatus = value
         case .nickBadges:
             BubblesTabSettings.showNickBadges = value
+        case .classicGestures:
+            BubblesTabSettings.classicGestures = value
+        case .topSearch:
+            BubblesTabSettings.showTopSearch = value
         }
     }
 }
 
 private enum BubblesSettingsSection: Int32 {
     case tabs
+    case gestures
     case chats
     case camera
     case voice
@@ -240,8 +251,16 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
         "Чати та Налаштування є завжди. Інші вкладки відкриваються кнопкою праворуч від пошуку. Новини з'являються, лише якщо їх увімкнув Telegram, і тоді замінюють Контакти.",
         "Chats and Settings are always there. The other tabs open from the button beside Search. News appears only where Telegram turns it on, and then takes Contacts' place.")))
 
+    entries.append(.header(next(), .gestures, bubblesL(lang, "УПРАВЛЕНИЕ", "КЕРУВАННЯ", "GESTURES")))
+    toggle(.gestures, .classicGestures, bubblesL(lang, "Как в Telegram", "Як у Telegram", "Telegram Gestures"))
+    entries.append(.footer(next(), .gestures, bubblesL(lang,
+        "Папки листаются свайпом по середине списка, а действия с чатом открываются свайпом от края. В чате свайп влево — ответ, свайп вправо — назад, а время сообщений видно, если потянуть от правого края.",
+        "Папки гортаються свайпом по середині списку, а дії з чатом відкриваються свайпом від краю. У чаті свайп ліворуч — відповідь, свайп праворуч — назад, а час повідомлень видно, якщо потягнути від правого краю.",
+        "Folders switch with a swipe across the middle of the list, and a chat's actions open with a swipe from the edge. In a chat, swipe left to reply and right to go back; message times show when you drag from the right edge.")))
+
     entries.append(.header(next(), .chats, bubblesL(lang, "ЧАТЫ", "ЧАТИ", "CHATS")))
     toggle(.chats, .folderTabs, bubblesL(lang, "Папки над списком", "Папки над списком", "Folders Above Chats"))
+    toggle(.chats, .topSearch, bubblesL(lang, "Поиск над списком", "Пошук над списком", "Search Above Chats"))
     toggle(.chats, .storySwipe, bubblesL(lang, "Свайп историй", "Свайп історій", "Story Swipe"))
     toggle(.chats, .messagesSounds, bubblesL(lang, "Звуки как в Сообщениях", "Звуки як у Повідомленнях", "Messages Sounds"))
     toggle(.chats, .alwaysShowStatus, bubblesL(lang, "Всегда показывать статус", "Завжди показувати статус", "Always Show Status"))
@@ -249,9 +268,9 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
     entries.append(.browser(next(), bubblesL(lang, "Открывать ссылки в", "Відкривати посилання в", "Open Links In")))
     entries.append(.reactions(next(), bubblesL(lang, "Реакции", "Реакції", "Reactions"), BubblesTapbackReactions.list.prefix(6).joined()))
     entries.append(.footer(next(), .chats, bubblesL(lang,
-        "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Свайп историй: свайп вправо по списку чатов открывает камеру историй. Сами истории появляются, если потянуть список вниз. Статус («в сети», «был(а)…») виден, пока удерживаете имя или аватарку в чате, или всегда. Значки у имён — часть GCONNECT.",
-        "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Свайп історій: свайп праворуч по списку чатів відкриває камеру історій. Самі історії з'являються, якщо потягнути список униз. Статус («у мережі», «був(ла)…») видно, поки утримуєте ім'я або аватарку в чаті, або завжди. Значки біля імен — частина GCONNECT.",
-        "Without folders above chats they switch from the button at the top right, as in Messages. Story Swipe: swiping right on the chat list opens the story camera. Stories themselves show when you pull the list down. A person's status (online, last seen) shows while you hold the name or photo in a chat, or always. Name badges are part of GCONNECT.")))
+        "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Поиск над списком появляется, если потянуть список вниз; нижний поиск есть всегда. Свайп историй: свайп вправо по списку чатов открывает камеру историй. Сами истории появляются, если потянуть список вниз. Статус («в сети», «был(а)…») виден, пока удерживаете имя или аватарку в чате, или всегда. Значки у имён — часть GCONNECT.",
+        "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Пошук над списком з'являється, якщо потягнути список униз; нижній пошук є завжди. Свайп історій: свайп праворуч по списку чатів відкриває камеру історій. Самі історії з'являються, якщо потягнути список униз. Статус («у мережі», «був(ла)…») видно, поки утримуєте ім'я або аватарку в чаті, або завжди. Значки біля імен — частина GCONNECT.",
+        "Without folders above chats they switch from the button at the top right, as in Messages. Search Above Chats shows when you pull the list down; the one at the bottom is always there. Story Swipe: swiping right on the chat list opens the story camera. Stories themselves show when you pull the list down. A person's status (online, last seen) shows while you hold the name or photo in a chat, or always. Name badges are part of GCONNECT.")))
 
     entries.append(.header(next(), .camera, bubblesL(lang, "КАМЕРА", "КАМЕРА", "CAMERA")))
     toggle(.camera, .roundZoom, bubblesL(lang, "Зум при записи кружков", "Зум під час запису кружечків", "Zoom for Video Messages"))

@@ -612,7 +612,7 @@ final class ChatListV2ScreenComponent: Component {
                 }
                 if page === self.page {
                     // The list opens with the search field folded (reference 7); the chat side list's shown (CLCN:2012).
-                    page.listView.scroll(toOffset: page.data.interactionHost.isSideList ? 0.0 : ChatListV2HeaderMetrics.initialOffset, transition: .immediate)
+                    page.listView.scroll(toOffset: page.data.interactionHost.isSideList ? 0.0 : self.searchFold, transition: .immediate)
                 } else {
                     self.matchToHeader(page)
                 }
@@ -638,6 +638,7 @@ final class ChatListV2ScreenComponent: Component {
             }
             if let (size, insets) = self.layoutState {
                 page.frame = self.pageFrame(id: id, size: size)
+                page.listView.searchFold = self.searchFold
                 page.update(size: size, insets: insets, transition: .immediate)
             }
             page.setIsShown(self.isShown && id == component.shared.selectedFolder)
@@ -660,6 +661,7 @@ final class ChatListV2ScreenComponent: Component {
                 // VoiceOver reads the current page only (`ChatListContainerNode.applyItemNodeAsCurrent`, CLCN:189-192).
                 page.accessibilityElementsHidden = page !== self.page
                 // The current page's pass reports its offset, which applies the header laid out above.
+                page.listView.searchFold = self.searchFold
                 page.update(size: size, insets: insets, transition: page === self.page ? CoreListTransition(transition.containedViewLayoutTransition) : .immediate)
             }
         }
@@ -674,6 +676,11 @@ final class ChatListV2ScreenComponent: Component {
             }
         }
 
+        /// Bubbles: the fold of the search field over the list, 0 without it.
+        var searchFold: CGFloat {
+            return self.headerHost?.searchFold ?? ChatListV2HeaderMetrics.searchFold
+        }
+
         /// A page that is not current goes where switching to it leaves the header as it is (CLCN:825-842).
         private func matchToHeader(_ page: ChatListV2PageView) {
             guard let current = self.page, page !== current else {
@@ -684,7 +691,7 @@ final class ChatListV2ScreenComponent: Component {
             if page.listView.storiesInset != current.listView.storiesInset {
                 page.listView.setStoriesInset(current.listView.storiesInset)
             }
-            if let offset = chatListV2MatchedOffset(current: current.listView.offset, other: page.listView.offset) {
+            if let offset = chatListV2MatchedOffset(current: current.listView.offset, other: page.listView.offset, searchFold: self.searchFold) {
                 page.scroll(toOffsetNearTop: offset, transition: .immediate)
             }
         }
@@ -704,7 +711,7 @@ final class ChatListV2ScreenComponent: Component {
             }
             let previous = explicitPrevious ?? self.page
             if let bake = self.headerHost?.bake, bake.isBaked, let previous {
-                bake.end(at: chatListV2HeaderInput(previous.listView.offset))
+                bake.end(at: chatListV2HeaderInput(previous.listView.offset, searchFold: self.searchFold))
             }
             previous?.selectionRecognizer.cancel()
             self.closeRevealedRow(of: previous)
@@ -855,7 +862,7 @@ final class ChatListV2ScreenComponent: Component {
                         return
                     }
                     // At the header's fold as it is (CLCN:2596-2600).
-                    let headerOffset = self.page.flatMap { chatListV2HeaderInput($0.listView.offset) } ?? ChatListV2HeaderMetrics.searchFold
+                    let headerOffset = self.page.flatMap { chatListV2HeaderInput($0.listView.offset, searchFold: self.searchFold) } ?? self.searchFold
                     page.listView.scroll(toOffset: max(0.0, headerOffset), transition: .immediate)
                 }
                 self.wireInline(page)
@@ -898,6 +905,7 @@ final class ChatListV2ScreenComponent: Component {
                 frame.origin.x += (1.0 - self.inlineFraction) * frame.width
                 transition.setFrame(view: inlinePage, frame: frame)
                 inlinePage.backgroundColor = environment.theme.chatList.backgroundColor
+                inlinePage.listView.searchFold = self.searchFold
                 inlinePage.update(size: frame.size, insets: UIEdgeInsets(top: headerHeight, left: 0.0, bottom: environment.safeInsets.bottom, right: environment.safeInsets.right), transition: .immediate)
                 if self.inlineSeparator.superlayer !== inlinePage.layer {
                     inlinePage.layer.addSublayer(self.inlineSeparator)
@@ -921,8 +929,8 @@ final class ChatListV2ScreenComponent: Component {
             guard let inlinePage = self.inlinePage, let page = self.page else {
                 return
             }
-            let mainOffset = chatListV2HeaderInput(page.listView.offset)
-            let inlineOffset = chatListV2HeaderInput(inlinePage.listView.offset)
+            let mainOffset = chatListV2HeaderInput(page.listView.offset, searchFold: self.searchFold)
+            let inlineOffset = chatListV2HeaderInput(inlinePage.listView.offset, searchFold: self.searchFold)
             let offset = mainOffset * (1.0 - self.inlineFraction) + inlineOffset * self.inlineFraction
             self.headerHost?.apply(offset: .known(offset), transition: transition)
         }
@@ -987,6 +995,12 @@ final class ChatListV2ScreenComponent: Component {
             // Bubbles: a swipe across the middle of the list is the row's (its actions); folders switch from a swipe
             // that starts at the screen's edge.
             var result = ChatListV2ScreenComponent.View.recognizerDirections(directions)
+            if BubblesTabSettings.classicGestures {
+                // Telegram's: the middle of the list is the folders', the edges the row's.
+                self.pagerRecognizer?.edgeWidth = .widthMultiplier(factor: 1.0 / 6.0, min: 22.0, max: 80.0)
+                return result
+            }
+            self.pagerRecognizer?.edgeWidth = .widthMultiplier(factor: 1.0 / 4.0, min: 44.0, max: 120.0)
             if result.contains(.leftCenter) {
                 result.remove(.leftCenter)
                 result.insert(.leftEdge)
@@ -1057,6 +1071,9 @@ final class ChatListV2ScreenComponent: Component {
         override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let recognizer = self.pagerRecognizer, gestureRecognizer === recognizer else {
                 return super.gestureRecognizerShouldBegin(gestureRecognizer)
+            }
+            if BubblesTabSettings.classicGestures {
+                return true
             }
             var movement = recognizer.translation(in: self)
             if movement.x.isZero && movement.y.isZero {
@@ -1280,7 +1297,7 @@ final class ChatListV2ScreenComponent: Component {
                 guard let self, let listView, self.inlinePage == nil else {
                     return false
                 }
-                return chatListV2ReleaseStops(offset: offset, velocityPointsPerMs: velocity, storiesInset: listView.storiesInset)
+                return chatListV2ReleaseStops(offset: offset, velocityPointsPerMs: velocity, storiesInset: listView.storiesInset, searchFold: listView.searchFold)
             }
             listView.onScrollingEnded = { [weak self, weak listView] in
                 // The next turn: a flight's end is reported before the header's recording settles on it.
@@ -1293,7 +1310,7 @@ final class ChatListV2ScreenComponent: Component {
                         listView.coreList.physicsScrollEngine?.decelerationMode = .keyframe
                     }
                     // Nor does it snap to the header's folds under the inline forum (CLCN:2475-2479).
-                    if self.inlinePage == nil, let target = chatListV2SnapTarget(offset: listView.offset, storiesInset: listView.storiesInset, storiesUnlocked: headerHost.storiesUnlocked) {
+                    if self.inlinePage == nil, let target = chatListV2SnapTarget(offset: listView.offset, storiesInset: listView.storiesInset, storiesUnlocked: headerHost.storiesUnlocked, searchFold: listView.searchFold) {
                         if listView.coreList.physicsScrollEngine?.decelerationMode == .stepped {
                             // The pull is on: the header follows each frame, and the stories strip animates only so (it
                             // drops a pass's transition and jumped while the rows slid). The engine's animated scroll
@@ -1325,7 +1342,7 @@ final class ChatListV2ScreenComponent: Component {
                 // Not while a hidden row waits to be revealed: the pull reveals it first (CLCN:2454-2462).
                 self.allowOverscrollStoryExpansion = !page.hasItemsToBeRevealed()
                 if let bake = self.headerHost?.bake, bake.isBaked {
-                    bake.end(at: chatListV2HeaderInput(listView.offset))
+                    bake.end(at: chatListV2HeaderInput(listView.offset, searchFold: self.searchFold))
                 }
             }
             listView.onDragEnded = { [weak self] in
@@ -1361,10 +1378,10 @@ final class ChatListV2ScreenComponent: Component {
                         self.logBake(bake)
                     } else {
                         // The first row is not loaded: the whole flight is past the header, which stays folded.
-                        bake.end(at: chatListV2HeaderInput(.unknown))
+                        bake.end(at: chatListV2HeaderInput(.unknown, searchFold: self.searchFold))
                     }
                 } else {
-                    bake.settle(at: chatListV2HeaderInput(listView.offset))
+                    bake.settle(at: chatListV2HeaderInput(listView.offset, searchFold: self.searchFold))
                 }
             }
             listView.onFlightBraked = { [weak self, weak listView] braked in
@@ -1416,14 +1433,14 @@ final class ChatListV2ScreenComponent: Component {
                 guard let listView else {
                     return false
                 }
-                return chatListV2ReleaseStops(offset: offset, velocityPointsPerMs: velocity, storiesInset: listView.storiesInset)
+                return chatListV2ReleaseStops(offset: offset, velocityPointsPerMs: velocity, storiesInset: listView.storiesInset, searchFold: listView.searchFold)
             }
             listView.onScrollingEnded = { [weak self, weak listView] in
                 DispatchQueue.main.async {
                     guard let self, let listView, listView === self.inlinePage?.listView, !listView.isMoving else {
                         return
                     }
-                    if let target = chatListV2SnapTarget(offset: listView.offset, storiesInset: listView.storiesInset, storiesUnlocked: false) {
+                    if let target = chatListV2SnapTarget(offset: listView.offset, storiesInset: listView.storiesInset, storiesUnlocked: false, searchFold: listView.searchFold) {
                         listView.scroll(toOffset: target, transition: .uiKitScroll(duration: 0.3))
                     }
                 }
@@ -1704,7 +1721,7 @@ final class ChatListV2ScreenComponent: Component {
             bake.bake(MotionTimeline(beginTime: listView.flightClock.convertTime(CACurrentMediaTime(), from: nil), vertices: vertices), clock: listView.flightClock)
             self.logBake(bake)
             headerHost.allowsAvatarsExpansion = wasAllowing
-            bake.end(at: chatListV2HeaderInput(listView.offset))
+            bake.end(at: chatListV2HeaderInput(listView.offset, searchFold: self.searchFold))
         }
     }
 

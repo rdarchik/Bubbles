@@ -4,6 +4,7 @@ import Display
 import ComponentFlow
 import SideColumnLayout
 import ChatListUI
+import TelegramUIPreferences
 import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
@@ -58,6 +59,23 @@ final class ChatListV2HeaderHost {
     var onOpenStatusSetup: ((UIView) -> Void)?
     /// The search field was tapped.
     var onActivateSearch: ((NavigationBarSearchContentNode) -> Void)?
+
+    /// Bubbles: the root list searches from the tab bar; the field over the list is optional (Settings ▸ Bubbles ▸ Search
+    /// Above Chats). Lists the tab bar has no field for (the archive, a side tab bar) keep it.
+    private(set) var showsSearch = true
+    var searchFold: CGFloat {
+        return self.showsSearch ? ChatListV2HeaderMetrics.searchFold : 0.0
+    }
+
+    private func bubblesShowsSearch() -> Bool {
+        guard !BubblesTabSettings.showTopSearch, let screen = self.model?.screen, screen.tabBarSearchState != nil, let tabBarController = screen.parent as? TabBarController else {
+            return true
+        }
+        if let layout = screen.currentContainerLayout, tabBarController.verticalTabBarFrame(for: layout) != nil {
+            return true
+        }
+        return false
+    }
 
     private(set) var height: CGFloat = 0.0
     /// The header recorded onto the list's flights; made with the header's view.
@@ -140,6 +158,7 @@ final class ChatListV2HeaderHost {
             storySubscriptions = self.storySubscriptions ?? EngineStorySubscriptions(accountItem: nil, items: [], hasMoreToken: nil)
         }
         let bubblesFolderTitle = self.bubblesFolderTitle()
+        self.showsSearch = self.bubblesShowsSearch()
         let headerComponent = AnyComponent(ChatListNavigationBar(
                 context: self.context,
                 theme: theme,
@@ -148,7 +167,7 @@ final class ChatListV2HeaderHost {
                 leftInset: environment.safeInsets.left,
                 rightInset: environment.safeInsets.right,
                 trailingButtonsInset: environment.navigationBarTrailingButtonsInset,
-                search: ChatListNavigationBar.Search(isEnabled: true),
+                search: self.showsSearch ? ChatListNavigationBar.Search(isEnabled: true) : nil,
                 activeSearch: self.activeSearch,
                 primaryContent: content,
                 secondaryContent: self.secondaryModel.flatMap { model in
@@ -215,14 +234,14 @@ final class ChatListV2HeaderHost {
                     // resizes as the search field folds. Unrecorded, it stayed laid out for where the flight ends, so a
                     // flight to the top showed the tint at full strength under the folded tabs, ending in a hard line.
                     captures: [.masks],
-                    inputKey: { offset in
-                        return chatListV2HeaderInput(.known(offset))
+                    inputKey: { [weak self] offset in
+                        return chatListV2HeaderInput(.known(offset), searchFold: self?.searchFold ?? ChatListV2HeaderMetrics.searchFold)
                     },
                     kinks: { [weak self] in
                         guard let self else {
                             return []
                         }
-                        return ChatListV2HeaderMetrics.kinks(allowsAvatarsExpansion: self.currentAllowsAvatarsExpansion)
+                        return ChatListV2HeaderMetrics.kinks(allowsAvatarsExpansion: self.currentAllowsAvatarsExpansion, searchFold: self.searchFold)
                     },
                     excludedSubtrees: { [weak self] in
                         // Without the stories expansion the title row's component is the same at every offset, so
@@ -252,7 +271,7 @@ final class ChatListV2HeaderHost {
         guard let headerView = self.headerView else {
             return false
         }
-        let input = chatListV2HeaderInput(.known(offset))
+        let input = chatListV2HeaderInput(.known(offset), searchFold: self.searchFold)
         let allowsAvatarsExpansion = self.currentAllowsAvatarsExpansion
         switch mode {
         case .record:
@@ -276,6 +295,6 @@ final class ChatListV2HeaderHost {
             return
         }
         let allowsAvatarsExpansion = chatListV2AllowsAvatarsExpansion(startedAtTop: self.allowsAvatarsExpansion, storiesUnlocked: headerView.storiesUnlocked)
-        headerView.applyScroll(offset: chatListV2HeaderInput(offset), allowAvatarsExpansion: allowsAvatarsExpansion, forceUpdate: forceUpdate, transition: transition)
+        headerView.applyScroll(offset: chatListV2HeaderInput(offset, searchFold: self.searchFold), allowAvatarsExpansion: allowsAvatarsExpansion, forceUpdate: forceUpdate, transition: transition)
     }
 }

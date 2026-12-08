@@ -241,6 +241,16 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         }
     }
     
+    /// Bubbles: the interface language changed.
+    public func updateStrings(strings: PresentationStrings) {
+        if self.strings !== strings {
+            self.strings = strings
+            if self.isNodeLoaded {
+                self.tabBarControllerNode.updateStrings(strings)
+            }
+        }
+    }
+    
     private var debugTapCounter: (Double, Int) = (0.0, 0)
     
     public func frameForControllerTab(controller: ViewController) -> CGRect? {

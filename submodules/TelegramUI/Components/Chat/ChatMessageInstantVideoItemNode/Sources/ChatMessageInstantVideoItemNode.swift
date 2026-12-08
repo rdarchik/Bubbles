@@ -233,8 +233,8 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
         }
         if let item = self.item {
             let _ = item
-            replyRecognizer.allowBothDirections = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
-            self.view.disablesInteractiveTransitionGestureRecognizer = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+            replyRecognizer.allowBothDirections = !bubblesClassicGestures()
+            self.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
         }
         self.replyRecognizer = replyRecognizer
         self.view.addGestureRecognizer(replyRecognizer)
@@ -411,6 +411,11 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
             let bubblesReceiptText = item.bubbleStyle == .bubble ? bubblesReceiptString(item: item, isNewest: dateHeaderAtBottom.bubblesIsNewest) : nil
             if bubblesReceiptText != nil {
                 layoutInsets.bottom += bubblesReceiptHeight
+            }
+            // Bubbles: reactions as a Messages tapback over the corner, as on bubbles.
+            let bubblesTapback: [MessageReaction] = item.bubbleStyle == .bubble ? bubblesTapbackReactions(item: item) : []
+            if !bubblesTapback.isEmpty {
+                layoutInsets.top += bubblesTapbackTopInset
             }
             
             var deliveryFailedInset: CGFloat = 0.0
@@ -618,7 +623,7 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
             }
             
             let reactions: ReactionsMessageAttribute
-            if shouldDisplayInlineDateReactions(message: EngineMessage(item.message), isPremium: item.associatedData.isPremium, forceInline: item.associatedData.forceInlineReactions) {
+            if !bubblesTapback.isEmpty || shouldDisplayInlineDateReactions(message: EngineMessage(item.message), isPremium: item.associatedData.isPremium, forceInline: item.associatedData.forceInlineReactions) {
                 reactions = ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [], recentPeers: [], topPeers: [])
             } else {
                 reactions = mergedMessageReactions(attributes: item.message.attributes, isTags: item.message.areReactionsTags(accountPeerId: item.context.account.peerId)) ?? ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [], recentPeers: [], topPeers: [])
@@ -675,8 +680,8 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                     strongSelf.appliedCurrentlyPlaying = isPlaying
                     strongSelf.appliedAutomaticDownload = automaticDownload
                     
-                    strongSelf.replyRecognizer?.allowBothDirections = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
-                    strongSelf.view.disablesInteractiveTransitionGestureRecognizer = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+                    strongSelf.replyRecognizer?.allowBothDirections = !bubblesClassicGestures()
+                    strongSelf.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
                     
                     strongSelf.updateAccessibilityData(accessibilityData)
 
@@ -695,6 +700,7 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                         videoApply(videoLayoutData, animation)
                     }
                     strongSelf.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: videoFrame, item: item)
+                    strongSelf.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: videoFrame.insetBy(dx: videoFrame.width * 0.1, dy: 0.0), item: item, animation: animation)
                     
                     if currentPlaying != isPlaying {
                         if isPlaying {
@@ -1117,7 +1123,7 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
             case .changed:
                 let bubblesRawTranslation = recognizer.translation(in: self.view)
                 if self.bubblesSwipeIsTimeReveal == nil, bubblesRawTranslation.x != 0.0 {
-                    self.bubblesSwipeIsTimeReveal = bubblesRawTranslation.x < 0.0
+                    self.bubblesSwipeIsTimeReveal = bubblesSwipeRevealsTime(translationX: bubblesRawTranslation.x, startX: recognizer.firstLocation.x, width: self.view.bounds.width)
                 }
                 if self.bubblesSwipeIsTimeReveal == true {
                     self.item?.controllerInteraction.bubblesTimeReveal(min(0.0, bubblesRawTranslation.x), false)
@@ -1137,7 +1143,9 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                 }
             
                 var translation = recognizer.translation(in: self.view)
-                translation.x = max(0.0, translation.x)
+                if recognizer.allowBothDirections {
+                    translation.x = max(0.0, translation.x)
+                }
                 if translation.x < 0.0 {
                     translation.x = max(-80.0, min(0.0, -rubberBandingOffset(offset: abs(translation.x), bandingStart: swipeOffset)))
                 } else {
@@ -1539,6 +1547,9 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
     }
     
     override public func targetReactionView(value: MessageReaction.Reaction) -> UIView? {
+        if let result = self.bubblesTapbackTargetView {
+            return result
+        }
         if let result = self.reactionButtonsNode?.reactionTargetView(value: value) {
             return result
         }

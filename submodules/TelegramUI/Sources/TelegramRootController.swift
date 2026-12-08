@@ -119,6 +119,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
                 
                 let previousTheme = strongSelf.presentationData.theme
                 strongSelf.presentationData = presentationData
+                (strongSelf.rootTabController as? TabBarControllerImpl)?.updateStrings(strings: presentationData.strings)
                 if previousTheme !== presentationData.theme {
                     (strongSelf.rootTabController as? TabBarControllerImpl)?.updateTheme(theme: presentationData.theme)
                     strongSelf.rootTabController?.statusBar.statusBarStyle = presentationData.theme.rootController.statusBarStyle.style

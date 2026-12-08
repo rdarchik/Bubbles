@@ -203,14 +203,21 @@ public final class ChatListV2ListView: UIView {
     /// otherwise CoreList anchors as usual. `scrollToOffset` instead scrolls in the same pass (a new window at the top,
     /// arriving with the scroll to it), travelling in `direction` when no row survives.
     public func update(size: CGSize, insets: UIEdgeInsets, items: [CoreListItem], transition: CoreListTransition, scrollToOffset: CGFloat? = nil, direction: CoreListScrollTarget.Direction? = nil) {
-        let pin = items.isEmpty ? nil : chatListV2RestPin(offset: self.settledOffset, isMoving: self.isMoving)
+        var pin = items.isEmpty ? nil : chatListV2RestPin(offset: self.settledOffset, isMoving: self.isMoving, searchFold: self.appliedSearchFold)
+        if self.appliedSearchFold != self.searchFold {
+            // Bubbles: the search field over the list came or went; the list keeps its place under the title.
+            if case let .known(value) = self.settledOffset, value <= self.appliedSearchFold + ChatListV2HeaderMetrics.largeTitleFold, !items.isEmpty {
+                pin = max(0.0, value + self.searchFold - self.appliedSearchFold)
+            }
+            self.appliedSearchFold = self.searchFold
+        }
         self.coreList.frame = CGRect(origin: CGPoint(), size: size)
         self.topFillMirror.frame = self.coreList.frame
         // A list shorter than the screen still scrolls far enough to fold the search field, and no further: its rows
         // never go under the header (`ChatListNode.keepMinimalScrollHeightWithTopInset` made the content the viewport's
         // height, so such a list scrolled by both insets). The resting insets: the stories pull adds nothing. Handed to
         // the pass, which reads it with the size and insets it applies.
-        let minimumContentHeight = self.keepsMinimalScrollHeight ? max(0.0, size.height - insets.top - insets.bottom + ChatListV2HeaderMetrics.collapse) : 0.0
+        let minimumContentHeight = self.keepsMinimalScrollHeight ? max(0.0, size.height - insets.top - insets.bottom + self.searchFold + ChatListV2HeaderMetrics.largeTitleFold) : 0.0
         self.items = items
         self.insets = insets
         let target: CoreListScrollTarget?
@@ -234,6 +241,10 @@ public final class ChatListV2ListView: UIView {
     /// list's does not
     /// (`ChatListContainerItemNode`: `keepMinimalScrollHeightWithTopInset = nil`). Set before the first update.
     public var keepsMinimalScrollHeight: Bool = true
+
+    /// Bubbles: how far the search field over the list folds; 0 without the field. Set before the update it goes with.
+    public var searchFold: CGFloat = ChatListV2HeaderMetrics.searchFold
+    private var appliedSearchFold: CGFloat = ChatListV2HeaderMetrics.searchFold
 
     /// The stories pull's inset: the content keeps its place on screen (the user's own drag changed it).
     public func setStoriesInset(_ inset: CGFloat) {

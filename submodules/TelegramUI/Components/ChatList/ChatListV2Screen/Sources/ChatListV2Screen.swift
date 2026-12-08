@@ -306,11 +306,11 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
                 self.deactivateSearch(animated: true)
                 return
             }
-            if case let .known(offset)? = componentView.currentOffset, offset <= ChatListV2HeaderMetrics.searchFold + 1.0, self.inlineData != nil {
+            if case let .known(offset)? = componentView.currentOffset, offset <= componentView.searchFold + 1.0, self.inlineData != nil {
                 self.setInlineChatList(location: nil, animated: true)
                 return
             }
-            if case let .known(offset)? = componentView.currentOffset, offset <= ChatListV2HeaderMetrics.searchFold + 1.0, let first = self.shared.folders?.order.first, first != self.shared.selectedFolder {
+            if case let .known(offset)? = componentView.currentOffset, offset <= componentView.searchFold + 1.0, let first = self.shared.folders?.order.first, first != self.shared.selectedFolder {
                 self.selectTab(id: first.tabEntryId)
                 return
             }

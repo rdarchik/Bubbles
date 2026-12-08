@@ -4,6 +4,7 @@ import AsyncDisplayKit
 import Display
 import SwiftSignalKit
 import TelegramCore
+import TelegramUIPreferences
 import AccountContext
 import ChatHistoryEntry
 import ChatControllerInteraction
@@ -308,6 +309,20 @@ public let bubblesTapbackTopInset: CGFloat = 28.0
 
 /// Bubbles: the same over a reply, whose faded original stands higher by this much, clear of the tapback.
 public let bubblesTapbackReplyInset: CGFloat = 16.0
+
+/// Bubbles: Telegram's gestures in a chat (Settings ▸ Bubbles): left replies, right goes back, times from the right edge.
+public func bubblesClassicGestures() -> Bool {
+    return BubblesTabSettings.classicGestures
+}
+
+/// Bubbles: whether a message's sideways swipe shows the times: any swipe left, or with Telegram's gestures one that
+/// starts at the right edge (`startX` in a message `width` wide).
+public func bubblesSwipeRevealsTime(translationX: CGFloat, startX: CGFloat, width: CGFloat) -> Bool {
+    if translationX >= 0.0 {
+        return false
+    }
+    return !bubblesClassicGestures() || startX > width - 48.0
+}
 
 /// Bubbles: the reactions a message shows as a Messages tapback instead of Telegram's reaction buttons; empty for saved
 /// message tags (which keep Telegram's tag buttons), previews and messages without reactions.

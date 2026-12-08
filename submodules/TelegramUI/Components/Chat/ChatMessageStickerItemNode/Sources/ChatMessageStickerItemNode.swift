@@ -323,8 +323,8 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
         }
         if let item = self.item {
             let _ = item
-            replyRecognizer.allowBothDirections = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
-            self.view.disablesInteractiveTransitionGestureRecognizer = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+            replyRecognizer.allowBothDirections = !bubblesClassicGestures()
+            self.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
         }
         self.replyRecognizer = replyRecognizer
         self.view.addGestureRecognizer(replyRecognizer)
@@ -340,9 +340,9 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
             self.didChangeFromPendingToSent = true
         }
         
-        self.replyRecognizer?.allowBothDirections = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+        self.replyRecognizer?.allowBothDirections = !bubblesClassicGestures()
         if self.isNodeLoaded {
-            self.view.disablesInteractiveTransitionGestureRecognizer = true//!item.context.sharedContext.immediateExperimentalUISettings.unidirectionalSwipeToReply
+            self.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
         }
         
         for media in item.message.media {
@@ -625,6 +625,11 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
             let bubblesReceiptText = item.bubbleStyle == .bubble ? bubblesReceiptString(item: item, isNewest: dateHeaderAtBottom.bubblesIsNewest) : nil
             if bubblesReceiptText != nil {
                 layoutInsets.bottom += bubblesReceiptHeight
+            }
+            // Bubbles: reactions as a Messages tapback over the corner, as on bubbles.
+            let bubblesTapback: [MessageReaction] = item.bubbleStyle == .bubble ? bubblesTapbackReactions(item: item) : []
+            if !bubblesTapback.isEmpty {
+                layoutInsets.top += bubblesTapbackTopInset
             }
             
             var deliveryFailedInset: CGFloat = 0.0
@@ -965,7 +970,7 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
             }
             
             let reactions: ReactionsMessageAttribute
-            if shouldDisplayInlineDateReactions(message: EngineMessage(item.message), isPremium: item.associatedData.isPremium, forceInline: item.associatedData.forceInlineReactions) {
+            if !bubblesTapback.isEmpty || shouldDisplayInlineDateReactions(message: EngineMessage(item.message), isPremium: item.associatedData.isPremium, forceInline: item.associatedData.forceInlineReactions) {
                 reactions = ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [], recentPeers: [], topPeers: [])
             } else {
                 reactions = mergedMessageReactions(attributes: item.message.attributes, isTags: item.message.areReactionsTags(accountPeerId: item.context.account.peerId)) ?? ReactionsMessageAttribute(canViewList: false, isTags: false, reactions: [], recentPeers: [], topPeers: [])
@@ -1219,6 +1224,7 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                     strongSelf.contextSourceNode.contentNode.frame = CGRect(origin: CGPoint(), size: layoutSize)
                     strongSelf.contextSourceNode.contentRect = strongSelf.imageNode.frame
                     strongSelf.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: strongSelf.imageNode.frame, item: item)
+                    strongSelf.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: strongSelf.imageNode.frame, item: item, animation: animation)
                     strongSelf.containerNode.targetNodeForActivationProgressContentRect = strongSelf.contextSourceNode.contentRect
                     
                     animation.animator.updateFrame(layer: strongSelf.dateAndStatusNode.layer, frame: dateAndStatusFrame, completion: nil)
@@ -1811,13 +1817,13 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
             case .changed:
                 var translation = recognizer.translation(in: self.view)
                 if self.bubblesSwipeIsTimeReveal == nil, translation.x != 0.0 {
-                    self.bubblesSwipeIsTimeReveal = translation.x < 0.0
+                    self.bubblesSwipeIsTimeReveal = bubblesSwipeRevealsTime(translationX: translation.x, startX: recognizer.firstLocation.x, width: self.view.bounds.width)
                 }
                 if self.bubblesSwipeIsTimeReveal == true {
                     self.item?.controllerInteraction.bubblesTimeReveal(min(0.0, translation.x), false)
                     return
                 }
-                if translation.x < 0.0 {
+                if recognizer.allowBothDirections && translation.x < 0.0 {
                     translation.x = 0.0
                 }
                 if let currentSwipeAction = self.currentSwipeAction, case .none = currentSwipeAction {
@@ -2408,6 +2414,9 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
     }
     
     override public func targetReactionView(value: MessageReaction.Reaction) -> UIView? {
+        if let result = self.bubblesTapbackTargetView {
+            return result
+        }
         if let result = self.reactionButtonsNode?.reactionTargetView(value: value) {
             return result
         }

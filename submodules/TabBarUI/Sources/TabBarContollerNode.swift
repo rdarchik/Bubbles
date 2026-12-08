@@ -193,6 +193,12 @@ final class TabBarControllerNode: ASDisplayNode {
         self.requestUpdate()
     }
     
+    /// Bubbles: the search field's title follows the interface language.
+    func updateStrings(_ strings: PresentationStrings) {
+        self.strings = strings
+        self.requestUpdate()
+    }
+    
     func updateIsTabBarEnabled(_ value: Bool, transition: ContainedViewLayoutTransition) {
         transition.updateAlpha(node: self.disabledOverlayNode, alpha: value ? 0.0 : 1.0)
     }

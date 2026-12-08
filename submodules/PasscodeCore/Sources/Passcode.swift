@@ -14,8 +14,12 @@ public struct PasscodeConfiguration: Equatable, Sendable {
     public let processRole: ProcessRole
     public let biometricKeychainService: String?
     public let keychainScope: String?
+    /// Bubbles: the app is signed without its app group (a sideloaded copy), so items go to the app's default keychain
+    /// group: naming one it has no entitlement for fails every write.
+    public let usesDefaultAccessGroup: Bool
 
-    public init(appGroupIdentifier: String, processRole: ProcessRole, biometricKeychainService: String? = nil, keychainScope: String? = nil) {
+    public init(appGroupIdentifier: String, processRole: ProcessRole, biometricKeychainService: String? = nil, keychainScope: String? = nil, usesDefaultAccessGroup: Bool = false) {
+        self.usesDefaultAccessGroup = usesDefaultAccessGroup
         self.appGroupIdentifier = appGroupIdentifier
         self.processRole = processRole
         self.biometricKeychainService = biometricKeychainService
@@ -61,6 +65,12 @@ public final class PasscodeEnvironment: @unchecked Sendable {
         defer { self.mutex.unlock() }
         guard let scope = self.configuration?.keychainScope, !scope.isEmpty else { return nil }
         return scope
+    }
+
+    var usesDefaultAccessGroup: Bool {
+        self.mutex.lock()
+        defer { self.mutex.unlock() }
+        return self.configuration?.usesDefaultAccessGroup ?? false
     }
 
     public var isMainApp: Bool {
@@ -124,7 +134,9 @@ final class PasscodeKeychain: PasscodeStorage {
             kSecAttrSynchronizable as String: false
         ]
         #if !os(macOS)
-        query[kSecAttrAccessGroup as String] = try account.hasPrefix("biometric.") ? self.environment.privateAccessGroup() : self.environment.sharedAccessGroup()
+        if !self.environment.usesDefaultAccessGroup {
+            query[kSecAttrAccessGroup as String] = try account.hasPrefix("biometric.") ? self.environment.privateAccessGroup() : self.environment.sharedAccessGroup()
+        }
         #endif
         return query
     }
