@@ -928,10 +928,10 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
 
     private var bubblesReplyView: BubblesReplyThreadView?
 
-    /// Bubbles: the message `preview` answers, faded above `anchorFrame` (the reply's bubble) and joined to it by a line,
-    /// or nothing when nil. Tapping the original opens the thread.
+    /// Bubbles: the Messages thread mark above `anchorFrame` (the reply's bubble), or nothing when nil. Tapping it
+    /// opens the thread.
     public func bubblesUpdateReply(preview: BubblesReplyPreview?, anchorFrame: CGRect, item: ChatMessageItem) {
-        guard let preview else {
+        guard preview != nil else {
             if let view = self.bubblesReplyView {
                 self.bubblesReplyView = nil
                 view.removeFromSuperview()
@@ -954,43 +954,39 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             item.controllerInteraction.bubblesOpenThread(messageId)
         }
         let theme = item.presentationData.theme.theme
-        let replyIncoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
-        let width = self.bounds.width > 0.0 ? self.bounds.width : anchorFrame.maxX + 8.0
-        // The original keeps to its own side of the chat: the reply's edge when they share it, the screen's otherwise.
-        let sideInset: CGFloat = 12.0
-        let minX = replyIncoming ? anchorFrame.minX : sideInset
-        let maxX = replyIncoming ? width - sideInset : anchorFrame.maxX
-        let bubbleColor: UIColor
-        if preview.incoming {
-            bubbleColor = theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0xe9e9eb)
-        } else {
-            bubbleColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
-        }
-        let secondary = theme.list.itemSecondaryTextColor
-        // Bubbles: a photo or video original shows its picture at the start of the faded original.
-        var thumbnailDimensions: CGSize?
-        var thumbnailMediaId: EngineMedia.Id?
-        if let original = item.message.associatedMessages[preview.messageId] {
-            for media in original.media {
-                if let image = media as? TelegramMediaImage, let largest = largestImageRepresentation(image.representations) {
-                    thumbnailDimensions = largest.dimensions.cgSize
-                    thumbnailMediaId = image.imageId
-                    if view.thumbnailMediaId != image.imageId {
-                        view.thumbnailNode.setSignal(chatMessagePhotoThumbnail(account: item.context.account, userLocation: .peer(original.id.peerId), photoReference: .message(message: MessageReference(original), media: image)))
-                    }
-                    break
-                } else if let file = media as? TelegramMediaFile, file.isVideo, let dimensions = file.dimensions {
-                    thumbnailDimensions = dimensions.cgSize
-                    thumbnailMediaId = file.fileId
-                    if view.thumbnailMediaId != file.fileId {
-                        view.thumbnailNode.setSignal(mediaGridMessageVideo(postbox: item.context.account.postbox, userLocation: .peer(original.id.peerId), videoReference: .message(message: MessageReference(original), media: file)))
-                    }
-                    break
-                }
+        let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
+        let lineColor = theme.list.itemSecondaryTextColor.withAlphaComponent(0.55)
+        view.update(incoming: incoming, bubbleFrame: anchorFrame, gap: bubblesReplyGap, lineColor: lineColor)
+    }
+
+    private var bubblesReplyCountView: BubblesReplyCountView?
+
+    /// Bubbles: "N Replies ›" under `anchorFrame` on the message's own side, or nothing when nil. Opens the thread.
+    public func bubblesUpdateReplyCount(text: String?, anchorFrame: CGRect, item: ChatMessageItem) {
+        guard let text else {
+            if let view = self.bubblesReplyCountView {
+                self.bubblesReplyCountView = nil
+                view.removeFromSuperview()
             }
+            return
         }
-        view.thumbnailMediaId = thumbnailMediaId
-        view.update(text: preview.text, thumbnailDimensions: thumbnailDimensions, originalIncoming: preview.incoming, replyIncoming: replyIncoming, bubbleFrame: anchorFrame, gap: bubblesReplyGap + (self.bubblesTapbackView != nil ? bubblesTapbackReplyInset : 0.0), minX: minX, maxX: maxX, fillColor: bubbleColor.withAlphaComponent(0.5), textColor: theme.list.itemPrimaryTextColor.withAlphaComponent(0.6), lineColor: secondary.withAlphaComponent(0.6))
+        let view: BubblesReplyCountView
+        if let current = self.bubblesReplyCountView {
+            view = current
+        } else {
+            view = BubblesReplyCountView()
+            self.bubblesReplyCountView = view
+            self.view.addSubview(view)
+        }
+        let messageId = item.message.id
+        view.action = { [weak self] in
+            guard let self, let item = self.item else {
+                return
+            }
+            item.controllerInteraction.bubblesOpenThread(messageId)
+        }
+        let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
+        view.update(text: text, incoming: incoming, anchorFrame: anchorFrame, color: item.presentationData.theme.theme.list.itemSecondaryTextColor)
     }
 
     private var bubblesEditedNode: ImmediateTextNode?

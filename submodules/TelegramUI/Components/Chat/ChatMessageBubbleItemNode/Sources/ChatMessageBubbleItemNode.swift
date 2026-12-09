@@ -4269,7 +4269,12 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         // Bubbles: Delivered/Read under the chat's newest message when it is one's own (Messages).
         var bubblesReceiptText: String?
         var bubblesEditedText: String?
+        var bubblesReplyCountText: String?
         if bubbleStyle == .bubble {
+            bubblesReplyCountText = bubblesReplyCountString(item: item)
+            if bubblesReplyCountText != nil {
+                layoutInsets.bottom += bubblesReplyCountHeight
+            }
             bubblesEditedText = bubblesEditedString(item: item)
             if bubblesEditedText != nil {
                 layoutInsets.bottom += bubblesEditedHeight
@@ -4318,9 +4323,14 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         let bubblesReceiptBubbleFrame = backgroundFrame.offsetBy(dx: 0.0, dy: layoutInsets.top)
         return (layout, { animation, applyInfo, synchronousLoads in
             defer {
-                selfReference.value?.bubblesUpdateEdited(text: bubblesEditedText, anchorFrame: bubblesReceiptBubbleFrame, item: item)
-                // Delivered/Read goes under "Edited" when both show.
-                var receiptAnchor = bubblesReceiptBubbleFrame
+                // Under the bubble: "N Replies ›", then "Edited", then Delivered/Read.
+                selfReference.value?.bubblesUpdateReplyCount(text: bubblesReplyCountText, anchorFrame: bubblesReceiptBubbleFrame, item: item)
+                var editedAnchor = bubblesReceiptBubbleFrame
+                if bubblesReplyCountText != nil {
+                    editedAnchor.size.height += bubblesReplyCountHeight
+                }
+                selfReference.value?.bubblesUpdateEdited(text: bubblesEditedText, anchorFrame: editedAnchor, item: item)
+                var receiptAnchor = editedAnchor
                 if bubblesEditedText != nil {
                     receiptAnchor.size.height += bubblesEditedHeight
                 }

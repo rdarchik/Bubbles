@@ -140,6 +140,32 @@ public final class ChatSendMessageEffect {
     }
 }
 
+/// Bubbles: reply counts of the chat's loaded history, by the message a thread started from. Written when the history
+/// view changes, read by message layouts (which may run off the main queue).
+public final class BubblesReplyCounts {
+    private let value = Atomic<[EngineMessage.Id: Int]>(value: [:])
+
+    public init() {
+    }
+
+    public func count(_ id: EngineMessage.Id) -> Int {
+        return self.value.with { $0[id] ?? 0 }
+    }
+
+    /// Stores `counts` and returns the messages whose count changed.
+    public func update(_ counts: [EngineMessage.Id: Int]) -> [EngineMessage.Id] {
+        let previous = self.value.swap(counts)
+        var changed: [EngineMessage.Id] = []
+        for (id, count) in counts where previous[id] != count {
+            changed.append(id)
+        }
+        for id in previous.keys where counts[id] == nil {
+            changed.append(id)
+        }
+        return changed
+    }
+}
+
 public final class ChatControllerInteraction: ChatControllerInteractionProtocol {
     public enum OpenPeerSource {
         case `default`
@@ -382,6 +408,8 @@ public final class ChatControllerInteraction: ChatControllerInteractionProtocol 
     public var bubblesTimeReveal: (_ offset: CGFloat, _ ended: Bool) -> Void = { _, _ in }
     /// Bubbles: opens the reply thread a message belongs to, as a Messages thread screen.
     public var bubblesOpenThread: (_ messageId: EngineMessage.Id) -> Void = { _ in }
+    /// Bubbles: how many loaded messages answer each message (its whole thread), for "N Replies ›" under it.
+    public let bubblesReplyCounts = BubblesReplyCounts()
     /// Bubbles: every reaction on a message and who left each (a held tapback), with a tab per reaction.
     public var bubblesOpenAllReactions: (_ message: EngineRawMessage, _ sourceView: ContextExtractedContentContainingView, _ anyReaction: MessageReaction.Reaction) -> Void = { _, _, _ in }
     public var chatIsRotated: Bool = true

@@ -349,8 +349,38 @@ public struct BubblesReplyPreview: Equatable {
     public let incoming: Bool
 }
 
-/// Bubbles: the room the faded original takes above a reply.
-public let bubblesReplyTopInset: CGFloat = 44.0
+/// Bubbles: the room the thread mark takes above a reply.
+public let bubblesReplyTopInset: CGFloat = 18.0
+
+/// Bubbles: the room "N Replies ›" takes under a message others answered.
+public let bubblesReplyCountHeight: CGFloat = 20.0
+
+/// Bubbles: "1 Reply" / "3 ответа" under a message the loaded history answers, or nil.
+public func bubblesReplyCountString(item: ChatMessageItem) -> String? {
+    if item.presentationData.isPreview || item.associatedData.subject != nil {
+        return nil
+    }
+    let count = item.controllerInteraction.bubblesReplyCounts.count(item.content.firstMessage.id)
+    if count <= 0 {
+        return nil
+    }
+    let code = item.presentationData.strings.baseLanguageCode
+    if code.hasPrefix("ru") || code.hasPrefix("uk") {
+        let mod10 = count % 10
+        let mod100 = count % 100
+        let isUkrainian = code.hasPrefix("uk")
+        let word: String
+        if mod10 == 1 && mod100 != 11 {
+            word = isUkrainian ? "відповідь" : "ответ"
+        } else if (2 ... 4).contains(mod10) && !(12 ... 14).contains(mod100) {
+            word = isUkrainian ? "відповіді" : "ответа"
+        } else {
+            word = isUkrainian ? "відповідей" : "ответов"
+        }
+        return "\(count) \(word)"
+    }
+    return count == 1 ? "1 Reply" : "\(count) Replies"
+}
 
 public func bubblesReplyPreview(item: ChatMessageItem) -> BubblesReplyPreview? {
     if item.presentationData.isPreview || item.associatedData.subject != nil {

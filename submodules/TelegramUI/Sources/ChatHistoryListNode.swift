@@ -2833,6 +2833,36 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     }
                 }
                 
+                // Bubbles: "N Replies ›" under a message — every loaded message whose reply chain leads up to it. Stored
+                // before the transition is laid out, so its items read the new counts; others are updated below.
+                var bubblesChangedReplyCounts: [MessageId] = []
+                if case .bubbles = mode, case .peer = chatLocation {
+                    var replyTargets: [MessageId: MessageId] = [:]
+                    for entry in view.entries {
+                        let message = entry.message
+                        for attribute in message.attributes {
+                            if let attribute = attribute as? ReplyMessageAttribute, attribute.messageId.peerId == message.id.peerId {
+                                replyTargets[message.id] = attribute.messageId
+                                break
+                            }
+                        }
+                    }
+                    var counts: [MessageId: Int] = [:]
+                    for (_, target) in replyTargets {
+                        var root = target
+                        var seen = Set<MessageId>([root])
+                        while let next = replyTargets[root], !seen.contains(next) {
+                            seen.insert(next)
+                            root = next
+                        }
+                        counts[root, default: 0] += 1
+                    }
+                    let changed = controllerInteraction.bubblesReplyCounts.update(counts)
+                    if previous != nil {
+                        bubblesChangedReplyCounts = changed
+                    }
+                }
+                
                 var rawTransition = preparedChatHistoryViewTransition(from: previous, to: processedView, reason: reason, reverse: reverse, chatLocation: chatLocation, source: source, controllerInteraction: controllerInteraction, scrollPosition: updatedScrollPosition, scrollAnimationCurve: scrollAnimationCurve, initialData: initialData?.initialData, keyboardButtonsMessage: keyboardButtonsMessage, cachedData: initialData?.cachedData, cachedDataMessages: initialData?.cachedDataMessages, readStateData: initialData?.readStateData, flashIndicators: flashIndicators, updatedMessageSelection: previousSelectedMessages != selectedMessages, messageTransitionNode: messageTransitionNode(), allUpdated: !isSavedMusic || forceUpdateAll)
                 if !updatedScrollPositionHolds, let scrollToItem = rawTransition.scrollToItem {
                     rawTransition.scrollToItem = scrollToItem.withHold(.none)
@@ -2868,6 +2898,9 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                         strongSelf.appliedScrollToMessageId = scrollToMessageId
                     }
                     strongSelf.enqueueHistoryViewTransition(mappedTransition)
+                    for id in bubblesChangedReplyCounts {
+                        strongSelf.requestMessageUpdate(id)
+                    }
                 }
             }
         })
