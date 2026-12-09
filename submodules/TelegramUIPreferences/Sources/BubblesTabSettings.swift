@@ -130,6 +130,13 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.showTopSearch", newValue) }
     }
 
+    /// The account's own card ("My Card") at the top of the chat list, where the search field over the chats would be.
+    /// Off by default.
+    public static var showMyCard: Bool {
+        get { return flag("bubbles.showMyCard", default: false) }
+        set { setFlag("bubbles.showMyCard", newValue) }
+    }
+
     /// Whether chats are translated on the device without Premium now: the switch, on a system with Apple's
     /// translator.
     public static var translatesChatsOnDevice: Bool {

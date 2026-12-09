@@ -1,0 +1,153 @@
+import Foundation
+import UIKit
+import AsyncDisplayKit
+import Display
+import SwiftSignalKit
+import TelegramCore
+import TelegramPresentationData
+import AccountContext
+import AvatarNode
+import LocalizedPeerData
+
+/// Bubbles: the account's own card at the top of the chat list, as Contacts shows "My Card": the photo, the name and
+/// the username. A tap opens the account's profile. Shown in place of the search field over the chats when
+/// Settings ▸ Bubbles ▸ My Card Above Chats is on.
+public final class BubblesMyCardItem: ListViewItem {
+    public var neighborDescriptor: AnyEquatable {
+        return AnyEquatable.noNeighborInfluence
+    }
+
+    public let selectable: Bool = false
+
+    let context: AccountContext
+    let peer: EnginePeer
+    let presentationData: ChatListPresentationData
+    let action: () -> Void
+
+    public init(context: AccountContext, peer: EnginePeer, presentationData: ChatListPresentationData, action: @escaping () -> Void) {
+        self.context = context
+        self.peer = peer
+        self.presentationData = presentationData
+        self.action = action
+    }
+
+    static let height: CGFloat = 84.0
+
+    public func nodeConfiguredForParams(async: @escaping (@escaping () -> Void) -> Void, params: ListViewItemLayoutParams, synchronousLoads: Bool, neighbors: ListViewItemNeighbors, completion: @escaping (ListViewItemNode, @escaping () -> (Signal<Void, NoError>?, (ListViewItemApply) -> Void)) -> Void) {
+        async {
+            Queue.mainQueue().async {
+                let node = BubblesMyCardItemNode()
+                node.contentSize = CGSize(width: params.width, height: BubblesMyCardItem.height)
+                node.insets = UIEdgeInsets()
+                completion(node, {
+                    return (nil, { _ in
+                        node.apply(item: self, params: params, synchronousLoads: synchronousLoads)
+                    })
+                })
+            }
+        }
+    }
+
+    public func updateNode(async: @escaping (@escaping () -> Void) -> Void, node: @escaping () -> ListViewItemNode, params: ListViewItemLayoutParams, neighbors: ListViewItemNeighbors, animation: ListViewItemUpdateAnimation, completion: @escaping (ListViewItemNodeLayout, @escaping (ListViewItemApply) -> Void) -> Void) {
+        Queue.mainQueue().async {
+            guard let nodeValue = node() as? BubblesMyCardItemNode else {
+                return
+            }
+            let layout = ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: BubblesMyCardItem.height), insets: UIEdgeInsets())
+            completion(layout, { _ in
+                nodeValue.apply(item: self, params: params, synchronousLoads: false)
+            })
+        }
+    }
+}
+
+final class BubblesMyCardItemNode: ListViewItemNode {
+    private let backgroundView = UIView()
+    private let avatarNode: AvatarNode
+    private let titleNode = ImmediateTextNode()
+    private let subtitleNode = ImmediateTextNode()
+    private let arrowView = UIImageView()
+    private var item: BubblesMyCardItem?
+
+    required init() {
+        self.avatarNode = AvatarNode(font: avatarPlaceholderFont(size: 24.0))
+        super.init(layerBacked: false)
+        self.titleNode.maximumNumberOfLines = 1
+        self.subtitleNode.maximumNumberOfLines = 1
+        self.backgroundView.layer.cornerRadius = 22.0
+        self.backgroundView.layer.cornerCurve = .continuous
+        self.backgroundView.isUserInteractionEnabled = false
+        self.arrowView.image = UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14.0, weight: .semibold))?.withRenderingMode(.alwaysTemplate)
+        self.arrowView.contentMode = .center
+    }
+
+    override func didLoad() {
+        super.didLoad()
+        self.view.addSubview(self.backgroundView)
+        self.addSubnode(self.avatarNode)
+        self.addSubnode(self.titleNode)
+        self.addSubnode(self.subtitleNode)
+        self.view.addSubview(self.arrowView)
+        let recognizer = TapLongTapOrDoubleTapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:)))
+        recognizer.tapActionAtPoint = { _ in
+            return .waitForSingleTap
+        }
+        recognizer.highlight = { [weak self] point in
+            guard let self else {
+                return
+            }
+            let highlighted = point != nil
+            UIView.animate(withDuration: highlighted ? 0.1 : 0.25, animations: {
+                self.backgroundView.alpha = highlighted ? 0.6 : 1.0
+            })
+        }
+        self.view.addGestureRecognizer(recognizer)
+    }
+
+    @objc private func tapGesture(_ recognizer: TapLongTapOrDoubleTapGestureRecognizer) {
+        if case .ended = recognizer.state, case .tap? = recognizer.lastRecognizedGestureAndLocation?.0 {
+            self.item?.action()
+        }
+    }
+
+    func apply(item: BubblesMyCardItem, params: ListViewItemLayoutParams, synchronousLoads: Bool) {
+        self.item = item
+        let theme = item.presentationData.theme
+        let strings = item.presentationData.strings
+        let isRussian = strings.baseLanguageCode.hasPrefix("ru")
+        let isUkrainian = strings.baseLanguageCode.hasPrefix("uk")
+
+        let sideInset: CGFloat = 16.0
+        let cardFrame = CGRect(x: params.leftInset + sideInset, y: 8.0, width: params.width - params.leftInset - params.rightInset - sideInset * 2.0, height: BubblesMyCardItem.height - 16.0)
+        self.backgroundView.frame = cardFrame
+        self.backgroundView.backgroundColor = theme.overallDarkAppearance ? UIColor(rgb: 0x1c1c1e) : UIColor(rgb: 0xf2f2f7)
+
+        let avatarSize = CGSize(width: 48.0, height: 48.0)
+        let avatarFrame = CGRect(origin: CGPoint(x: cardFrame.minX + 10.0, y: cardFrame.minY + floor((cardFrame.height - avatarSize.height) / 2.0)), size: avatarSize)
+        self.avatarNode.frame = avatarFrame
+        self.avatarNode.updateSize(size: avatarSize)
+        self.avatarNode.setPeer(context: item.context, theme: theme, peer: item.peer, emptyColor: theme.list.mediaPlaceholderColor, synchronousLoad: synchronousLoads, displayDimensions: avatarSize)
+
+        let name = item.peer.displayTitle(strings: strings, displayOrder: item.presentationData.nameDisplayOrder)
+        let cardTitle = isRussian ? "Моя карточка" : (isUkrainian ? "Моя картка" : "My Card")
+        var subtitle = cardTitle
+        if let username = item.peer.addressName, !username.isEmpty {
+            subtitle = "\(cardTitle) · @\(username)"
+        }
+
+        let textX = avatarFrame.maxX + 12.0
+        let arrowWidth: CGFloat = 24.0
+        let textWidth = max(1.0, cardFrame.maxX - 10.0 - arrowWidth - textX)
+        self.titleNode.attributedText = NSAttributedString(string: name, font: Font.semibold(17.0), textColor: theme.list.itemPrimaryTextColor)
+        self.subtitleNode.attributedText = NSAttributedString(string: subtitle, font: Font.regular(14.0), textColor: theme.list.itemSecondaryTextColor)
+        let titleSize = self.titleNode.updateLayout(CGSize(width: textWidth, height: 30.0))
+        let subtitleSize = self.subtitleNode.updateLayout(CGSize(width: textWidth, height: 30.0))
+        let spacing: CGFloat = 2.0
+        let textTop = cardFrame.minY + floor((cardFrame.height - titleSize.height - spacing - subtitleSize.height) / 2.0)
+        self.titleNode.frame = CGRect(origin: CGPoint(x: textX, y: textTop), size: titleSize)
+        self.subtitleNode.frame = CGRect(origin: CGPoint(x: textX, y: textTop + titleSize.height + spacing), size: subtitleSize)
+
+        self.arrowView.tintColor = theme.list.disclosureArrowColor
+        self.arrowView.frame = CGRect(x: cardFrame.maxX - 10.0 - arrowWidth, y: cardFrame.minY, width: arrowWidth, height: cardFrame.height)
+    }
+}

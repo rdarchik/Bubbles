@@ -348,14 +348,37 @@ final class ChatListV2PageData {
         } else {
             contacts = .single([])
         }
-        let extras = combineLatest(sideListParentPeer, displayArchiveIntro, contacts)
+        // Bubbles: the account's own card over the root list's chats (Settings ▸ Bubbles ▸ My Card Above Chats).
+        let myCardPeer: Signal<EnginePeer?, NoError>
+        if case .chatList(groupId: .root) = location, filter == nil, !isSideList {
+            let showsMyCard = Signal<Bool, NoError> { subscriber in
+                subscriber.putNext(BubblesTabSettings.showMyCard)
+                let observer = NotificationCenter.default.addObserver(forName: BubblesTabSettings.didChangeNotification, object: nil, queue: nil, using: { _ in
+                    subscriber.putNext(BubblesTabSettings.showMyCard)
+                })
+                return ActionDisposable {
+                    NotificationCenter.default.removeObserver(observer)
+                }
+            }
+            |> distinctUntilChanged
+            myCardPeer = showsMyCard
+            |> mapToSignal { shows -> Signal<EnginePeer?, NoError> in
+                if !shows {
+                    return .single(nil)
+                }
+                return context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: accountPeerId))
+            }
+        } else {
+            myCardPeer = .single(nil)
+        }
+        let extras = combineLatest(sideListParentPeer, displayArchiveIntro, contacts, myCardPeer)
 
         let animationHistory = ChatListV2AnimationHistory()
         let rowRefresh = ChatListV2RowRefresh<ChatListV2RowRefreshInputs>()
         let removingItemId = interactionHost.removingItemId
         self.disposable = (combineLatest(queue: self.queue, views, hideArchivedFolderByDefault, interactionHost.statePromise.get(), self.sideInsets.get(), chatListFilters, accountIsPremium, extras)
         |> map { [weak interactionHost] viewAndRequest, hideArchivedFolderByDefault, state, sideInsets, chatListFilters, isPremium, extras -> (ChatListV2PageUpdate, Request)? in
-            let (sideListParentPeer, displayArchiveIntro, contacts) = extras
+            let (sideListParentPeer, displayArchiveIntro, contacts, myCardPeer) = extras
             guard let interaction = interactionHost?.interaction else {
                 return nil
             }
@@ -403,6 +426,20 @@ final class ChatListV2PageData {
                     pageEntries.replaceSubrange(start ..< end, with: [displayEntries[start]])
                 }
             }
+            // Bubbles: the account's card is the list's first row; it stands for a header entry so `entries` and `items`
+            // stay index-aligned. Not while editing, where rows reorder.
+            var myCardItem: BubblesMyCardItem?
+            if let myCardPeer, case .chatList = mode, !state.editing, viewFilter == nil {
+                let cardItem = BubblesMyCardItem(context: context, peer: myCardPeer, presentationData: state.presentationData, action: {
+                    bubblesOpenMyProfile(context: context, peer: myCardPeer)
+                })
+                myCardItem = cardItem
+                listItems.insert(cardItem, at: 0)
+                pageEntries.insert(.HeaderEntry, at: 0)
+                if let range = pinnedGridRange {
+                    pinnedGridRange = (range.lowerBound + 1) ..< (range.upperBound + 1)
+                }
+            }
             var items: [CoreListItem] = []
             items.reserveCapacity(pageEntries.count)
             var chatIndices: [EngineChatList.Item.Index?] = []
@@ -413,8 +450,11 @@ final class ChatListV2PageData {
                     next: index + 1 < listItems.count ? listItems[index + 1].neighborDescriptor : nil
                 )
                 let entry = pageEntries[index]
-                if let pinnedGridRange, index == pinnedGridRange.lowerBound {
-                    let gridContent = BubblesPinnedGridContent(entries: Array(displayEntries[pinnedGridRange]), refreshRevision: refreshRevision)
+                if myCardItem != nil, index == 0, let myCardPeer {
+                    items.append(ListViewItemCoreListItem(identity: AnyHashable("bubblesMyCard"), content: AnyEquatable(BubblesMyCardContent(peer: myCardPeer, refreshRevision: refreshRevision)), listItem: listItems[index], neighbors: neighbors, leftInset: sideInsets.left, rightInset: sideInsets.right))
+                } else if let pinnedGridRange, index == pinnedGridRange.lowerBound {
+                    let cardShift = myCardItem != nil ? 1 : 0
+                    let gridContent = BubblesPinnedGridContent(entries: Array(displayEntries[(pinnedGridRange.lowerBound - cardShift) ..< (pinnedGridRange.upperBound - cardShift)]), refreshRevision: refreshRevision)
                     items.append(ListViewItemCoreListItem(identity: AnyHashable("bubblesPinnedGrid"), content: AnyEquatable(gridContent), listItem: listItems[index], neighbors: neighbors, leftInset: sideInsets.left, rightInset: sideInsets.right))
                 } else {
                     items.append(ListViewItemCoreListItem(identity: AnyHashable(entry.stableId), content: AnyEquatable(ChatListV2RowContent(entry: entry, refreshRevision: refreshRevision)), listItem: listItems[index], neighbors: neighbors, leftInset: sideInsets.left, rightInset: sideInsets.right))
@@ -456,7 +496,7 @@ final class ChatListV2PageData {
 
             // The pinned colour above the first row (CLN:3618-3657).
             var topFillColor: UIColor?
-            if pinnedGridRange == nil, case .chatList = mode, chatListV2ShowsPinnedTopFill(topRows: chatListV2TopRows(displayEntries), isSideList: isSideList) {
+            if pinnedGridRange == nil, myCardItem == nil, case .chatList = mode, chatListV2ShowsPinnedTopFill(topRows: chatListV2TopRows(displayEntries), isSideList: isSideList) {
                 topFillColor = state.presentationData.theme.chatList.pinnedItemBackgroundColor
             }
 
@@ -802,6 +842,25 @@ private func chatListV2NearestChatIndex(_ indices: [EngineChatList.Item.Index?],
 /// (`ChatListV2RowRefresh`). State the rows read that neither carries is laid out by the page at once
 /// (`ChatListV2PageView.setInlineNavigationLocation`).
 /// Bubbles: what the pinned grid is built from.
+private struct BubblesMyCardContent: Equatable {
+    let peer: EnginePeer
+    let refreshRevision: Int
+}
+
+/// Bubbles: opens the account's profile from its card over the chats.
+private func bubblesOpenMyProfile(context: AccountContext, peer: EnginePeer) {
+    Queue.mainQueue().async {
+        guard let navigationController = context.sharedContext.mainWindow?.viewController as? NavigationController else {
+            return
+        }
+        Task { @MainActor in
+            context.sharedContext.pushPeerInfoController(context: context, peer: peer, mode: .myProfile, push: { controller in
+                navigationController.pushViewController(controller)
+            })
+        }
+    }
+}
+
 private struct BubblesPinnedGridContent: Equatable {
     let entries: [ChatListNodeEntry]
     let refreshRevision: Int
