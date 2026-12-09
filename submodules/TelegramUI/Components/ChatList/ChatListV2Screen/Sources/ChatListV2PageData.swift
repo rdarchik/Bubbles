@@ -376,6 +376,7 @@ final class ChatListV2PageData {
         let extras = combineLatest(sideListParentPeer, displayArchiveIntro, contacts, myCardPeer)
 
         let animationHistory = ChatListV2AnimationHistory()
+        let myCardHistory = BubblesMyCardRevealHistory()
         let rowRefresh = ChatListV2RowRefresh<ChatListV2RowRefreshInputs>()
         let removingItemId = interactionHost.removingItemId
         self.disposable = (combineLatest(queue: self.queue, views, hideArchivedFolderByDefault, interactionHost.statePromise.get(), self.sideInsets.get(), chatListFilters, accountIsPremium, extras)
@@ -433,9 +434,15 @@ final class ChatListV2PageData {
             var myCardItem: BubblesMyCardItem?
             // It shows once a pull at the top reveals it, as the archive hidden by default does, and folds again when it
             // scrolls away (`ChatListV2PageView.visibleRowsMaybeChanged`).
-            let myCardShown = myCardPeer != nil && state.hiddenItemShouldBeTemporaryRevealed
-            if let myCardPeer, myCardShown, case .chatList = mode, !state.editing, viewFilter == nil {
-                let cardItem = BubblesMyCardItem(context: context, peer: myCardPeer, presentationData: state.presentationData, action: {
+            let myCardRevealed = state.hiddenItemShouldBeTemporaryRevealed
+            let myCardAvailable: Bool
+            if myCardPeer != nil, case .chatList = mode, !state.editing, viewFilter == nil {
+                myCardAvailable = true
+            } else {
+                myCardAvailable = false
+            }
+            if let myCardPeer, myCardAvailable, myCardRevealed {
+                let cardItem = BubblesMyCardItem(context: context, peer: myCardPeer, presentationData: state.presentationData, isRevealed: myCardRevealed, action: {
                     bubblesOpenMyProfile(context: context, peer: myCardPeer)
                 })
                 myCardItem = cardItem
@@ -456,7 +463,7 @@ final class ChatListV2PageData {
                 )
                 let entry = pageEntries[index]
                 if myCardItem != nil, index == 0, let myCardPeer {
-                    items.append(ListViewItemCoreListItem(identity: AnyHashable("bubblesMyCard"), content: AnyEquatable(BubblesMyCardContent(peer: myCardPeer, refreshRevision: refreshRevision)), listItem: listItems[index], neighbors: neighbors, leftInset: sideInsets.left, rightInset: sideInsets.right))
+                    items.append(ListViewItemCoreListItem(identity: AnyHashable("bubblesMyCard"), content: AnyEquatable(BubblesMyCardContent(peer: myCardPeer, isRevealed: myCardRevealed, refreshRevision: refreshRevision)), listItem: listItems[index], neighbors: neighbors, leftInset: sideInsets.left, rightInset: sideInsets.right))
                 } else if let pinnedGridRange, index == pinnedGridRange.lowerBound {
                     let cardShift = myCardItem != nil ? 1 : 0
                     let gridContent = BubblesPinnedGridContent(entries: Array(displayEntries[(pinnedGridRange.lowerBound - cardShift) ..< (pinnedGridRange.upperBound - cardShift)]), refreshRevision: refreshRevision)
@@ -494,7 +501,12 @@ final class ChatListV2PageData {
             // interactive; a new view, `.UpdateVisible` and `.FillHole` are not.
             let facts = chatListV2AnimationFacts(entries: entries, isLoading: isLoading, state: state, location: location, hidesArchiveByDefault: hideArchivedFolderByDefault)
             let isInteractive = animationHistory.list === update.list || update.type == .Generic
-            let isAnimated = chatListV2AnimatesUpdate(previous: animationHistory.facts, current: facts, removing: removingItemId.with { $0 }, isInteractive: isInteractive, folderChange: animationHistory.facts == nil ? .same : chatListV2FolderChange(from: animationHistory.filter, to: viewFilter))
+            // Bubbles: the card unfolding or folding moves the rows under it with it.
+            // The card coming in or going moves the rows under it with it.
+            let myCardState: Bool? = myCardAvailable ? (myCardItem != nil) : nil
+            let myCardChanged = myCardHistory.state != nil && myCardState != nil && myCardHistory.state != myCardState
+            myCardHistory.state = myCardState
+            let isAnimated = myCardChanged || chatListV2AnimatesUpdate(previous: animationHistory.facts, current: facts, removing: removingItemId.with { $0 }, isInteractive: isInteractive, folderChange: animationHistory.facts == nil ? .same : chatListV2FolderChange(from: animationHistory.filter, to: viewFilter))
             animationHistory.facts = facts
             animationHistory.list = update.list
             animationHistory.filter = viewFilter
@@ -506,7 +518,7 @@ final class ChatListV2PageData {
             }
 
             var pageUpdate = ChatListV2PageUpdate(items: items, entries: pageEntries, preloadItems: preloadItems, chatIndices: chatIndices, hasLater: update.list.hasLater, hasEarlier: update.list.hasEarlier, emptyState: emptyState, isAnimated: isAnimated, topFillColor: topFillColor)
-            pageUpdate.hasHiddenMyCard = myCardPeer != nil && myCardItem == nil && case_chatListRoot(mode) && !state.editing && viewFilter == nil
+            pageUpdate.hasHiddenMyCard = myCardAvailable && myCardItem == nil
             return (pageUpdate, request)
         }
         |> deliverOnMainQueue).startStrict(next: { [weak self] updateAndRequest in
@@ -849,15 +861,14 @@ private func chatListV2NearestChatIndex(_ indices: [EngineChatList.Item.Index?],
 /// (`ChatListV2RowRefresh`). State the rows read that neither carries is laid out by the page at once
 /// (`ChatListV2PageView.setInlineNavigationLocation`).
 /// Bubbles: what the pinned grid is built from.
-private func case_chatListRoot(_ mode: ChatListNodeMode) -> Bool {
-    if case .chatList = mode {
-        return true
-    }
-    return false
+/// Bubbles: whether the card was unfolded in the page's last update (nil: no card); on the page's serial queue.
+private final class BubblesMyCardRevealHistory {
+    var state: Bool?
 }
 
 private struct BubblesMyCardContent: Equatable {
     let peer: EnginePeer
+    let isRevealed: Bool
     let refreshRevision: Int
 }
 

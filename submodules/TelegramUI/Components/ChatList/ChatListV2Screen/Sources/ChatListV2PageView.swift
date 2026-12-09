@@ -198,7 +198,7 @@ final class ChatListV2PageView: UIView {
             case .GroupReferenceEntry:
                 isHiddenItemVisible = true
             case .HeaderEntry:
-                // Bubbles: the account's card, revealed by the same pull.
+                // Bubbles: the account's card, revealed by the same pull; folded, it has no height.
                 isHiddenItemVisible = true
             default:
                 break

@@ -22,26 +22,33 @@ public final class BubblesMyCardItem: ListViewItem {
     let context: AccountContext
     let peer: EnginePeer
     let presentationData: ChatListPresentationData
+    /// Folded, the card has no height and is transparent; a pull on the list reveals it, as the hidden archive.
+    let isRevealed: Bool
     let action: () -> Void
 
-    public init(context: AccountContext, peer: EnginePeer, presentationData: ChatListPresentationData, action: @escaping () -> Void) {
+    public init(context: AccountContext, peer: EnginePeer, presentationData: ChatListPresentationData, isRevealed: Bool, action: @escaping () -> Void) {
         self.context = context
         self.peer = peer
         self.presentationData = presentationData
+        self.isRevealed = isRevealed
         self.action = action
     }
 
-    static let height: CGFloat = 84.0
+    static let fullHeight: CGFloat = 84.0
+
+    var height: CGFloat {
+        return BubblesMyCardItem.fullHeight
+    }
 
     public func nodeConfiguredForParams(async: @escaping (@escaping () -> Void) -> Void, params: ListViewItemLayoutParams, synchronousLoads: Bool, neighbors: ListViewItemNeighbors, completion: @escaping (ListViewItemNode, @escaping () -> (Signal<Void, NoError>?, (ListViewItemApply) -> Void)) -> Void) {
         async {
             Queue.mainQueue().async {
                 let node = BubblesMyCardItemNode()
-                node.contentSize = CGSize(width: params.width, height: BubblesMyCardItem.height)
+                node.contentSize = CGSize(width: params.width, height: self.height)
                 node.insets = UIEdgeInsets()
                 completion(node, {
                     return (nil, { _ in
-                        node.apply(item: self, params: params, synchronousLoads: synchronousLoads)
+                        node.apply(item: self, params: params, synchronousLoads: synchronousLoads, animated: false)
                     })
                 })
             }
@@ -53,21 +60,24 @@ public final class BubblesMyCardItem: ListViewItem {
             guard let nodeValue = node() as? BubblesMyCardItemNode else {
                 return
             }
-            let layout = ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: BubblesMyCardItem.height), insets: UIEdgeInsets())
+            let layout = ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: self.height), insets: UIEdgeInsets())
             completion(layout, { _ in
-                nodeValue.apply(item: self, params: params, synchronousLoads: false)
+                nodeValue.apply(item: self, params: params, synchronousLoads: false, animated: animation.isAnimated)
             })
         }
     }
 }
 
 final class BubblesMyCardItemNode: ListViewItemNode {
+    /// Everything the card draws: it fades and settles in as the row unfolds.
+    private let contentView = UIView()
     private let backgroundView = UIView()
     private let avatarNode: AvatarNode
     private let titleNode = ImmediateTextNode()
     private let subtitleNode = ImmediateTextNode()
     private let arrowView = UIImageView()
     private var item: BubblesMyCardItem?
+    private var didAppear = false
 
     required init() {
         self.avatarNode = AvatarNode(font: avatarPlaceholderFont(size: 24.0))
@@ -83,11 +93,12 @@ final class BubblesMyCardItemNode: ListViewItemNode {
 
     override func didLoad() {
         super.didLoad()
-        self.view.addSubview(self.backgroundView)
-        self.addSubnode(self.avatarNode)
-        self.addSubnode(self.titleNode)
-        self.addSubnode(self.subtitleNode)
-        self.view.addSubview(self.arrowView)
+        self.view.addSubview(self.contentView)
+        self.contentView.addSubview(self.backgroundView)
+        self.contentView.addSubview(self.avatarNode.view)
+        self.contentView.addSubview(self.titleNode.view)
+        self.contentView.addSubview(self.subtitleNode.view)
+        self.contentView.addSubview(self.arrowView)
         let recognizer = TapLongTapOrDoubleTapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:)))
         recognizer.tapActionAtPoint = { _ in
             return .waitForSingleTap
@@ -110,15 +121,29 @@ final class BubblesMyCardItemNode: ListViewItemNode {
         }
     }
 
-    func apply(item: BubblesMyCardItem, params: ListViewItemLayoutParams, synchronousLoads: Bool) {
+    func apply(item: BubblesMyCardItem, params: ListViewItemLayoutParams, synchronousLoads: Bool, animated: Bool) {
         self.item = item
+        self.contentView.frame = CGRect(x: 0.0, y: 0.0, width: params.width, height: BubblesMyCardItem.fullHeight)
+        if !self.didAppear {
+            self.didAppear = true
+            if animated || !synchronousLoads {
+                // Comes in from under the header: fades in, settling from a little smaller and higher.
+                self.contentView.alpha = 0.0
+                self.contentView.transform = CGAffineTransform(translationX: 0.0, y: -18.0).scaledBy(x: 0.94, y: 0.94)
+                UIView.animate(withDuration: 0.45, delay: 0.0, usingSpringWithDamping: 0.88, initialSpringVelocity: 0.0, options: [.allowUserInteraction], animations: {
+                    self.contentView.alpha = 1.0
+                    self.contentView.transform = .identity
+                })
+            }
+        }
+
         let theme = item.presentationData.theme
         let strings = item.presentationData.strings
         let isRussian = strings.baseLanguageCode.hasPrefix("ru")
         let isUkrainian = strings.baseLanguageCode.hasPrefix("uk")
 
         let sideInset: CGFloat = 16.0
-        let cardFrame = CGRect(x: params.leftInset + sideInset, y: 8.0, width: params.width - params.leftInset - params.rightInset - sideInset * 2.0, height: BubblesMyCardItem.height - 16.0)
+        let cardFrame = CGRect(x: params.leftInset + sideInset, y: 8.0, width: params.width - params.leftInset - params.rightInset - sideInset * 2.0, height: BubblesMyCardItem.fullHeight - 16.0)
         self.backgroundView.frame = cardFrame
         self.backgroundView.backgroundColor = theme.overallDarkAppearance ? UIColor(rgb: 0x1c1c1e) : UIColor(rgb: 0xf2f2f7)
 
