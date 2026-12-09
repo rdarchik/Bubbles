@@ -383,10 +383,13 @@ public func bubblesReplyCountString(item: ChatMessageItem) -> String? {
 }
 
 public func bubblesReplyPreview(item: ChatMessageItem) -> BubblesReplyPreview? {
-    if item.presentationData.isPreview || item.associatedData.subject != nil {
+    return bubblesReplyPreview(message: item.content.firstMessage, context: item.context, presentationData: item.presentationData, associatedData: item.associatedData)
+}
+
+public func bubblesReplyPreview(message: EngineRawMessage, context: AccountContext, presentationData: ChatPresentationData, associatedData: ChatMessageItemAssociatedData) -> BubblesReplyPreview? {
+    if presentationData.isPreview || associatedData.subject != nil {
         return nil
     }
-    let message = item.content.firstMessage
     for attribute in message.attributes {
         guard let attribute = attribute as? ReplyMessageAttribute else {
             continue
@@ -401,7 +404,7 @@ public func bubblesReplyPreview(item: ChatMessageItem) -> BubblesReplyPreview? {
         guard let replyMessage = message.associatedMessages[attribute.messageId] else {
             return nil
         }
-        let isRussian = item.presentationData.strings.baseLanguageCode.hasPrefix("ru") || item.presentationData.strings.baseLanguageCode.hasPrefix("uk")
+        let isRussian = presentationData.strings.baseLanguageCode.hasPrefix("ru") || presentationData.strings.baseLanguageCode.hasPrefix("uk")
         var text = attribute.quote?.text ?? replyMessage.text
         if text.isEmpty {
             text = isRussian ? "Вложение" : "Attachment"
@@ -422,7 +425,7 @@ public func bubblesReplyPreview(item: ChatMessageItem) -> BubblesReplyPreview? {
             }
         }
         text = text.replacingOccurrences(of: "\n", with: " ")
-        return BubblesReplyPreview(messageId: replyMessage.id, text: text, incoming: replyMessage.effectivelyIncoming(item.context.account.peerId))
+        return BubblesReplyPreview(messageId: replyMessage.id, text: text, incoming: replyMessage.effectivelyIncoming(context.account.peerId))
     }
     return nil
 }

@@ -417,6 +417,16 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
             if !bubblesTapback.isEmpty {
                 layoutInsets.top += bubblesTapbackTopInset
             }
+            // Bubbles: a reply shows the Messages thread mark above it instead of Telegram's reply header, and a message
+            // others answered shows "N Replies ›" under it, as bubbles do.
+            let bubblesReply: BubblesReplyPreview? = item.bubbleStyle == .bubble ? bubblesReplyPreview(item: item) : nil
+            if bubblesReply != nil {
+                layoutInsets.top += bubblesReplyTopInset
+            }
+            let bubblesReplyCountText: String? = item.bubbleStyle == .bubble ? bubblesReplyCountString(item: item) : nil
+            if bubblesReplyCountText != nil {
+                layoutInsets.bottom += bubblesReplyCountHeight
+            }
             
             var deliveryFailedInset: CGFloat = 0.0
             if isFailed {
@@ -549,7 +559,7 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                 replyMarkup = nil
             }
             
-            if replyMessage != nil || replyForward != nil || replyStory != nil || replyIsLoading {
+            if bubblesReply == nil, replyMessage != nil || replyForward != nil || replyStory != nil || replyIsLoading {
                 replyInfoApply = makeReplyInfoLayout(ChatMessageReplyInfoNode.Arguments(
                     presentationData: item.presentationData,
                     strings: item.presentationData.strings,
@@ -699,7 +709,13 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                         strongSelf.interactiveVideoNode.frame = videoFrame
                         videoApply(videoLayoutData, animation)
                     }
-                    strongSelf.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: videoFrame, item: item)
+                    strongSelf.bubblesUpdateReply(preview: bubblesReply, anchorFrame: videoFrame, item: item)
+                    var bubblesReceiptAnchor = videoFrame
+                    strongSelf.bubblesUpdateReplyCount(text: bubblesReplyCountText, anchorFrame: bubblesReceiptAnchor, item: item)
+                    if bubblesReplyCountText != nil {
+                        bubblesReceiptAnchor.size.height += bubblesReplyCountHeight
+                    }
+                    strongSelf.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: bubblesReceiptAnchor, item: item)
                     strongSelf.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: videoFrame.insetBy(dx: videoFrame.width * 0.1, dy: 0.0), item: item, animation: animation)
                     
                     if currentPlaying != isPlaying {

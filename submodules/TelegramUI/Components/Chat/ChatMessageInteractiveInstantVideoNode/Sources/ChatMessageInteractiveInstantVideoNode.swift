@@ -428,7 +428,9 @@ public class ChatMessageInteractiveInstantVideoNode: ASDisplayNode {
                     }
                 }
                 
-                if replyMessage != nil || replyForward != nil || replyStory != nil || replyIsLoading {
+                // Bubbles: a reply shows the Messages thread mark (drawn by the item) instead of the reply header.
+                let bubblesHasThreadMark = item.associatedData.subject == nil && !item.presentationData.isPreview && bubblesReplyPreview(message: item.message, context: item.context, presentationData: item.presentationData, associatedData: item.associatedData) != nil
+                if !bubblesHasThreadMark, replyMessage != nil || replyForward != nil || replyStory != nil || replyIsLoading {
                     if case let .replyThread(replyThreadMessage) = item.chatLocation, Int32(clamping: replyThreadMessage.threadId) == replyMessage?.id.id {
                     } else {
                         replyInfoApply = makeReplyInfoLayout(ChatMessageReplyInfoNode.Arguments(

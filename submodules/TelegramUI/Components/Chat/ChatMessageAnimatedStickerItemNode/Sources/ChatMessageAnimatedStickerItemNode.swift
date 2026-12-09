@@ -1145,6 +1145,16 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
             if !bubblesTapback.isEmpty {
                 layoutInsets.top += bubblesTapbackTopInset
             }
+            // Bubbles: a reply shows the Messages thread mark above it instead of Telegram's reply header, and a message
+            // others answered shows "N Replies ›" under it, as bubbles do.
+            let bubblesReply: BubblesReplyPreview? = item.bubbleStyle == .bubble ? bubblesReplyPreview(item: item) : nil
+            if bubblesReply != nil {
+                layoutInsets.top += bubblesReplyTopInset
+            }
+            let bubblesReplyCountText: String? = item.bubbleStyle == .bubble ? bubblesReplyCountString(item: item) : nil
+            if bubblesReplyCountText != nil {
+                layoutInsets.bottom += bubblesReplyCountHeight
+            }
             
             var deliveryFailedInset: CGFloat = 0.0
             if isFailed {
@@ -1336,7 +1346,7 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                 replyMarkup = nil
             }
             
-            var hasReply = replyMessage != nil || replyForward != nil || replyStory != nil || replyIsLoading
+            var hasReply = bubblesReply == nil && (replyMessage != nil || replyForward != nil || replyStory != nil || replyIsLoading)
             if case let .peer(peerId) = item.chatLocation, (peerId == replyMessage?.id.peerId || item.message.threadId == 1), let peer = item.message.peers[item.message.id.peerId], peer.isForumOrMonoForum, item.message.associatedThreadInfo != nil {
                 if let threadId = item.message.threadId, let replyMessage = replyMessage, Int64(replyMessage.id.id) == threadId {
                     hasReply = false
@@ -1790,7 +1800,14 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                     animation.animator.updateFrame(layer: strongSelf.imageNode.layer, frame: updatedContentFrame, completion: nil)
                     
                     strongSelf.contextSourceNode.contentRect = contextContentFrame
-                    strongSelf.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: updatedContentFrame, item: item)
+                    // A sticker's picture rarely reaches the top of its frame: the mark sits a little lower, near the art.
+                    strongSelf.bubblesUpdateReply(preview: bubblesReply, anchorFrame: updatedContentFrame.insetBy(dx: 0.0, dy: updatedContentFrame.height * 0.08), item: item)
+                    var bubblesReceiptAnchor = updatedContentFrame
+                    strongSelf.bubblesUpdateReplyCount(text: bubblesReplyCountText, anchorFrame: bubblesReceiptAnchor, item: item)
+                    if bubblesReplyCountText != nil {
+                        bubblesReceiptAnchor.size.height += bubblesReplyCountHeight
+                    }
+                    strongSelf.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: bubblesReceiptAnchor, item: item)
                     strongSelf.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: updatedContentFrame, item: item, animation: animation)
                     strongSelf.containerNode.targetNodeForActivationProgressContentRect = strongSelf.contextSourceNode.contentRect
                     

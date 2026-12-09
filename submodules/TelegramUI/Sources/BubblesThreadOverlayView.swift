@@ -12,7 +12,7 @@ import PhotoResources
 
 /// Bubbles: the Messages reply thread screen — the chat blurred away, and over it only the thread: the message it
 /// started from and every reply to it (and to those replies), in order, with a Reply button under them.
-final class BubblesThreadOverlayView: UIView {
+final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
     struct Entry {
         let id: EngineMessage.Id
         let text: String
@@ -56,6 +56,10 @@ final class BubblesThreadOverlayView: UIView {
     private let titleLabel = UILabel()
     private let replyButton = UIButton(type: .system)
     private var bubbleViews: [UIView] = []
+    /// The arrow that shows behind a message swiped to the right, to reply to it.
+    private let replyArrowView = UIImageView()
+    private var swipeReachedThreshold = false
+    private let swipeThreshold: CGFloat = 56.0
     private let entries: [Entry]
     private let theme: PresentationTheme
     private let context: AccountContext?
@@ -173,9 +177,21 @@ final class BubblesThreadOverlayView: UIView {
 
             let tap = UITapGestureRecognizer(target: self, action: #selector(self.bubbleTapped(_:)))
             view.addGestureRecognizer(tap)
+            // A swipe to the right replies to this message, as in the chat.
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(self.bubblePanned(_:)))
+            pan.delegate = self
+            view.addGestureRecognizer(pan)
             self.scrollView.addSubview(view)
             self.bubbleViews.append(view)
         }
+
+        let arrowConfig = UIImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold)
+        self.replyArrowView.image = UIImage(systemName: "arrowshape.turn.up.left.fill", withConfiguration: arrowConfig)?.withRenderingMode(.alwaysTemplate)
+        self.replyArrowView.tintColor = theme.list.itemSecondaryTextColor
+        self.replyArrowView.contentMode = .center
+        self.replyArrowView.alpha = 0.0
+        self.replyArrowView.isUserInteractionEnabled = false
+        self.scrollView.addSubview(self.replyArrowView)
 
         let accent = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? theme.list.itemAccentColor
         self.replyButton.setTitle(isRussian ? "Ответить" : "Reply", for: .normal)
@@ -200,6 +216,53 @@ final class BubblesThreadOverlayView: UIView {
             return
         }
         self.messageTapped?(self.entries[index].id)
+    }
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan.view !== self.scrollView else {
+            return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        }
+        // Only a mostly horizontal swipe to the right: vertical drags keep scrolling the thread.
+        let velocity = pan.velocity(in: pan.view)
+        return velocity.x > 0.0 && abs(velocity.x) > abs(velocity.y) * 1.5
+    }
+
+    @objc private func bubblePanned(_ recognizer: UIPanGestureRecognizer) {
+        guard let view = recognizer.view, let index = self.bubbleViews.firstIndex(of: view) else {
+            return
+        }
+        let translation = max(0.0, recognizer.translation(in: self).x)
+        // Follows the finger up to the threshold, then resists.
+        let offset = translation <= self.swipeThreshold ? translation : self.swipeThreshold + (translation - self.swipeThreshold) * 0.25
+        switch recognizer.state {
+        case .began, .changed:
+            view.transform = CGAffineTransform(translationX: offset, y: 0.0)
+            let arrowSize = CGSize(width: 28.0, height: 28.0)
+            self.replyArrowView.frame = CGRect(x: view.frame.minX - offset / 2.0 - arrowSize.width / 2.0, y: view.center.y - arrowSize.height / 2.0, width: arrowSize.width, height: arrowSize.height)
+            let progress = min(1.0, offset / self.swipeThreshold)
+            self.replyArrowView.alpha = progress
+            let reached = offset >= self.swipeThreshold
+            if reached != self.swipeReachedThreshold {
+                self.swipeReachedThreshold = reached
+                if reached {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                }
+                UIView.animate(withDuration: 0.15, animations: {
+                    self.replyArrowView.transform = reached ? CGAffineTransform(scaleX: 1.2, y: 1.2) : .identity
+                })
+            }
+        default:
+            let reply = recognizer.state == .ended && self.swipeReachedThreshold
+            self.swipeReachedThreshold = false
+            UIView.animate(withDuration: 0.35, delay: 0.0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.0, options: [.allowUserInteraction], animations: {
+                view.transform = .identity
+                self.replyArrowView.alpha = 0.0
+                self.replyArrowView.transform = .identity
+            })
+            if reply {
+                self.replyTapped?(self.entries[index].id)
+            }
+        }
     }
 
     @objc private func backgroundTapped(_ recognizer: UITapGestureRecognizer) {
