@@ -197,9 +197,16 @@ final class ChatListV2PageView: UIView {
                 }
             case .GroupReferenceEntry:
                 isHiddenItemVisible = true
+            case .HeaderEntry:
+                // Bubbles: the account's card, revealed by the same pull.
+                isHiddenItemVisible = true
             default:
                 break
             }
+        }
+        if self.data.current?.hasHiddenMyCard == true {
+            // Bubbles: the card's reveal is on its way to the page's data; nothing to fold yet.
+            isHiddenItemVisible = true
         }
         if !isHiddenItemVisible && host.currentState.hiddenItemShouldBeTemporaryRevealed {
             host.updateState { state in
@@ -219,6 +226,9 @@ final class ChatListV2PageView: UIView {
     func hasItemsToBeRevealed() -> Bool {
         if self.data.interactionHost.currentState.hiddenItemShouldBeTemporaryRevealed {
             return false
+        }
+        if self.data.current?.hasHiddenMyCard == true {
+            return true
         }
         return self.loadedRows().contains(where: { row in
             switch row.entry {

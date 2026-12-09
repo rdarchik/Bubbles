@@ -32,6 +32,8 @@ struct ChatListV2PageUpdate {
     let isAnimated: Bool
     /// The colour above the first row (`chatListV2ShowsPinnedTopFill`); nil: none.
     let topFillColor: UIColor?
+    /// Bubbles: the account's card is on but folded away until the list is pulled down (`revealScrollHiddenItem`).
+    var hasHiddenMyCard: Bool = false
 }
 
 /// The top rows as the pinned colour above the first row reads them (CLN:3620-3650).
@@ -429,7 +431,10 @@ final class ChatListV2PageData {
             // Bubbles: the account's card is the list's first row; it stands for a header entry so `entries` and `items`
             // stay index-aligned. Not while editing, where rows reorder.
             var myCardItem: BubblesMyCardItem?
-            if let myCardPeer, case .chatList = mode, !state.editing, viewFilter == nil {
+            // It shows once a pull at the top reveals it, as the archive hidden by default does, and folds again when it
+            // scrolls away (`ChatListV2PageView.visibleRowsMaybeChanged`).
+            let myCardShown = myCardPeer != nil && state.hiddenItemShouldBeTemporaryRevealed
+            if let myCardPeer, myCardShown, case .chatList = mode, !state.editing, viewFilter == nil {
                 let cardItem = BubblesMyCardItem(context: context, peer: myCardPeer, presentationData: state.presentationData, action: {
                     bubblesOpenMyProfile(context: context, peer: myCardPeer)
                 })
@@ -500,7 +505,9 @@ final class ChatListV2PageData {
                 topFillColor = state.presentationData.theme.chatList.pinnedItemBackgroundColor
             }
 
-            return (ChatListV2PageUpdate(items: items, entries: pageEntries, preloadItems: preloadItems, chatIndices: chatIndices, hasLater: update.list.hasLater, hasEarlier: update.list.hasEarlier, emptyState: emptyState, isAnimated: isAnimated, topFillColor: topFillColor), request)
+            var pageUpdate = ChatListV2PageUpdate(items: items, entries: pageEntries, preloadItems: preloadItems, chatIndices: chatIndices, hasLater: update.list.hasLater, hasEarlier: update.list.hasEarlier, emptyState: emptyState, isAnimated: isAnimated, topFillColor: topFillColor)
+            pageUpdate.hasHiddenMyCard = myCardPeer != nil && myCardItem == nil && case_chatListRoot(mode) && !state.editing && viewFilter == nil
+            return (pageUpdate, request)
         }
         |> deliverOnMainQueue).startStrict(next: { [weak self] updateAndRequest in
             guard let self, let (update, request) = updateAndRequest else {
@@ -842,6 +849,13 @@ private func chatListV2NearestChatIndex(_ indices: [EngineChatList.Item.Index?],
 /// (`ChatListV2RowRefresh`). State the rows read that neither carries is laid out by the page at once
 /// (`ChatListV2PageView.setInlineNavigationLocation`).
 /// Bubbles: what the pinned grid is built from.
+private func case_chatListRoot(_ mode: ChatListNodeMode) -> Bool {
+    if case .chatList = mode {
+        return true
+    }
+    return false
+}
+
 private struct BubblesMyCardContent: Equatable {
     let peer: EnginePeer
     let refreshRevision: Int
