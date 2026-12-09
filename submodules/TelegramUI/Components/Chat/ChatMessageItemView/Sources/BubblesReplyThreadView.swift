@@ -3,13 +3,15 @@ import UIKit
 import Display
 import AsyncDisplayKit
 import TelegramCore
+import TextNodeWithEntities
 
 /// Bubbles: a Messages reply in the conversation — the start of the message it answers, faded, above the reply, and a
 /// line rising from the reply's corner on its tail side that bends into the faded original. Tapping either opens the
 /// thread.
 final class BubblesReplyThreadView: UIView {
     private let ghostView = UIView()
-    private let label = UILabel()
+    /// The original's text, premium emoji included.
+    let textNode = ImmediateTextNodeWithEntities()
     /// A small preview of the original's photo or video, at the start of the faded original.
     let thumbnailNode = TransformImageNode()
     var thumbnailMediaId: EngineMedia.Id?
@@ -29,8 +31,11 @@ final class BubblesReplyThreadView: UIView {
         self.ghostView.layer.cornerRadius = BubblesReplyThreadView.ghostHeight / 2.0
         self.ghostView.layer.cornerCurve = .continuous
         self.addSubview(self.ghostView)
-        self.label.lineBreakMode = .byTruncatingTail
-        self.ghostView.addSubview(self.label)
+        self.textNode.maximumNumberOfLines = 1
+        self.textNode.truncationType = .end
+        self.textNode.displaysAsynchronously = false
+        self.textNode.isUserInteractionEnabled = false
+        self.ghostView.addSubnode(self.textNode)
         self.thumbnailNode.view.layer.cornerRadius = 5.0
         self.thumbnailNode.view.clipsToBounds = true
         self.thumbnailNode.view.isHidden = true
@@ -57,8 +62,10 @@ final class BubblesReplyThreadView: UIView {
 
     /// Lays the thread out in the parent's space above `bubbleFrame` (the reply's bubble). `gap` is the space between
     /// the faded original and the bubble; the original runs no further than `minX`...`maxX`.
-    func update(text: String, thumbnailDimensions: CGSize?, originalIncoming: Bool, replyIncoming: Bool, bubbleFrame: CGRect, gap: CGFloat, minX: CGFloat, maxX: CGFloat, fillColor: UIColor, textColor: UIColor, lineColor: UIColor) {
-        self.label.attributedText = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 14.0), .foregroundColor: textColor])
+    func update(text: NSAttributedString, textArguments: TextNodeWithEntities.Arguments?, thumbnailDimensions: CGSize?, originalIncoming: Bool, replyIncoming: Bool, bubbleFrame: CGRect, gap: CGFloat, minX: CGFloat, maxX: CGFloat, fillColor: UIColor, textColor: UIColor, lineColor: UIColor) {
+        self.textNode.attributedText = text
+        self.textNode.arguments = textArguments
+        self.textNode.visibility = true
         let height = BubblesReplyThreadView.ghostHeight
         let horizontalInset: CGFloat = 12.0
         let thumbnailSide: CGFloat = height - 6.0
@@ -70,7 +77,7 @@ final class BubblesReplyThreadView: UIView {
         let ghostSpacing: CGFloat = radius + 3.0
         let available = replyIncoming ? maxX - (lineX + ghostSpacing) : (lineX - ghostSpacing) - minX
         let maxWidth = max(60.0, min(available, 260.0))
-        let textSize = self.label.sizeThatFits(CGSize(width: maxWidth - horizontalInset - leadingInset, height: 20.0))
+        let textSize = self.textNode.updateLayout(CGSize(width: maxWidth - horizontalInset - leadingInset, height: 20.0))
         let ghostWidth = min(maxWidth, ceil(textSize.width) + horizontalInset + leadingInset)
         let ghostY = bubbleFrame.minY - gap - height
         let ghostX = replyIncoming ? lineX + ghostSpacing : lineX - ghostSpacing - ghostWidth
@@ -81,7 +88,7 @@ final class BubblesReplyThreadView: UIView {
         self.frame = bounds
         self.ghostView.frame = ghostFrame.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
         self.ghostView.backgroundColor = fillColor
-        self.label.frame = CGRect(x: leadingInset, y: floor((height - ceil(textSize.height)) / 2.0), width: ghostWidth - horizontalInset - leadingInset, height: ceil(textSize.height))
+        self.textNode.frame = CGRect(x: leadingInset, y: floor((height - ceil(textSize.height)) / 2.0), width: ceil(textSize.width), height: ceil(textSize.height))
         if let dimensions = thumbnailDimensions, dimensions.width > 0.0, dimensions.height > 0.0 {
             let side = CGSize(width: thumbnailSide, height: thumbnailSide)
             self.thumbnailNode.view.isHidden = false

@@ -346,6 +346,8 @@ public func bubblesTapbackReactions(item: ChatMessageItem) -> [MessageReaction] 
 public struct BubblesReplyPreview: Equatable {
     public let messageId: EngineMessage.Id
     public let text: String
+    /// The original's premium emoji in `text`, so the faded original shows them as they are.
+    public let entities: [MessageTextEntity]
     public let incoming: Bool
 }
 
@@ -406,6 +408,13 @@ public func bubblesReplyPreview(message: EngineRawMessage, context: AccountConte
         }
         let isRussian = presentationData.strings.baseLanguageCode.hasPrefix("ru") || presentationData.strings.baseLanguageCode.hasPrefix("uk")
         var text = attribute.quote?.text ?? replyMessage.text
+        var entities: [MessageTextEntity] = attribute.quote != nil ? (attribute.quote?.entities ?? []) : (replyMessage.textEntitiesAttribute?.entities ?? [])
+        entities = entities.filter { entity in
+            if case .CustomEmoji = entity.type {
+                return true
+            }
+            return false
+        }
         if text.isEmpty {
             text = isRussian ? "Вложение" : "Attachment"
             for media in replyMessage.media {
@@ -425,7 +434,7 @@ public func bubblesReplyPreview(message: EngineRawMessage, context: AccountConte
             }
         }
         text = text.replacingOccurrences(of: "\n", with: " ")
-        return BubblesReplyPreview(messageId: replyMessage.id, text: text, incoming: replyMessage.effectivelyIncoming(context.account.peerId))
+        return BubblesReplyPreview(messageId: replyMessage.id, text: text, entities: entities, incoming: replyMessage.effectivelyIncoming(context.account.peerId))
     }
     return nil
 }

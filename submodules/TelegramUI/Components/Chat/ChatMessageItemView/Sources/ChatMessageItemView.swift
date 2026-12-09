@@ -18,6 +18,7 @@ import ChatMessageTransitionNode
 import AnimatedStickerNode
 import TelegramAnimatedStickerNode
 import UrlEscaping
+import TextNodeWithEntities
 
 public func chatMessageItemLayoutConstants(_ constants: (ChatMessageItemLayoutConstants, ChatMessageItemLayoutConstants), params: ListViewItemLayoutParams, presentationData: ChatPresentationData) -> ChatMessageItemLayoutConstants {
     var result: ChatMessageItemLayoutConstants
@@ -989,7 +990,17 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         }
         view.thumbnailMediaId = thumbnailMediaId
         let lineColor = theme.list.itemSecondaryTextColor.withAlphaComponent(0.55)
-        view.update(text: preview.text, thumbnailDimensions: thumbnailDimensions, originalIncoming: preview.incoming, replyIncoming: replyIncoming, bubbleFrame: anchorFrame, gap: bubblesReplyGap, minX: minX, maxX: maxX, fillColor: bubbleColor.withAlphaComponent(0.5), textColor: theme.list.itemPrimaryTextColor.withAlphaComponent(0.6), lineColor: lineColor)
+        // The original's text with its premium emoji, drawn as Telegram's reply header draws them.
+        let textColor = theme.list.itemPrimaryTextColor.withAlphaComponent(0.6)
+        let textFont = Font.regular(14.0)
+        let attributedText: NSAttributedString
+        if !preview.entities.isEmpty {
+            attributedText = stringWithAppliedEntities(preview.text, entities: preview.entities, baseColor: textColor, linkColor: textColor, baseFont: textFont, linkFont: textFont, boldFont: textFont, italicFont: textFont, boldItalicFont: textFont, fixedFont: textFont, blockQuoteFont: textFont, underlineLinks: false, message: item.message.associatedMessages[preview.messageId])
+        } else {
+            attributedText = NSAttributedString(string: preview.text, font: textFont, textColor: textColor)
+        }
+        let textArguments = TextNodeWithEntities.Arguments(context: item.context, cache: item.controllerInteraction.presentationContext.animationCache, renderer: item.controllerInteraction.presentationContext.animationRenderer, placeholderColor: textColor.withAlphaComponent(0.2), attemptSynchronous: false)
+        view.update(text: attributedText, textArguments: textArguments, thumbnailDimensions: thumbnailDimensions, originalIncoming: preview.incoming, replyIncoming: replyIncoming, bubbleFrame: anchorFrame, gap: bubblesReplyGap, minX: minX, maxX: maxX, fillColor: bubbleColor.withAlphaComponent(0.5), textColor: textColor, lineColor: lineColor)
     }
 
     private var bubblesReplyCountView: BubblesReplyCountView?
