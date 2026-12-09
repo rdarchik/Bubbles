@@ -160,6 +160,10 @@ typedef enum {
 
 
 @implementation RMIntroViewController
+{
+    // Bubbles: the arm64 simulator has no GL intro, so the logo is shown as a still picture there.
+    UIView *_bubblesSimulatorLogoView;
+}
 
 - (instancetype)initWithBackgroundColor:(UIColor *)backgroundColor primaryColor:(UIColor *)primaryColor buttonColor:(UIColor *)buttonColor accentColor:(UIColor *)accentColor regularDotColor:(UIColor *)regularDotColor highlightedDotColor:(UIColor *)highlightedDotColor suggestedLocalizationSignal:(SSignal *)suggestedLocalizationSignal
 {
@@ -364,6 +368,23 @@ typedef enum {
     }
 #else
 #if TARGET_OS_SIMULATOR && defined(__aarch64__)
+    // Bubbles: no GL here, so the logo's textures (the Bubbles mark) are laid out as images where the GL view would be.
+    if (_bubblesSimulatorLogoView == nil) {
+        CGFloat logoSize = 200;
+        _bubblesSimulatorLogoView = [[UIView alloc] initWithFrame:CGRectMake(self.view.bounds.size.width / 2 - logoSize / 2, 50, logoSize, logoSize)];
+        _bubblesSimulatorLogoView.userInteractionEnabled = false;
+        UIImageView *sphereView = [[UIImageView alloc] initWithFrame:_bubblesSimulatorLogoView.bounds];
+        sphereView.image = [UIImage imageNamed:@"telegram_sphere.png"];
+        sphereView.contentMode = UIViewContentModeScaleAspectFit;
+        [_bubblesSimulatorLogoView addSubview:sphereView];
+        CGFloat markWidth = floor(logoSize * 0.41);
+        CGFloat markHeight = floor(markWidth * 74.0 / 82.0);
+        UIImageView *markView = [[UIImageView alloc] initWithFrame:CGRectMake(floor((logoSize - markWidth) / 2.0), floor((logoSize - markHeight) / 2.0), markWidth, markHeight)];
+        markView.image = [UIImage imageNamed:@"telegram_plane1.png"];
+        markView.contentMode = UIViewContentModeScaleAspectFit;
+        [_bubblesSimulatorLogoView addSubview:markView];
+        [self.view addSubview:_bubblesSimulatorLogoView];
+    }
     return;
 #endif
     
@@ -660,6 +681,12 @@ typedef enum {
     
     _pageControl.frame = CGRectMake(0, pageControlY, self.view.bounds.size.width, 7);
     _glkView.frame = CGRectChangedOriginY(_glkView.frame, glViewY - statusBarHeight);
+    if (_bubblesSimulatorLogoView != nil) {
+        CGRect logoFrame = _bubblesSimulatorLogoView.frame;
+        logoFrame.origin.x = floor((self.view.bounds.size.width - logoFrame.size.width) / 2.0);
+        logoFrame.origin.y = glViewY - statusBarHeight;
+        _bubblesSimulatorLogoView.frame = logoFrame;
+    }
     
     CGFloat startButtonWidth = MIN(430.0 - 48.0, self.view.bounds.size.width - 48.0f);
     UIView *startButton = self.createStartButton(startButtonWidth);
