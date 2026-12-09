@@ -349,8 +349,8 @@ public struct BubblesReplyPreview: Equatable {
     public let incoming: Bool
 }
 
-/// Bubbles: the room the thread mark takes above a reply.
-public let bubblesReplyTopInset: CGFloat = 18.0
+/// Bubbles: the room the faded original and its line take above a reply.
+public let bubblesReplyTopInset: CGFloat = 38.0
 
 /// Bubbles: the room "N Replies ›" takes under a message others answered.
 public let bubblesReplyCountHeight: CGFloat = 20.0

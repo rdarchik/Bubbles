@@ -1,15 +1,22 @@
 import Foundation
 import UIKit
 import Display
+import AsyncDisplayKit
+import TelegramCore
 
-/// Bubbles: the mark Messages puts above a reply in the conversation — a short line rising from the bubble's corner on
-/// its tail side and bending towards the middle, as the end of a thread. Tapping it opens the thread.
+/// Bubbles: a Messages reply in the conversation — the start of the message it answers, faded, above the reply, and a
+/// line rising from the reply's corner on its tail side that bends into the faded original. Tapping either opens the
+/// thread.
 final class BubblesReplyThreadView: UIView {
+    private let ghostView = UIView()
+    private let label = UILabel()
+    /// A small preview of the original's photo or video, at the start of the faded original.
+    let thumbnailNode = TransformImageNode()
+    var thumbnailMediaId: EngineMedia.Id?
     private let lineLayer = CAShapeLayer()
     var action: (() -> Void)?
 
-    static let hookWidth: CGFloat = 34.0
-    static let hookHeight: CGFloat = 12.0
+    static let ghostHeight: CGFloat = 26.0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -18,6 +25,16 @@ final class BubblesReplyThreadView: UIView {
         self.lineLayer.lineWidth = 3.0
         self.lineLayer.lineCap = .round
         self.layer.addSublayer(self.lineLayer)
+
+        self.ghostView.layer.cornerRadius = BubblesReplyThreadView.ghostHeight / 2.0
+        self.ghostView.layer.cornerCurve = .continuous
+        self.addSubview(self.ghostView)
+        self.label.lineBreakMode = .byTruncatingTail
+        self.ghostView.addSubview(self.label)
+        self.thumbnailNode.view.layer.cornerRadius = 5.0
+        self.thumbnailNode.view.clipsToBounds = true
+        self.thumbnailNode.view.isHidden = true
+        self.ghostView.addSubview(self.thumbnailNode.view)
 
         self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapped)))
     }
@@ -31,43 +48,74 @@ final class BubblesReplyThreadView: UIView {
     }
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        // A thin line is hard to hit: the area around it takes taps too.
-        return self.bounds.insetBy(dx: -10.0, dy: -10.0).contains(point)
+        // The faded original and the line take taps; the reply's bubble under them keeps its own.
+        if self.ghostView.frame.insetBy(dx: -4.0, dy: -4.0).contains(point) {
+            return true
+        }
+        return self.lineLayer.path.flatMap { $0.boundingBox.insetBy(dx: -10.0, dy: -6.0).contains(point) } ?? false
     }
 
-    /// Lays the mark out above `bubbleFrame` (in the parent's space), `gap` over its top, on the tail side.
-    func update(incoming: Bool, bubbleFrame: CGRect, gap: CGFloat, lineColor: UIColor) {
-        let width = BubblesReplyThreadView.hookWidth
-        let height = BubblesReplyThreadView.hookHeight
-        let inset: CGFloat = 14.0
-        let x = incoming ? bubbleFrame.minX + inset : bubbleFrame.maxX - inset - width
-        let frame = CGRect(x: x, y: bubbleFrame.minY - gap - height, width: width, height: height)
-        self.frame = frame
+    /// Lays the thread out in the parent's space above `bubbleFrame` (the reply's bubble). `gap` is the space between
+    /// the faded original and the bubble; the original runs no further than `minX`...`maxX`.
+    func update(text: String, thumbnailDimensions: CGSize?, originalIncoming: Bool, replyIncoming: Bool, bubbleFrame: CGRect, gap: CGFloat, minX: CGFloat, maxX: CGFloat, fillColor: UIColor, textColor: UIColor, lineColor: UIColor) {
+        self.label.attributedText = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 14.0), .foregroundColor: textColor])
+        let height = BubblesReplyThreadView.ghostHeight
+        let horizontalInset: CGFloat = 12.0
+        let thumbnailSide: CGFloat = height - 6.0
+        let leadingInset: CGFloat = thumbnailDimensions != nil ? 3.0 + thumbnailSide + 6.0 : horizontalInset
 
-        // Up from the bottom at the outer end, round the corner, then along towards the chat's middle.
-        let lineWidth = self.lineLayer.lineWidth
-        let half = lineWidth / 2.0
-        let radius: CGFloat = height - lineWidth
-        let path = UIBezierPath()
-        if incoming {
-            path.move(to: CGPoint(x: half, y: height - half))
-            path.addLine(to: CGPoint(x: half, y: half + radius))
-            path.addQuadCurve(to: CGPoint(x: half + radius, y: half), controlPoint: CGPoint(x: half, y: half))
-            path.addLine(to: CGPoint(x: width - half, y: half))
+        // The line's upright, on the reply's tail side, and the original just past its bend.
+        let lineX = replyIncoming ? bubbleFrame.minX + 14.0 : bubbleFrame.maxX - 14.0
+        let radius: CGFloat = 9.0
+        let ghostSpacing: CGFloat = radius + 3.0
+        let available = replyIncoming ? maxX - (lineX + ghostSpacing) : (lineX - ghostSpacing) - minX
+        let maxWidth = max(60.0, min(available, 260.0))
+        let textSize = self.label.sizeThatFits(CGSize(width: maxWidth - horizontalInset - leadingInset, height: 20.0))
+        let ghostWidth = min(maxWidth, ceil(textSize.width) + horizontalInset + leadingInset)
+        let ghostY = bubbleFrame.minY - gap - height
+        let ghostX = replyIncoming ? lineX + ghostSpacing : lineX - ghostSpacing - ghostWidth
+        let ghostFrame = CGRect(x: ghostX, y: ghostY, width: ghostWidth, height: height)
+
+        let lineTop = CGRect(x: lineX - 2.0, y: ghostFrame.midY - 2.0, width: 4.0, height: 4.0)
+        let bounds = ghostFrame.union(lineTop).union(CGRect(x: lineX - 2.0, y: bubbleFrame.minY - 3.0, width: 4.0, height: 1.0))
+        self.frame = bounds
+        self.ghostView.frame = ghostFrame.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+        self.ghostView.backgroundColor = fillColor
+        self.label.frame = CGRect(x: leadingInset, y: floor((height - ceil(textSize.height)) / 2.0), width: ghostWidth - horizontalInset - leadingInset, height: ceil(textSize.height))
+        if let dimensions = thumbnailDimensions, dimensions.width > 0.0, dimensions.height > 0.0 {
+            let side = CGSize(width: thumbnailSide, height: thumbnailSide)
+            self.thumbnailNode.view.isHidden = false
+            self.thumbnailNode.frame = CGRect(x: 3.0, y: 3.0, width: thumbnailSide, height: thumbnailSide)
+            self.thumbnailNode.asyncLayout()(TransformImageArguments(corners: ImageCorners(), imageSize: dimensions.aspectFilled(side), boundingSize: side, intrinsicInsets: UIEdgeInsets()))()
+            self.ghostView.layer.cornerRadius = 8.0
         } else {
-            path.move(to: CGPoint(x: width - half, y: height - half))
-            path.addLine(to: CGPoint(x: width - half, y: half + radius))
-            path.addQuadCurve(to: CGPoint(x: width - half - radius, y: half), controlPoint: CGPoint(x: width - half, y: half))
-            path.addLine(to: CGPoint(x: half, y: half))
+            self.thumbnailNode.view.isHidden = true
+            self.ghostView.layer.cornerRadius = height / 2.0
         }
-        self.lineLayer.frame = CGRect(origin: .zero, size: frame.size)
+
+        // Up from just over the reply's top, round the bend, and into the faded original's side.
+        let ghost = self.ghostView.frame
+        let x = lineX - bounds.minX
+        let bottom = bubbleFrame.minY - 3.0 - bounds.minY
+        let midY = ghost.midY
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: x, y: bottom))
+        path.addLine(to: CGPoint(x: x, y: midY + radius))
+        if replyIncoming {
+            path.addQuadCurve(to: CGPoint(x: x + radius, y: midY), controlPoint: CGPoint(x: x, y: midY))
+            path.addLine(to: CGPoint(x: ghost.minX - 1.0, y: midY))
+        } else {
+            path.addQuadCurve(to: CGPoint(x: x - radius, y: midY), controlPoint: CGPoint(x: x, y: midY))
+            path.addLine(to: CGPoint(x: ghost.maxX + 1.0, y: midY))
+        }
+        self.lineLayer.frame = CGRect(origin: .zero, size: bounds.size)
         self.lineLayer.path = path.cgPath
         self.lineLayer.strokeColor = lineColor.cgColor
     }
 }
 
-/// The space between the thread mark and the reply's bubble.
-let bubblesReplyGap: CGFloat = 4.0
+/// The space between the faded original and the reply under it.
+let bubblesReplyGap: CGFloat = 8.0
 
 /// Bubbles: "1 Reply ›" under a message others answered, on its own side; tapping it opens the thread.
 final class BubblesReplyCountView: UIView {
