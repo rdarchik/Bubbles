@@ -1035,6 +1035,12 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
 
     private var bubblesEditedNode: ImmediateTextNode?
 
+    /// Bubbles: hides "Edited" and Delivered/Read under the bubble (a message snapshot without times).
+    public func bubblesSetStatusLabelsHidden(_ hidden: Bool) {
+        self.bubblesEditedNode?.isHidden = hidden
+        self.bubblesReceiptNode?.isHidden = hidden
+    }
+
     /// Bubbles: "Edited" under `anchorFrame` on the bubble's own side, in Messages' blue, or nothing when nil.
     public func bubblesUpdateEdited(text: String?, anchorFrame: CGRect, item: ChatMessageItem) {
         guard let text else {
