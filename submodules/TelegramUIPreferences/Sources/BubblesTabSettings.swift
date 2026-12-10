@@ -50,6 +50,13 @@ public enum BubblesTabSettings {
         }
     }
 
+    /// Voice messages from media: the mic button gets a third mode (after voice and video) whose press offers a
+    /// video from the gallery or a file, sent as a voice message with its sound. Off by default.
+    public static var mediaVoice: Bool {
+        get { return flag("bubbles.mediaVoice", default: false) }
+        set { setFlag("bubbles.mediaVoice", newValue) }
+    }
+
     /// Whether a swipe to the right on the chat list opens the story camera (Telegram's story swipe). Off by default;
     /// pulling the list down shows the stories row either way.
     public static var storySwipe: Bool {

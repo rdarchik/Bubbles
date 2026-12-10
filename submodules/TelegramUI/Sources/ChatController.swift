@@ -10344,7 +10344,16 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             }
         }
         
-        if updatedMode == .audio {
+        if updatedMode == .media && BubblesTabSettings.mediaVoice {
+            let lang = self.presentationData.strings.baseLanguageCode
+            if lang.hasPrefix("ru") {
+                text = "Удерживайте, чтобы выбрать видео или аудио для голосового."
+            } else if lang.hasPrefix("uk") {
+                text = "Утримуйте, щоб вибрати відео чи аудіо для голосового."
+            } else {
+                text = "Hold to pick a video or audio for a voice message."
+            }
+        } else if updatedMode == .audio || updatedMode == .media {
             if canSwitch {
                 text = self.presentationData.strings.Conversation_HoldForAudio
             } else {

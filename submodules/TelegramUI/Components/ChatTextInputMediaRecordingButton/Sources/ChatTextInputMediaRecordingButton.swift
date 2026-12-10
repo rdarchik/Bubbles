@@ -495,6 +495,9 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
             case .video:
                 self.icon = PresentationResourcesChat.chatInputPanelVideoActiveButtonImage(theme)
                 image = PresentationResourcesChat.chatInputPanelVoiceButtonImage(theme)
+            case .media:
+                self.icon = PresentationResourcesChat.chatInputPanelVoiceActiveButtonImage(theme)
+                image = PresentationResourcesChat.chatInputPanelVoiceButtonImage(theme)
         }
         
         let size = self.bounds.size
@@ -509,7 +512,7 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
         
         let animationName: String
         switch self.mode {
-            case .audio:
+            case .audio, .media:
                 animationName = "anim_videoToMic"
             case .video:
                 animationName = "anim_micToVideo"
@@ -555,6 +558,8 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
                     symbolName = "waveform"
                 case .video:
                     symbolName = "video"
+                case .media:
+                    symbolName = "music.note"
                 }
                 iconView.image = UIImage(systemName: symbolName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.0, weight: .medium))?.withRenderingMode(.alwaysTemplate)
                 let controlColor = self.theme.chat.inputPanel.inputControlColor

@@ -70,6 +70,8 @@ public final class ChatPanelInterfaceInteraction {
     /// Puts `mediaDraft` (or none) in place of the voice draft and `textState` in the field, in one update laid out on
     /// `transition`: dictation trades a voice draft for its text and back, moving its own pieces on the same transition.
     /// Set by the chat.
+    /// Bubbles: the mic button pressed in its media mode; offers a video or audio to send as a voice message.
+    public var bubblesOpenMediaVoice: ((UIView) -> Void)?
     public var replaceVoiceDraft: ((_ mediaDraft: ChatInterfaceMediaDraftState?, _ textState: ChatTextInputState, _ transition: ContainedViewLayoutTransition) -> Void)?
 
     public enum OpenSuggestPostMode {

@@ -751,6 +751,10 @@ public final class ChatTextInputActionButtonsNode: ASDisplayNode, ChatSendMessag
                 case .video:
                     self.accessibilityLabel = self.strings.VoiceOver_Chat_RecordModeVideoMessage
                     self.accessibilityHint = self.strings.VoiceOver_Chat_RecordModeVideoMessageInfo
+                case .media:
+                    // Bubbles: a voice message from a video or audio file.
+                    self.accessibilityLabel = self.strings.VoiceOver_Chat_RecordModeVoiceMessage
+                    self.accessibilityHint = nil
             }
             if self.micButton.fadeDisabled {
                 // Recording is unavailable (an active group call, restrictions): the dimmed button only explains why.

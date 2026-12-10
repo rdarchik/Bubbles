@@ -51,6 +51,7 @@ enum BubblesSettingsToggle: Int32 {
     case classicGestures
     case topSearch
     case myCard
+    case mediaVoice
 
     var value: Bool {
         switch self {
@@ -88,6 +89,8 @@ enum BubblesSettingsToggle: Int32 {
             return BubblesTabSettings.showTopSearch
         case .myCard:
             return BubblesTabSettings.showMyCard
+        case .mediaVoice:
+            return BubblesTabSettings.mediaVoice
         }
     }
 
@@ -127,6 +130,8 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTabSettings.showTopSearch = value
         case .myCard:
             BubblesTabSettings.showMyCard = value
+        case .mediaVoice:
+            BubblesTabSettings.mediaVoice = value
         }
     }
 }
@@ -317,10 +322,11 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
     entries.append(.header(next(), .voice, bubblesL(lang, "ГОЛОСОВЫЕ", "ГОЛОСОВІ", "VOICE MESSAGES")))
     toggle(.voice, .autoTranscribe, bubblesL(lang, "Авторасшифровка", "Авторозшифровка", "Auto-Transcribe"))
     toggle(.voice, .deviceMicrophone, bubblesL(lang, "Микрофон телефона", "Мікрофон телефону", "Use Device Microphone"))
+    toggle(.voice, .mediaVoice, bubblesL(lang, "Голосовые из медиа", "Голосові з медіа", "Voice from Media"))
     entries.append(.footer(next(), .voice, bubblesL(lang,
-        "Голосовые сразу превращаются в текст, без нажатия на кнопку. Расшифровка идёт на устройстве и без Premium. Языки и модели — в Данные и память ▸ Расшифровка. Микрофон телефона: голосовые и кружки записываются с него, даже когда подключены наушники.",
-        "Голосові одразу перетворюються на текст, без натискання кнопки. Розшифровка йде на пристрої та без Premium. Мови й моделі — у Дані та пам'ять ▸ Розшифровка. Мікрофон телефону: голосові й кружечки записуються з нього, навіть коли підключені навушники.",
-        "Voice messages turn into text right away, without tapping the button. It runs on this device, no Premium needed. Languages and models are in Data and Storage ▸ Transcription. Use Device Microphone: voice and video messages are recorded with it even while headphones are connected.")))
+        "Голосовые сразу превращаются в текст, без нажатия на кнопку. Расшифровка идёт на устройстве и без Premium. Языки и модели — в Данные и память ▸ Расшифровка. Микрофон телефона: голосовые и кружки записываются с него, даже когда подключены наушники. Голосовые из медиа: у кнопки микрофона появляется третий режим — удержите её и выберите видео или аудио из галереи или файлов, его звук уйдёт голосовым.",
+        "Голосові одразу перетворюються на текст, без натискання кнопки. Розшифровка йде на пристрої та без Premium. Мови й моделі — у Дані та пам'ять ▸ Розшифровка. Мікрофон телефону: голосові й кружечки записуються з нього, навіть коли підключені навушники. Голосові з медіа: у кнопки мікрофона з'являється третій режим — утримайте її та виберіть відео чи аудіо з галереї або файлів, його звук піде голосовим.",
+        "Voice messages turn into text right away, without tapping the button. It runs on this device, no Premium needed. Languages and models are in Data and Storage ▸ Transcription. Use Device Microphone: voice and video messages are recorded with it even while headphones are connected. Voice from Media: the mic button gets a third mode; hold it and pick a video or audio from the gallery or files, and its sound is sent as a voice message.")))
 
     entries.append(.header(next(), .translation, bubblesL(lang, "ПЕРЕВОД", "ПЕРЕКЛАД", "TRANSLATION")))
     toggle(.translation, .freeTranslation, bubblesL(lang, "Перевод на устройстве", "Переклад на пристрої", "On-Device Translation"))

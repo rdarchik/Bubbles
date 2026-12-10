@@ -1058,11 +1058,17 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                 }
                 strongSelf.locksRecordingOnStart = false
                 let isVideo: Bool
-                switch presentationInterfaceState.interfaceState.mediaRecordingMode {
+                switch bubblesEffectiveRecordingMode(presentationInterfaceState.interfaceState.mediaRecordingMode) {
                     case .audio:
                         isVideo = false
                     case .video:
                         isVideo = true
+                    case .media:
+                        // Bubbles: no recording; a menu offers a video or audio to send as a voice message.
+                        if let micButton = strongSelf.micButton {
+                            interfaceInteraction.bubblesOpenMediaVoice?(micButton)
+                        }
+                        return
                 }
                 interfaceInteraction.beginMediaRecording(isVideo)
             }
@@ -2980,7 +2986,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             attachmentButtonX = -8.0 - leftButtonsWidth
         }
         
-        self.mediaActionButtons.micButton.updateMode(mode: interfaceState.interfaceState.mediaRecordingMode, animated: transition.isAnimated)
+        self.mediaActionButtons.micButton.updateMode(mode: bubblesEffectiveRecordingMode(interfaceState.interfaceState.mediaRecordingMode), animated: transition.isAnimated)
         
         // The layout below reserves the send slot and scales the send button in on exactly this condition.
         let sendButtonIsLaidOut = inputHasText || hasMediaDraft || hasForward || isEditingMedia
@@ -7700,4 +7706,12 @@ extension ChatTextInputPanelNode: UIGestureRecognizerDelegate {
         }
         return textInputPanelTapDismissesInput(location: touch.location(in: self.view), controlFrames: self.emptyAreaTapControlFrames(), isRecordingMedia: self.presentationInterfaceState?.inputTextPanelState.mediaRecordingState != nil)
     }
+}
+
+/// Bubbles: the media mode only while "Voice from Media" is on; a chat left in it falls back to voice otherwise.
+private func bubblesEffectiveRecordingMode(_ mode: ChatTextInputMediaRecordingButtonMode) -> ChatTextInputMediaRecordingButtonMode {
+    if mode == .media && !BubblesTabSettings.mediaVoice {
+        return .audio
+    }
+    return mode
 }

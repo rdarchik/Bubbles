@@ -3075,6 +3075,9 @@ extension ChatControllerImpl {
                         case .audio:
                             mode = .video
                         case .video:
+                            // Bubbles: voice, video, then a voice message from media when that is on.
+                            mode = BubblesTabSettings.mediaVoice ? .media : .audio
+                        case .media:
                             mode = .audio
                     }
                     updatedMode = mode
@@ -4835,6 +4838,9 @@ extension ChatControllerImpl {
             return self
         }, statuses: ChatPanelInterfaceInteractionStatuses(editingMessage: self.editingMessage.get(), startingBot: self.startingBot.get(), unblockingPeer: self.unblockingPeer.get(), searching: self.searching.get(), loadingMessage: self.loadingMessage.get(), inlineSearch: self.performingInlineSearch.get()))
         
+        interfaceInteraction.bubblesOpenMediaVoice = { [weak self] sourceView in
+            self?.bubblesOpenMediaVoiceMenu(sourceView: sourceView)
+        }
         interfaceInteraction.replaceVoiceDraft = { [weak self] mediaDraft, textState, transition in
             guard let self else {
                 return

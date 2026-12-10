@@ -9,6 +9,8 @@ import AudioWaveform
 public enum ChatTextInputMediaRecordingButtonMode: Int32 {
     case audio = 0
     case video = 1
+    /// Bubbles: a voice message made from a video or audio file (`BubblesTabSettings.mediaVoice`).
+    case media = 2
 }
 
 public struct ChatInterfaceSelectionState: Codable, Equatable {
