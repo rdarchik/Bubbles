@@ -323,8 +323,21 @@ public final class ChatListNavigationBar: Component {
         private let bottomContentsContainer: UIView
         private var largeTitleView: UILabel?
         private var largeSubtitleView: ComponentView<Empty>?
+        // Bubbles: what the title and the folder's name showed last, to animate a folder switch.
+        private var largeSubtitleText: String?
+        private var largeTitleFontSize: CGFloat?
         
         private var tabsNode: ASDisplayNode?
+        
+        // A folder's name leaving: upwards when another name replaces it, downwards (and quicker) when none does, as
+        // the title then grows down over the place it had.
+        private static func fadeOutLargeSubtitle(_ view: UIView, replaced: Bool) {
+            let duration = replaced ? 0.2 : 0.14
+            view.layer.animateAlpha(from: view.alpha, to: 0.0, duration: duration, removeOnCompletion: false, completion: { [weak view] _ in
+                view?.removeFromSuperview()
+            })
+            view.layer.animatePosition(from: CGPoint(), to: CGPoint(x: 0.0, y: replaced ? -6.0 : 8.0), duration: duration, removeOnCompletion: false, additive: true)
+        }
         private var tabsNodeIsSearch: Bool = false
         private weak var disappearingTabsView: UIView?
         private var disappearingTabsViewSearch: Bool = false
@@ -733,7 +746,18 @@ public final class ChatListNavigationBar: Component {
                 largeTitleView.textColor = component.theme.rootController.navigationBar.primaryTextColor
                 // Bubbles: with a folder's name under it the title is a little smaller, so both fit the band.
                 let hasSubtitle = component.largeSubtitle != nil
-                largeTitleView.font = UIFont.systemFont(ofSize: hasSubtitle ? 30.0 : 34.0, weight: .bold)
+                let largeTitleFontSize: CGFloat = hasSubtitle ? 30.0 : 34.0
+                let previousLargeTitleFontSize = self.largeTitleFontSize
+                self.largeTitleFontSize = largeTitleFontSize
+                largeTitleView.font = UIFont.systemFont(ofSize: largeTitleFontSize, weight: .bold)
+                // A folder switch changes the folder's name, and the title's size when a name comes or goes. It
+                // arrives as an immediate update, so it gets an animation of its own: the title scales from its old
+                // size about its top left corner (its bounds are already the new ones), the names cross-fade.
+                let folderSwitched = (previousLargeTitleFontSize != nil && previousLargeTitleFontSize != largeTitleFontSize) || (self.largeSubtitleText != nil && self.largeSubtitleText != component.largeSubtitle)
+                let switchTransition: ComponentTransition = folderSwitched && transition.animation.isImmediate ? .spring(duration: 0.4) : transition
+                if let previousLargeTitleFontSize, previousLargeTitleFontSize != largeTitleFontSize {
+                    largeTitleView.layer.animateSpring(from: (previousLargeTitleFontSize / largeTitleFontSize) as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.4, damping: 110.0)
+                }
                 let largeTitleFold = largeTitleFoldDistance / ChatListNavigationBar.largeTitleHeight
                 let largeTitleFrame = CGRect(
                     // Bubbles: pulled down (the stories row open, or a rubber band) the title rides with the list, under the
@@ -743,18 +767,26 @@ public final class ChatListNavigationBar: Component {
                 )
                 // Its size changes at once with its font (smaller over a folder's name), never animated: a label stretches.
                 largeTitleView.bounds = CGRect(origin: CGPoint(), size: largeTitleFrame.size)
-                transition.setPosition(view: largeTitleView, position: largeTitleFrame.origin)
+                switchTransition.setPosition(view: largeTitleView, position: largeTitleFrame.origin)
                 let largeTitleAlpha: CGFloat = hasLargeTitle ? max(0.0, 1.0 - largeTitleFold * 1.6) : 0.0
                 transition.setAlpha(view: largeTitleView, alpha: largeTitleAlpha)
                 if let largeSubtitle = component.largeSubtitle {
                     // Bubbles: drawn with the folder name's premium emoji, as Telegram's folder tabs draw them.
                     let subtitle: ComponentView<Empty>
-                    if let current = self.largeSubtitleView {
+                    var subtitleIsNew = false
+                    if let current = self.largeSubtitleView, self.largeSubtitleText == largeSubtitle {
                         subtitle = current
                     } else {
+                        // Another folder: the old name fades out upwards, the new one in from below.
+                        if let previous = self.largeSubtitleView?.view {
+                            ChatListNavigationBar.View.fadeOutLargeSubtitle(previous, replaced: true)
+                        }
                         subtitle = ComponentView()
                         self.largeSubtitleView = subtitle
+                        subtitleIsNew = true
                     }
+                    let subtitleAnimates = subtitleIsNew && previousLargeTitleFontSize != nil
+                    self.largeSubtitleText = largeSubtitle
                     let subtitleFont = UIFont.systemFont(ofSize: 15.0, weight: .semibold)
                     let subtitleColor = component.theme.rootController.navigationBar.secondaryTextColor
                     let subtitleString = stringWithAppliedEntities(largeSubtitle, entities: component.largeSubtitleEntities, baseColor: subtitleColor, linkColor: subtitleColor, baseFont: subtitleFont, linkFont: subtitleFont, boldFont: subtitleFont, italicFont: subtitleFont, boldItalicFont: subtitleFont, fixedFont: subtitleFont, blockQuoteFont: subtitleFont, message: nil)
@@ -782,18 +814,30 @@ public final class ChatListNavigationBar: Component {
                         // name out of the old one's width (switching from a short folder to a long one). Only the
                         // position animates (the anchor is the top left corner).
                         subtitleView.bounds = CGRect(origin: CGPoint(), size: subtitleFrame.size)
-                        transition.setPosition(view: subtitleView, position: subtitleFrame.origin)
-                        transition.setAlpha(view: subtitleView, alpha: largeTitleAlpha)
+                        if subtitleAnimates {
+                            subtitleView.layer.position = subtitleFrame.origin
+                            subtitleView.alpha = largeTitleAlpha
+                            subtitleView.layer.animateAlpha(from: 0.0, to: largeTitleAlpha, duration: 0.25)
+                            subtitleView.layer.animateSpring(from: NSValue(cgPoint: CGPoint(x: 0.0, y: 8.0)), to: NSValue(cgPoint: CGPoint()), keyPath: "position", duration: 0.4, damping: 110.0, additive: true)
+                        } else {
+                            switchTransition.setPosition(view: subtitleView, position: subtitleFrame.origin)
+                            transition.setAlpha(view: subtitleView, alpha: largeTitleAlpha)
+                        }
                     }
                 } else if let subtitle = self.largeSubtitleView {
                     self.largeSubtitleView = nil
-                    subtitle.view?.removeFromSuperview()
+                    self.largeSubtitleText = nil
+                    if let view = subtitle.view {
+                        ChatListNavigationBar.View.fadeOutLargeSubtitle(view, replaced: false)
+                    }
                 }
             } else if let largeTitleView = self.largeTitleView {
                 self.largeTitleView = nil
+                self.largeTitleFontSize = nil
                 largeTitleView.removeFromSuperview()
                 if let subtitle = self.largeSubtitleView {
                     self.largeSubtitleView = nil
+                    self.largeSubtitleText = nil
                     subtitle.view?.removeFromSuperview()
                 }
             }
