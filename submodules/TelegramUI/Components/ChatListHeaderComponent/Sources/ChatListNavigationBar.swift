@@ -741,7 +741,9 @@ public final class ChatListNavigationBar: Component {
                     origin: CGPoint(x: component.leftInset + 20.0, y: component.statusBarHeight + 56.0 - largeTitleFoldDistance - (hasSubtitle ? 4.0 : 0.0) + max(0.0, -clippedScrollOffset)),
                     size: CGSize(width: max(0.0, currentLayout.size.width - component.leftInset - component.rightInset - 40.0), height: hasSubtitle ? 38.0 : ChatListNavigationBar.largeTitleHeight - 6.0)
                 )
-                transition.setFrameWithAdditivePosition(view: largeTitleView, frame: largeTitleFrame)
+                // Its size changes at once with its font (smaller over a folder's name), never animated: a label stretches.
+                largeTitleView.bounds = CGRect(origin: CGPoint(), size: largeTitleFrame.size)
+                transition.setPosition(view: largeTitleView, position: largeTitleFrame.origin)
                 let largeTitleAlpha: CGFloat = hasLargeTitle ? max(0.0, 1.0 - largeTitleFold * 1.6) : 0.0
                 transition.setAlpha(view: largeTitleView, alpha: largeTitleAlpha)
                 if let largeSubtitle = component.largeSubtitle {
@@ -776,7 +778,11 @@ public final class ChatListNavigationBar: Component {
                             self.contentView.insertSubview(subtitleView, aboveSubview: largeTitleView)
                         }
                         let subtitleFrame = CGRect(origin: CGPoint(x: largeTitleFrame.minX + 1.0, y: largeTitleFrame.maxY - 2.0), size: subtitleSize)
-                        transition.setFrameWithAdditivePosition(view: subtitleView, frame: subtitleFrame)
+                        // The folder's name changes at once, so its size must too: an animated size stretched the new
+                        // name out of the old one's width (switching from a short folder to a long one). Only the
+                        // position animates (the anchor is the top left corner).
+                        subtitleView.bounds = CGRect(origin: CGPoint(), size: subtitleFrame.size)
+                        transition.setPosition(view: subtitleView, position: subtitleFrame.origin)
                         transition.setAlpha(view: subtitleView, alpha: largeTitleAlpha)
                     }
                 } else if let subtitle = self.largeSubtitleView {

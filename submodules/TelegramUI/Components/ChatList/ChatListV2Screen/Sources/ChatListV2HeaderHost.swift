@@ -157,7 +157,12 @@ final class ChatListV2HeaderHost {
         default:
             storySubscriptions = self.storySubscriptions ?? EngineStorySubscriptions(accountItem: nil, items: [], hasMoreToken: nil)
         }
-        let bubblesFolderTitle = self.bubblesFolderTitle()
+        var bubblesFolderTitle = self.bubblesFolderTitle()
+        // Bubbles: while the app connects or updates, the status (Connecting…, Updating…) is the line under the large
+        // title, in place of the folder's name; the small centred title that showed it is hidden under the large one.
+        if let chatListTitle = self.model?.chatListTitle, chatListTitle.activity, self.model?.chatTitleComponent == nil, self.model?.screen?.isSideList != true {
+            bubblesFolderTitle = (chatListTitle.text, [], true)
+        }
         self.showsSearch = self.bubblesShowsSearch()
         let headerComponent = AnyComponent(ChatListNavigationBar(
                 context: self.context,

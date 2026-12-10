@@ -7,6 +7,8 @@ import TelegramCore
 import TelegramPresentationData
 import AvatarNode
 import ContextUI
+import TextFormat
+import TextNodeWithEntities
 
 /// Bubbles: the pinned chats as Messages shows its pins: a grid of large avatars with their names under them, three in a
 /// row, at the top of the list. Each tile is the pinned chat's own `ChatListItem`: a tap does what a tap on its row does
@@ -280,7 +282,8 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
     private let unreadDotNode: ASImageNode
     private let previewBubbleNode: ASDisplayNode
     private let previewTailNode: ASDisplayNode
-    private let previewTextNode: ImmediateTextNode
+    /// The preview's text, premium emoji included.
+    private let previewTextNode: ImmediateTextNodeWithEntities
     private var typingDotNodes: [ASDisplayNode] = []
     private var item: ChatListItem?
 
@@ -298,7 +301,8 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
         self.previewBubbleNode.isUserInteractionEnabled = false
         self.previewTailNode = ASDisplayNode()
         self.previewTailNode.isUserInteractionEnabled = false
-        self.previewTextNode = ImmediateTextNode()
+        self.previewTextNode = ImmediateTextNodeWithEntities()
+        self.previewTextNode.displaysAsynchronously = false
         self.previewTextNode.maximumNumberOfLines = 2
         self.previewTextNode.truncationMode = .byTruncatingTail
         self.previewTextNode.textAlignment = .left
@@ -404,11 +408,19 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
         let bubbleColor = theme.overallDarkAppearance ? UIColor(rgb: 0x3a3a3c) : UIColor(rgb: 0xe9e9eb)
         let isTyping = !(peerData.inputActivities ?? []).isEmpty
         var text: String?
+        var textEntities: [MessageTextEntity] = []
         if !isTyping, let readState = peerData.combinedReadState, readState.isUnread, readState.count > 0, let message = peerData.messages.last, message.flags.contains(.Incoming) {
             let strings = chatListItemStrings(strings: item.presentationData.strings, nameDisplayOrder: item.presentationData.nameDisplayOrder, dateTimeFormat: item.presentationData.dateTimeFormat, contentSettings: item.context.currentContentSettings.with { $0 }, messages: peerData.messages, chatPeer: peerData.peer, accountPeerId: item.context.account.peerId)
-            let value = strings.messageText.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
-            if !value.isEmpty {
+            // Line breaks become spaces one for one, so the premium emoji's ranges still match.
+            let value = strings.messageText.replacingOccurrences(of: "\n", with: " ")
+            if !value.trimmingCharacters(in: .whitespaces).isEmpty {
                 text = value
+                textEntities = strings.messageEntities.filter { entity in
+                    if case .CustomEmoji = entity.type {
+                        return true
+                    }
+                    return false
+                }
             }
         }
         guard isTyping || text != nil else {
@@ -432,7 +444,16 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
             }
             self.typingDotNodes = []
             self.previewTextNode.isHidden = false
-            self.previewTextNode.attributedText = NSAttributedString(string: text, font: Font.regular(12.0), textColor: theme.list.itemPrimaryTextColor)
+            // The message's premium emoji drawn as they are, as the row's own preview draws them.
+            let textFont = Font.regular(12.0)
+            let textColor = theme.list.itemPrimaryTextColor
+            if textEntities.isEmpty {
+                self.previewTextNode.attributedText = NSAttributedString(string: text, font: textFont, textColor: textColor)
+            } else {
+                self.previewTextNode.attributedText = stringWithAppliedEntities(text, entities: textEntities, baseColor: textColor, linkColor: textColor, baseFont: textFont, linkFont: textFont, boldFont: textFont, italicFont: textFont, boldItalicFont: textFont, fixedFont: textFont, blockQuoteFont: textFont, underlineLinks: false, message: peerData.messages.last?._asMessage())
+            }
+            self.previewTextNode.arguments = TextNodeWithEntities.Arguments(context: item.context, cache: item.context.animationCache, renderer: item.context.animationRenderer, placeholderColor: textColor.withAlphaComponent(0.2), attemptSynchronous: false)
+            self.previewTextNode.visibility = true
             let textSize = self.previewTextNode.updateLayout(CGSize(width: size.width - 4.0 - 20.0, height: 100.0))
             bubbleSize = CGSize(width: textSize.width + 20.0, height: textSize.height + 12.0)
             self.previewTextNode.frame = CGRect(origin: CGPoint(x: 10.0, y: 6.0), size: textSize)
