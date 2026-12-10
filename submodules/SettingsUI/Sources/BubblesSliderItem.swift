@@ -7,6 +7,8 @@ import TelegramCore
 import TelegramPresentationData
 import ItemListUI
 import PresentationDataUtils
+import ComponentFlow
+import GlassBackgroundComponent
 
 /// Bubbles: a continuous slider row (Settings ▸ Bubbles), as the system's own sliders in iOS 26/27 Settings: a label at
 /// each end, the current value between them, and the system `UISlider`, whose thumb is Liquid Glass there. The value
@@ -314,9 +316,9 @@ private final class BubblesBlurPreviewView: UIView {
     private let blurView = BubblesPreviewFractionBlurView()
     private let heldBubble = UIView()
     private let heldLabel = UILabel()
-    private let menuView = UIView()
+    // The real menu's glass (`ContextControllerActionsStackNode`: `GlassBackgroundView`, `.panel` tint).
+    private let menuView = GlassBackgroundView(frame: .zero)
     private var menuLabels: [UILabel] = []
-    private var menuSeparators: [UIView] = []
 
     private var theme: PresentationTheme?
     private var texts: BubblesBlurPreviewTexts?
@@ -353,9 +355,6 @@ private final class BubblesBlurPreviewView: UIView {
         self.heldBubble.addSubview(self.heldLabel)
         self.addSubview(self.heldBubble)
 
-        self.menuView.layer.cornerRadius = 14.0
-        self.menuView.layer.cornerCurve = .continuous
-        self.menuView.clipsToBounds = true
         self.addSubview(self.menuView)
     }
 
@@ -385,27 +384,16 @@ private final class BubblesBlurPreviewView: UIView {
 
             // `bubblesContextDimColor` in ContextControllerImpl.
             self.dimView.backgroundColor = theme.overallDarkAppearance ? UIColor(white: 0.0, alpha: 0.55) : UIColor(white: 0.0, alpha: 0.25)
-            self.menuView.backgroundColor = theme.overallDarkAppearance ? UIColor(white: 0.17, alpha: 1.0) : UIColor(white: 0.98, alpha: 1.0)
-
             for label in self.menuLabels {
                 label.removeFromSuperview()
-            }
-            for separator in self.menuSeparators {
-                separator.removeFromSuperview()
             }
             self.menuLabels = texts.actions.map { text in
                 let label = UILabel()
                 label.font = Font.regular(15.0)
                 label.textColor = theme.list.itemPrimaryTextColor
                 label.text = text
-                self.menuView.addSubview(label)
+                self.menuView.contentView.addSubview(label)
                 return label
-            }
-            self.menuSeparators = (0 ..< max(0, texts.actions.count - 1)).map { _ in
-                let separator = UIView()
-                separator.backgroundColor = theme.list.itemBlocksSeparatorColor
-                self.menuView.addSubview(separator)
-                return separator
             }
             self.setNeedsLayout()
         }
@@ -439,12 +427,13 @@ private final class BubblesBlurPreviewView: UIView {
         self.heldLabel.frame = CGRect(x: 12.0, y: 0.0, width: heldSize.width - 24.0, height: heldSize.height)
 
         let menuWidth: CGFloat = min(180.0, bounds.width - 44.0)
-        self.menuView.frame = CGRect(x: 22.0, y: heldY + heldSize.height + 8.0, width: menuWidth, height: menuHeight)
-        for i in 0 ..< self.menuLabels.count {
-            self.menuLabels[i].frame = CGRect(x: 14.0, y: menuRowHeight * CGFloat(i), width: menuWidth - 28.0, height: menuRowHeight)
+        let menuSize = CGSize(width: menuWidth, height: menuHeight + 8.0)
+        self.menuView.frame = CGRect(origin: CGPoint(x: 22.0, y: heldY + heldSize.height + 8.0), size: menuSize)
+        if let theme = self.theme {
+            self.menuView.update(size: menuSize, cornerRadius: min(22.0, menuSize.height * 0.5), isDark: theme.overallDarkAppearance, tintColor: GlassBackgroundView.TintColor(kind: .panel), transition: .immediate)
         }
-        for i in 0 ..< self.menuSeparators.count {
-            self.menuSeparators[i].frame = CGRect(x: 14.0, y: menuRowHeight * CGFloat(i + 1), width: menuWidth - 14.0, height: UIScreenPixel)
+        for i in 0 ..< self.menuLabels.count {
+            self.menuLabels[i].frame = CGRect(x: 16.0, y: 4.0 + menuRowHeight * CGFloat(i), width: menuWidth - 32.0, height: menuRowHeight)
         }
     }
 }
