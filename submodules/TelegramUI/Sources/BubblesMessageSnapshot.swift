@@ -38,7 +38,6 @@ struct BubblesSnapshotOptions: Equatable {
     var theme: Theme = .chat
     var showBackground: Bool = true
     var showTime: Bool = true
-    var coloredReplies: Bool = true
 }
 
 // MARK: - Renderer
@@ -90,10 +89,7 @@ final class BubblesMessageSnapshotRenderer {
         }
         let presentationData = self.chatPresentationData
 
-        var messages = self.messages
-        if !options.coloredReplies {
-            messages = messages.map { EngineMessage(bubblesSnapshotStrippingNameColors($0._asMessage())) }
-        }
+        let messages = self.messages
 
         // An album is one item, as in the chat.
         var groups: [[EngineMessage]] = []
@@ -190,7 +186,12 @@ final class BubblesMessageSnapshotRenderer {
         self.rootView = rootView
         let _ = wallpaperNode
 
-        if !options.showTime {
+        if options.showTime {
+            // Bubbles shows a message's time on a swipe left (Messages): the snapshot shows every one so.
+            for itemNode in itemNodes {
+                (itemNode as? ChatMessageItemView)?.bubblesApplyTimeReveal(offset: -64.0, transition: .immediate)
+            }
+        } else {
             func hideTimes(_ view: UIView) {
                 for subview in view.subviews {
                     if subview.asyncdisplaykit_node is ChatMessageDateAndStatusNode {
@@ -236,48 +237,20 @@ private func bubblesSnapshotAvatarAuthor(_ message: EngineMessage) -> EnginePeer
     return author
 }
 
-private func bubblesSnapshotStrippingNameColor(_ peer: EngineRawPeer) -> EngineRawPeer {
-    // Without a colour of its own a peer gets one derived from its id, so every author gets the same one instead.
-    if let user = peer as? TelegramUser {
-        return TelegramUser(id: user.id, accessHash: user.accessHash, firstName: user.firstName, lastName: user.lastName, username: user.username, phone: user.phone, photo: user.photo, botInfo: user.botInfo, restrictionInfo: user.restrictionInfo, flags: user.flags, emojiStatus: user.emojiStatus, usernames: user.usernames, storiesHidden: user.storiesHidden, nameColor: .preset(.blue), backgroundEmojiId: nil, profileColor: user.profileColor, profileBackgroundEmojiId: user.profileBackgroundEmojiId, subscriberCount: user.subscriberCount, verificationIconFileId: user.verificationIconFileId, linkedCommunityId: user.linkedCommunityId)
-    } else if let channel = peer as? TelegramChannel {
-        return channel.withUpdatedNameColor(.blue)
-    }
-    return peer
-}
-
-/// Replies and names in one colour rather than each author's own.
-private func bubblesSnapshotStrippingNameColors(_ message: EngineRawMessage) -> EngineRawMessage {
-    func stripped(_ message: EngineRawMessage, associated: EngineSimpleDictionary<EngineMessage.Id, EngineRawMessage>) -> EngineRawMessage {
-        var peers = EngineSimpleDictionary<EnginePeer.Id, EngineRawPeer>()
-        for (id, peer) in message.peers {
-            peers[id] = bubblesSnapshotStrippingNameColor(peer)
-        }
-        return EngineRawMessage(stableId: message.stableId, stableVersion: message.stableVersion, id: message.id, globallyUniqueId: message.globallyUniqueId, groupingKey: message.groupingKey, groupInfo: message.groupInfo, threadId: message.threadId, timestamp: message.timestamp, flags: message.flags, tags: message.tags, globalTags: message.globalTags, localTags: message.localTags, customTags: message.customTags, forwardInfo: message.forwardInfo, author: message.author.flatMap(bubblesSnapshotStrippingNameColor), text: message.text, attributes: message.attributes, media: message.media, peers: peers, associatedMessages: associated, associatedMessageIds: message.associatedMessageIds, associatedMedia: message.associatedMedia, associatedThreadInfo: message.associatedThreadInfo, associatedStories: message.associatedStories)
-    }
-    var associated = EngineSimpleDictionary<EngineMessage.Id, EngineRawMessage>()
-    for (id, associatedMessage) in message.associatedMessages {
-        associated[id] = stripped(associatedMessage, associated: associatedMessage.associatedMessages)
-    }
-    return stripped(message, associated: associated)
-}
-
 // MARK: - Screen
 
 private final class BubblesSnapshotArguments {
     let selectTheme: () -> Void
     let toggleBackground: (Bool) -> Void
     let toggleTime: (Bool) -> Void
-    let toggleColoredReplies: (Bool) -> Void
     let copy: () -> Void
     let save: () -> Void
     let share: () -> Void
 
-    init(selectTheme: @escaping () -> Void, toggleBackground: @escaping (Bool) -> Void, toggleTime: @escaping (Bool) -> Void, toggleColoredReplies: @escaping (Bool) -> Void, copy: @escaping () -> Void, save: @escaping () -> Void, share: @escaping () -> Void) {
+    init(selectTheme: @escaping () -> Void, toggleBackground: @escaping (Bool) -> Void, toggleTime: @escaping (Bool) -> Void, copy: @escaping () -> Void, save: @escaping () -> Void, share: @escaping () -> Void) {
         self.selectTheme = selectTheme
         self.toggleBackground = toggleBackground
         self.toggleTime = toggleTime
-        self.toggleColoredReplies = toggleColoredReplies
         self.copy = copy
         self.save = save
         self.share = share
@@ -297,7 +270,6 @@ private enum BubblesSnapshotEntry: ItemListNodeEntry {
     case theme(String, String)
     case background(String, Bool)
     case time(String, Bool)
-    case coloredReplies(String, Bool)
     case copy(String)
     case save(String)
     case share(String)
@@ -306,7 +278,7 @@ private enum BubblesSnapshotEntry: ItemListNodeEntry {
         switch self {
         case .previewHeader, .preview:
             return BubblesSnapshotSection.preview.rawValue
-        case .settingsHeader, .theme, .background, .time, .coloredReplies:
+        case .settingsHeader, .theme, .background, .time:
             return BubblesSnapshotSection.settings.rawValue
         case .copy, .save, .share:
             return BubblesSnapshotSection.actions.rawValue
@@ -321,10 +293,9 @@ private enum BubblesSnapshotEntry: ItemListNodeEntry {
         case .theme: return 3
         case .background: return 4
         case .time: return 5
-        case .coloredReplies: return 6
-        case .copy: return 7
-        case .save: return 8
-        case .share: return 9
+        case .copy: return 6
+        case .save: return 7
+        case .share: return 8
         }
     }
 
@@ -336,7 +307,6 @@ private enum BubblesSnapshotEntry: ItemListNodeEntry {
         case let (.theme(a, va), .theme(b, vb)): return a == b && va == vb
         case let (.background(a, va), .background(b, vb)): return a == b && va == vb
         case let (.time(a, va), .time(b, vb)): return a == b && va == vb
-        case let (.coloredReplies(a, va), .coloredReplies(b, vb)): return a == b && va == vb
         case let (.copy(a), .copy(b)): return a == b
         case let (.save(a), .save(b)): return a == b
         case let (.share(a), .share(b)): return a == b
@@ -366,10 +336,6 @@ private enum BubblesSnapshotEntry: ItemListNodeEntry {
         case let .time(title, value):
             return ItemListSwitchItem(presentationData: presentationData, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.toggleTime(value)
-            })
-        case let .coloredReplies(title, value):
-            return ItemListSwitchItem(presentationData: presentationData, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
-                arguments.toggleColoredReplies(value)
             })
         case let .copy(title):
             return ItemListActionItem(presentationData: presentationData, title: title, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
@@ -429,9 +395,6 @@ func bubblesMessageSnapshotController(context: AccountContext, messages: [Engine
         toggleTime: { value in
             updateOptions { $0.showTime = value }
         },
-        toggleColoredReplies: { value in
-            updateOptions { $0.coloredReplies = value }
-        },
         copy: {
             copyImpl?()
         },
@@ -455,8 +418,7 @@ func bubblesMessageSnapshotController(context: AccountContext, messages: [Engine
         entries.append(.settingsHeader(bubblesSnapshotL(lang, "НАСТРОЙКИ", "НАЛАШТУВАННЯ", "SETTINGS")))
         entries.append(.theme(bubblesSnapshotL(lang, "Тема", "Тема", "Theme"), bubblesSnapshotThemeName(options.theme, lang: lang)))
         entries.append(.background(bubblesSnapshotL(lang, "Показывать фон", "Показувати фон", "Show Background"), options.showBackground))
-        entries.append(.time(bubblesSnapshotL(lang, "Время и статус", "Час і статус", "Time and Status"), options.showTime))
-        entries.append(.coloredReplies(bubblesSnapshotL(lang, "Цветные ответы", "Кольорові відповіді", "Colored Replies"), options.coloredReplies))
+        entries.append(.time(bubblesSnapshotL(lang, "Показывать время", "Показувати час", "Show Time"), options.showTime))
         entries.append(.copy(bubblesSnapshotL(lang, "Скопировать", "Скопіювати", "Copy")))
         entries.append(.save(bubblesSnapshotL(lang, "Сохранить в Фото", "Зберегти у Фото", "Save to Photos")))
         entries.append(.share(bubblesSnapshotL(lang, "Поделиться", "Поділитися", "Share")))
@@ -628,10 +590,10 @@ private final class BubblesSnapshotPreviewItemNode: ListViewItemNode {
         self.backgroundNode.isLayerBacked = true
         self.maskNode = ASImageNode()
         self.imageNode = ASImageNode()
-        self.imageNode.contentMode = .scaleAspectFit
+        self.imageNode.contentMode = .scaleToFill
         self.imageNode.displaysAsynchronously = false
         self.imageNode.clipsToBounds = true
-        self.imageNode.cornerRadius = 14.0
+        self.imageNode.cornerRadius = 18.0
         self.activityIndicator = UIActivityIndicatorView(style: .medium)
 
         super.init(layerBacked: false)
@@ -650,10 +612,16 @@ private final class BubblesSnapshotPreviewItemNode: ListViewItemNode {
         return { [weak self] item, params, neighbors in
             let inset: CGFloat = 12.0
             let availableWidth = params.width - params.leftInset - params.rightInset - inset * 2.0
+            // The node takes the picture's own shape, so its rounded corners are the picture's.
             var imageSize = CGSize(width: availableWidth, height: 160.0)
-            if let image = item.image, image.size.width > 0.0 {
+            if let image = item.image, image.size.width > 0.0, image.size.height > 0.0 {
+                let maxHeight: CGFloat = 420.0
                 let height = availableWidth * image.size.height / image.size.width
-                imageSize = CGSize(width: availableWidth, height: min(420.0, height))
+                if height > maxHeight {
+                    imageSize = CGSize(width: floor(maxHeight * image.size.width / image.size.height), height: maxHeight)
+                } else {
+                    imageSize = CGSize(width: availableWidth, height: floor(height))
+                }
             }
             let contentSize = CGSize(width: params.width, height: imageSize.height + inset * 2.0)
             let insets = itemListNeighborsGroupedInsets(neighbors, params)
@@ -671,7 +639,7 @@ private final class BubblesSnapshotPreviewItemNode: ListViewItemNode {
 
                 self.imageNode.image = item.image
                 self.imageNode.backgroundColor = item.isTransparent ? item.theme.list.plainBackgroundColor : .clear
-                self.imageNode.frame = CGRect(origin: CGPoint(x: params.leftInset + inset, y: inset), size: imageSize)
+                self.imageNode.frame = CGRect(origin: CGPoint(x: floor((params.width - imageSize.width) / 2.0), y: inset), size: imageSize)
 
                 self.activityIndicator.color = item.theme.list.itemSecondaryTextColor
                 self.activityIndicator.center = CGPoint(x: contentSize.width / 2.0, y: contentSize.height / 2.0)
