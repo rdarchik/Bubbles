@@ -6068,6 +6068,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         controllerInteraction.requestWalletTransferArrival = { [weak self] message in
             self?.walletTransferAnimationCoordinator().requestArrival(message)
         }
+        controllerInteraction.bubblesScreenshotSelectedMessages = { [weak self] in
+            self?.bubblesScreenshotSelectedMessages()
+        }
         controllerInteraction.bubblesTimeReveal = { [weak self] offset, ended in
             guard let self, self.isNodeLoaded else {
                 return
@@ -9395,7 +9398,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 }
                 
                 for item in items {
-                    var message = item.message
+                    // Bubbles: videos marked «Send as Video Message» in the picker go out as round videos.
+                    var message = BubblesRoundVideoConverter.convertIfMarked(item.message, peerId: strongSelf.context.account.peerId)
                     if message.groupingKey != nil {
                         if items.count > 10 {
                             skipAddingTransitions = true

@@ -107,6 +107,16 @@ private final class GlassButtonView: UIView {
         }
     }
     
+    /// Bubbles: an icon that is not in the bundle (an SF Symbol).
+    var iconImage: UIImage? {
+        didSet {
+            self.iconView.image = self.iconImage?.withRenderingMode(.alwaysTemplate)
+            if let params = self.params {
+                self.updateImpl(params: params, transition: .immediate)
+            }
+        }
+    }
+    
     var icon: String? {
         didSet {
             if self.icon == oldValue {
@@ -190,6 +200,7 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
     private let shareButton: GlassButtonView
     private let tagButton: GlassButtonView
     private let tagEditButton: GlassButtonView
+    private let screenshotButton: GlassButtonView
     
     private let reactionOverlayContainer: ChatMessageSelectionInputPanelNodeViewForOverlayContent
     
@@ -241,6 +252,11 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
         self.tagButton.isAccessibilityElement = true
         self.tagButton.accessibilityLabel = strings.VoiceOver_MessageSelectionButtonTag
         
+        self.screenshotButton = GlassButtonView()
+        self.screenshotButton.iconImage = UIImage(systemName: "camera.viewfinder", withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.0, weight: .medium))
+        self.screenshotButton.isAccessibilityElement = true
+        self.screenshotButton.accessibilityLabel = "Screenshot"
+        
         self.tagEditButton = GlassButtonView()
         self.tagEditButton.icon = "Chat/Input/Accessory Panels/TagEditIcon"
         self.tagEditButton.isAccessibilityElement = true
@@ -256,6 +272,7 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
         self.view.addSubview(self.shareButton)
         self.view.addSubview(self.tagButton)
         self.view.addSubview(self.tagEditButton)
+        self.view.addSubview(self.screenshotButton)
         
         self.viewForOverlayContent = self.reactionOverlayContainer
         
@@ -268,6 +285,18 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
         self.shareButton.button.addTarget(self, action: #selector(self.shareButtonPressed), for: .touchUpInside)
         self.tagButton.button.addTarget(self, action: #selector(self.tagButtonPressed), for: .touchUpInside)
         self.tagEditButton.button.addTarget(self, action: #selector(self.tagButtonPressed), for: .touchUpInside)
+        self.screenshotButton.button.addTarget(self, action: #selector(self.screenshotButtonPressed), for: .touchUpInside)
+    }
+    
+    @objc private func screenshotButtonPressed() {
+        if self.selectedMessages.isEmpty {
+            return
+        }
+        if let actions = self.actions, actions.isCopyProtected {
+            self.interfaceInteraction?.displayCopyProtectionTip(self.screenshotButton, true)
+            return
+        }
+        self.chatControllerInteraction?.bubblesScreenshotSelectedMessages()
     }
     
     deinit {
@@ -532,17 +561,17 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             tagButton = self.tagEditButton
         }
         
-        let buttons: [GlassButtonView]
+        let defaultButtons: [GlassButtonView]
         if self.reportButton.isHidden {
             if let tagButton {
-                buttons = [
+                defaultButtons = [
                     self.deleteButton,
                     tagButton,
                     self.shareButton,
                     self.forwardButton
                 ]
             } else {
-                buttons = [
+                defaultButtons = [
                     self.deleteButton,
                     self.shareButton,
                     self.forwardButton
@@ -550,7 +579,7 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             }
         } else if !self.deleteButton.isHidden {
             if let tagButton {
-                buttons = [
+                defaultButtons = [
                     self.deleteButton,
                     self.reportButton,
                     tagButton,
@@ -558,7 +587,7 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
                     self.forwardButton
                 ]
             } else {
-                buttons = [
+                defaultButtons = [
                     self.deleteButton,
                     self.reportButton,
                     self.shareButton,
@@ -567,7 +596,7 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
             }
         } else {
             if let tagButton {
-                buttons = [
+                defaultButtons = [
                     self.deleteButton,
                     self.reportButton,
                     tagButton,
@@ -575,13 +604,21 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
                     self.forwardButton
                 ]
             } else {
-                buttons = [
+                defaultButtons = [
                     self.deleteButton,
                     self.reportButton,
                     self.shareButton,
                     self.forwardButton
                 ]
             }
+        }
+        
+        // Bubbles: the screenshot button sits before Share (not in a profile's media list).
+        var buttons = defaultButtons
+        self.screenshotButton.isHidden = self.peerMedia
+        if !self.peerMedia {
+            self.screenshotButton.isEnabled = !self.selectedMessages.isEmpty
+            buttons.insert(self.screenshotButton, at: max(0, buttons.count - 2))
         }
         
         let buttonSize = CGSize(width: 40.0, height: 40.0)

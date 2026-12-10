@@ -408,6 +408,8 @@ public final class ChatControllerInteraction: ChatControllerInteractionProtocol 
     public var bubblesTimeReveal: (_ offset: CGFloat, _ ended: Bool) -> Void = { _, _ in }
     /// Bubbles: opens the reply thread a message belongs to, as a Messages thread screen.
     public var bubblesOpenThread: (_ messageId: EngineMessage.Id) -> Void = { _ in }
+    /// Bubbles: one picture of the selected messages over the chat background (AyuGram's message screenshots).
+    public var bubblesScreenshotSelectedMessages: () -> Void = {}
     /// Bubbles: how many loaded messages answer each message (its whole thread), for "N Replies ›" under it.
     public let bubblesReplyCounts = BubblesReplyCounts()
     /// Bubbles: every reaction on a message and who left each (a held tapback), with a tab per reaction.

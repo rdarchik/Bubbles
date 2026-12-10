@@ -40,6 +40,16 @@ public enum BubblesTabSettings {
         NotificationCenter.default.post(name: didChangeNotification, object: nil)
     }
 
+    /// How much the screen behind a message's context menu (long press) is blurred, 0...1. 0 by default: the screen
+    /// only dims. 1 is Telegram's full blur.
+    public static var contextMenuBlur: Double {
+        get { return min(1.0, max(0.0, UserDefaults.standard.object(forKey: "bubbles.contextMenuBlur") as? Double ?? 0.0)) }
+        set {
+            UserDefaults.standard.set(min(1.0, max(0.0, newValue)), forKey: "bubbles.contextMenuBlur")
+            NotificationCenter.default.post(name: didChangeNotification, object: nil)
+        }
+    }
+
     /// Whether a swipe to the right on the chat list opens the story camera (Telegram's story swipe). Off by default;
     /// pulling the list down shows the stories row either way.
     public static var storySwipe: Bool {

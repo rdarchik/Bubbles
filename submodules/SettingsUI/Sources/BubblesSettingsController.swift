@@ -18,8 +18,10 @@ private final class BubblesSettingsControllerArguments {
     let openHiddenChats: () -> Void
     let openBrowser: () -> Void
     let openReactions: () -> Void
+    let setMenuBlur: (Int) -> Void
 
-    init(updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openReactions: @escaping () -> Void) {
+    init(setMenuBlur: @escaping (Int) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openReactions: @escaping () -> Void) {
+        self.setMenuBlur = setMenuBlur
         self.openHiddenChats = openHiddenChats
         self.openBrowser = openBrowser
         self.openReactions = openReactions
@@ -133,6 +135,7 @@ private enum BubblesSettingsSection: Int32 {
     case tabs
     case gestures
     case chats
+    case menuBlur
     case camera
     case voice
     case translation
@@ -167,6 +170,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
     case hiddenChats(Int32, String, String)
     case browser(Int32, String)
     case reactions(Int32, String, String)
+    case menuBlur(Int32, [String], Int)
 
     var section: ItemListSectionId {
         switch self {
@@ -182,12 +186,14 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return BubblesSettingsSection.privacy.rawValue
         case .browser, .reactions:
             return BubblesSettingsSection.chats.rawValue
+        case .menuBlur:
+            return BubblesSettingsSection.menuBlur.rawValue
         }
     }
 
     var stableId: Int32 {
         switch self {
-        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .browser(id, _), let .reactions(id, _, _):
+        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .browser(id, _), let .reactions(id, _, _), let .menuBlur(id, _, _):
             return id
         }
     }
@@ -230,6 +236,10 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
         case let .reactions(_, title, label):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.openReactions()
+            })
+        case let .menuBlur(_, labels, value):
+            return BubblesSliderItem(theme: presentationData.theme, labels: labels, value: value, sectionId: self.section, updated: { value in
+                arguments.setMenuBlur(value)
             })
         }
     }
@@ -277,6 +287,14 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
         "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Поиск над списком появляется, если потянуть список вниз; нижний поиск есть всегда. Моя карточка — ваш профиль над чатами, как в Контактах: появляется, если потянуть список вниз. Свайп историй: свайп вправо по списку чатов открывает камеру историй. Сами истории появляются, если потянуть список вниз. Статус («в сети», «был(а)…») виден, пока удерживаете имя или аватарку в чате, или всегда. Значки у имён — часть GCONNECT.",
         "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Пошук над списком з'являється, якщо потягнути список униз; нижній пошук є завжди. Моя картка — ваш профіль над чатами, як у Контактах: з'являється, якщо потягнути список униз. Свайп історій: свайп праворуч по списку чатів відкриває камеру історій. Самі історії з'являються, якщо потягнути список униз. Статус («у мережі», «був(ла)…») видно, поки утримуєте ім'я або аватарку в чаті, або завжди. Значки біля імен — частина GCONNECT.",
         "Without folders above chats they switch from the button at the top right, as in Messages. Search Above Chats shows when you pull the list down; the one at the bottom is always there. My Card shows your profile above the chats, as Contacts does, when you pull the list down. Story Swipe: swiping right on the chat list opens the story camera. Stories themselves show when you pull the list down. A person's status (online, last seen) shows while you hold the name or photo in a chat, or always. Name badges are part of GCONNECT.")))
+
+    entries.append(.header(next(), .menuBlur, bubblesL(lang, "РАЗМЫТИЕ ЗА МЕНЮ", "РОЗМИТТЯ ЗА МЕНЮ", "MENU BACKGROUND BLUR")))
+    let menuBlurStep = Int((BubblesTabSettings.contextMenuBlur * Double(bubblesSliderPositions - 1)).rounded())
+    entries.append(.menuBlur(next(), [bubblesL(lang, "Нет", "Немає", "Off"), "25%", "50%", "75%", "100%"], menuBlurStep))
+    entries.append(.footer(next(), .menuBlur, bubblesL(lang,
+        "Насколько размывается чат, когда вы удерживаете сообщение. Без размытия чат за меню только затемняется.",
+        "Наскільки розмивається чат, коли ви утримуєте повідомлення. Без розмиття чат за меню лише затемнюється.",
+        "How much the chat blurs while you hold a message. With no blur the chat behind the menu only dims.")))
 
     entries.append(.header(next(), .camera, bubblesL(lang, "КАМЕРА", "КАМЕРА", "CAMERA")))
     toggle(.camera, .roundZoom, bubblesL(lang, "Зум при записи кружков", "Зум під час запису кружечків", "Zoom for Video Messages"))
@@ -339,6 +357,11 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     var openReactionsImpl: (() -> Void)?
 
     let arguments = BubblesSettingsControllerArguments(
+        setMenuBlur: { step in
+            BubblesTabSettings.contextMenuBlur = Double(step) / Double(bubblesSliderPositions - 1)
+            currentRevision += 1
+            revision.set(currentRevision)
+        },
         updateShowCalls: { value in
             let _ = updateCallListSettingsInteractively(accountManager: context.sharedContext.accountManager, { settings in
                 return settings.withUpdatedShowTab(value)

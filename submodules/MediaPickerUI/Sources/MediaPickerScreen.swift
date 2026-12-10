@@ -3930,6 +3930,38 @@ public final class MediaPickerScreenImpl: ViewController, MediaPickerScreen, Att
                             self?.controllerNode.send(asFile: false, silently: false, scheduleTime: nil, animated: true, parameters: nil, completion: {})
                         })))
                     }
+                    // Bubbles: «Send as Video Message» for the chosen videos (Ghostgram's feature): the assets are marked
+                    // and the chat sends exactly these as round videos (a centred square, up to 60 s).
+                    if price == nil, !hasSpoilers {
+                        var bubblesVideoIdentifiers: [String] = []
+                        if let selectionContext = self.interaction?.selectionState {
+                            for case let asset as TGMediaAsset in selectionContext.selectedItems() where asset.isVideo {
+                                if let identifier = asset.identifier {
+                                    bubblesVideoIdentifiers.append(identifier)
+                                }
+                            }
+                        }
+                        if !bubblesVideoIdentifiers.isEmpty {
+                            let lang = strings.baseLanguageCode
+                            let title: String
+                            if lang.hasPrefix("ru") {
+                                title = bubblesVideoIdentifiers.count > 1 ? "Отправить кружками" : "Отправить кружком"
+                            } else if lang.hasPrefix("uk") {
+                                title = bubblesVideoIdentifiers.count > 1 ? "Надіслати кружечками" : "Надіслати кружечком"
+                            } else {
+                                title = bubblesVideoIdentifiers.count > 1 ? "Send as Video Messages" : "Send as Video Message"
+                            }
+                            items.append(.action(ContextMenuActionItem(text: title, icon: { theme in
+                                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Camera"), color: theme.contextMenu.primaryColor)
+                            }, action: { [weak self] _, f in
+                                f(.default)
+                                
+                                BubblesRoundVideoImport.shared.mark(assetIdentifiers: bubblesVideoIdentifiers)
+                                self?.groupedValue = false
+                                self?.controllerNode.send(asFile: false, silently: false, scheduleTime: nil, animated: true, parameters: nil, completion: {})
+                            })))
+                        }
+                    }
                     if selectionCount > 1, price == nil {
                         items.append(.action(ContextMenuActionItem(text: strings.Attachment_SendWithoutGrouping, icon: { theme in
                             return generateTintedImage(image: UIImage(bundleImageName: "Media Grid/GroupingOff"), color: theme.contextMenu.primaryColor)

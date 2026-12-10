@@ -41,7 +41,7 @@ private final class ChatSendAsPeerTitleContextItemNode: ASDisplayNode, ContextMe
         
         self.backgroundNode = ASDisplayNode()
         self.backgroundNode.isAccessibilityElement = false
-        self.backgroundNode.backgroundColor = presentationData.theme.contextMenu.sectionSeparatorColor
+        self.backgroundNode.backgroundColor = .clear // Bubbles: the glass shows through
         
         self.textNode = ImmediateTextNode()
         self.textNode.isAccessibilityElement = false
@@ -72,7 +72,7 @@ private final class ChatSendAsPeerTitleContextItemNode: ASDisplayNode, ContextMe
     }
     
     func updateTheme(presentationData: PresentationData) {
-        self.backgroundNode.backgroundColor = presentationData.theme.contextMenu.sectionSeparatorColor
+        self.backgroundNode.backgroundColor = .clear // Bubbles: the glass shows through
         
         let textFont = Font.regular(presentationData.listsFontSize.baseDisplaySize * 12.0 / 17.0)
         self.textNode.attributedText = NSAttributedString(string: self.textNode.attributedText?.string ?? "", font: textFont, textColor: presentationData.theme.contextMenu.secondaryColor)

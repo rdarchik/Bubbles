@@ -13,6 +13,7 @@ import MultilineTextComponent
 import ComponentDisplayAdapters
 import AccountContext
 import ContextUI
+import TelegramUIPreferences
 
 // A 1x1 fully transparent image, used as layer contents purely so that the layer renders and therefore
 // takes part in touch delivery. Stretched by the layer's default `contentsGravity`, and invisible.
@@ -373,6 +374,8 @@ final class ContextSourceContainer: ASDisplayNode {
     private weak var controller: ContextControllerImpl?
     
     private let backgroundNode: NavigationBackgroundNode
+    /// Bubbles: the adjustable blur behind message menus (Settings ▸ Bubbles ▸ Menu Background Blur).
+    private var bubblesBlurView: BubblesFractionBlurView?
     
     var sources: [Source] = []
     var activeIndex: Int = 0
@@ -659,12 +662,14 @@ final class ContextSourceContainer: ASDisplayNode {
                     transition: .immediate
                 )
             case let .extracted(extracted):
+                // Bubbles: menus over an extracted message only dim what is behind them, no blur.
                 self.backgroundNode.updateColor(
-                    color: extracted.blurBackground ? presentationData.theme.contextMenu.dimColor : .clear,
-                    enableBlur: extracted.blurBackground,
-                    forceKeepBlur: extracted.blurBackground,
+                    color: extracted.blurBackground ? bubblesContextDimColor(presentationData: presentationData) : .clear,
+                    enableBlur: false,
+                    forceKeepBlur: false,
                     transition: .immediate
                 )
+                self.bubblesUpdateBlur(fraction: extracted.blurBackground ? CGFloat(BubblesTabSettings.contextMenuBlur) : 0.0, isDark: presentationData.theme.overallDarkAppearance, size: layout.size)
             case .controller:
                 if case .regular = layout.metrics.widthClass {
                     self.backgroundNode.updateColor(
@@ -913,6 +918,89 @@ private final class CloseButtonComponent: CombinedComponent {
             )
 
             return backgroundSize
+        }
+    }
+}
+
+
+/// Bubbles: plain dim behind context menus that used to blur the screen.
+func bubblesContextDimColor(presentationData: PresentationData) -> UIColor {
+    if presentationData.theme.overallDarkAppearance {
+        return UIColor(white: 0.0, alpha: 0.55)
+    } else {
+        return UIColor(white: 0.0, alpha: 0.25)
+    }
+}
+
+extension ContextSourceContainer {
+    /// Bubbles: blurs the screen behind the menu by `fraction` of a full blur (0 removes the blur view).
+    func bubblesUpdateBlur(fraction: CGFloat, isDark: Bool, size: CGSize) {
+        if fraction <= 0.001 {
+            if let blurView = self.bubblesBlurView {
+                self.bubblesBlurView = nil
+                blurView.removeFromSuperview()
+            }
+            return
+        }
+        let blurView: BubblesFractionBlurView
+        if let current = self.bubblesBlurView {
+            blurView = current
+        } else {
+            blurView = BubblesFractionBlurView()
+            blurView.isUserInteractionEnabled = false
+            self.bubblesBlurView = blurView
+            self.backgroundNode.view.insertSubview(blurView, at: 0)
+        }
+        blurView.frame = CGRect(origin: CGPoint(), size: size)
+        blurView.update(fraction: fraction, isDark: isDark)
+    }
+}
+
+/// A blur whose strength is a fraction of a full `UIBlurEffect`: a paused animator from no effect to the blur.
+final class BubblesFractionBlurView: UIVisualEffectView {
+    private var animator: UIViewPropertyAnimator?
+    private var isDark: Bool?
+    private var fraction: CGFloat = 0.0
+
+    init() {
+        super.init(effect: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        self.animator?.stopAnimation(true)
+    }
+
+    func update(fraction: CGFloat, isDark: Bool) {
+        self.fraction = fraction
+        if self.isDark != isDark || self.animator == nil {
+            self.isDark = isDark
+            self.resetAnimator()
+        }
+        self.animator?.fractionComplete = fraction
+    }
+
+    private func resetAnimator() {
+        self.animator?.stopAnimation(true)
+        self.effect = nil
+        let style: UIBlurEffect.Style = (self.isDark ?? true) ? .dark : .light
+        let animator = UIViewPropertyAnimator(duration: 1.0, curve: .linear, animations: { [weak self] in
+            self?.effect = UIBlurEffect(style: style)
+        })
+        animator.pausesOnCompletion = true
+        animator.pauseAnimation()
+        animator.fractionComplete = self.fraction
+        self.animator = animator
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // UIKit can finish or drop a paused animator while the view is out of a window.
+        if self.window != nil {
+            self.resetAnimator()
         }
     }
 }
