@@ -16,21 +16,29 @@ extension ChatListV2Screen {
     }
 
     private static func bubblesMenuIcon(_ name: String, theme: PresentationTheme) -> UIImage? {
-        let configuration = UIImage.SymbolConfiguration(pointSize: 17.0, weight: .regular)
+        // The pencil's square is drawn a size up: at one point size its square reads smaller than the dashed circle.
+        let pointSize: CGFloat = name == "square.and.pencil" ? 18.5 : 17.0
+        let configuration = UIImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
         guard let source = UIImage(systemName: name, withConfiguration: configuration), let symbol = generateTintedImage(image: source, color: theme.contextMenu.primaryColor) else {
             return nil
         }
-        // Every icon in one square, centred on the symbol's alignment rect rather than its whole image, so the
-        // pencil's square and the dashed circle share one centre (the pencil sticking out to the top right no longer
-        // pulls the square down and left), as UIKit aligns them in Messages' menus.
+        // Every icon in one square, centred on what the eye reads as its body. For the pencil that is the square
+        // alone: the pencil sticks out to the top right (measured on the simulator: the square spans 88% of the
+        // glyph's width from the left and 89% of its height from the bottom), so centring the whole glyph left the
+        // square below and left of the dashed circle's centre.
         let side: CGFloat = 26.0
-        let alignmentInsets = source.alignmentRectInsets
-        let alignmentRect = CGRect(origin: CGPoint(), size: source.size).inset(by: alignmentInsets)
+        let imageRect = CGRect(origin: CGPoint(), size: symbol.size)
+        let bodyRect: CGRect
+        if name == "square.and.pencil" {
+            bodyRect = CGRect(x: 0.0, y: imageRect.height * 0.107, width: imageRect.width * 0.877, height: imageRect.height * 0.893)
+        } else {
+            bodyRect = imageRect
+        }
         return generateImage(CGSize(width: side, height: side), opaque: false, rotatedContext: { size, context in
             context.clear(CGRect(origin: CGPoint(), size: size))
             UIGraphicsPushContext(context)
-            let x = (size.width * 0.5 - alignmentRect.midX).rounded(.toNearestOrAwayFromZero)
-            let y = (size.height * 0.5 - alignmentRect.midY).rounded(.toNearestOrAwayFromZero)
+            let x = ((size.width * 0.5 - bodyRect.midX) * 2.0).rounded() / 2.0
+            let y = ((size.height * 0.5 - bodyRect.midY) * 2.0).rounded() / 2.0
             symbol.draw(in: CGRect(x: x, y: y, width: symbol.size.width, height: symbol.size.height))
             UIGraphicsPopContext()
         })
