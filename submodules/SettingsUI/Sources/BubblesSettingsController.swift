@@ -18,9 +18,9 @@ private final class BubblesSettingsControllerArguments {
     let openHiddenChats: () -> Void
     let openBrowser: () -> Void
     let openReactions: () -> Void
-    let setMenuBlur: (Int) -> Void
+    let setMenuBlur: (Double) -> Void
 
-    init(setMenuBlur: @escaping (Int) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openReactions: @escaping () -> Void) {
+    init(setMenuBlur: @escaping (Double) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openReactions: @escaping () -> Void) {
         self.setMenuBlur = setMenuBlur
         self.openHiddenChats = openHiddenChats
         self.openBrowser = openBrowser
@@ -170,7 +170,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
     case hiddenChats(Int32, String, String)
     case browser(Int32, String)
     case reactions(Int32, String, String)
-    case menuBlur(Int32, [String], Int)
+    case menuBlur(Int32, String, String, Double, BubblesBlurPreviewTexts)
 
     var section: ItemListSectionId {
         switch self {
@@ -193,7 +193,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
 
     var stableId: Int32 {
         switch self {
-        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .browser(id, _), let .reactions(id, _, _), let .menuBlur(id, _, _):
+        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .browser(id, _), let .reactions(id, _, _), let .menuBlur(id, _, _, _, _):
             return id
         }
     }
@@ -237,8 +237,10 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.openReactions()
             })
-        case let .menuBlur(_, labels, value):
-            return BubblesSliderItem(theme: presentationData.theme, labels: labels, value: value, sectionId: self.section, updated: { value in
+        case let .menuBlur(_, minimumLabel, maximumLabel, value, preview):
+            return BubblesSliderItem(theme: presentationData.theme, minimumLabel: minimumLabel, maximumLabel: maximumLabel, valueText: { value in
+                return "\(Int((value * 100.0).rounded()))%"
+            }, value: value, preview: preview, sectionId: self.section, updated: { value in
                 arguments.setMenuBlur(value)
             })
         }
@@ -289,8 +291,16 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
         "Without folders above chats they switch from the button at the top right, as in Messages. Search Above Chats shows when you pull the list down; the one at the bottom is always there. My Card shows your profile above the chats, as Contacts does, when you pull the list down. Story Swipe: swiping right on the chat list opens the story camera. Stories themselves show when you pull the list down. A person's status (online, last seen) shows while you hold the name or photo in a chat, or always. Name badges are part of GCONNECT.")))
 
     entries.append(.header(next(), .menuBlur, bubblesL(lang, "РАЗМЫТИЕ ЗА МЕНЮ", "РОЗМИТТЯ ЗА МЕНЮ", "MENU BACKGROUND BLUR")))
-    let menuBlurStep = Int((BubblesTabSettings.contextMenuBlur * Double(bubblesSliderPositions - 1)).rounded())
-    entries.append(.menuBlur(next(), [bubblesL(lang, "Нет", "Немає", "Off"), "25%", "50%", "75%", "100%"], menuBlurStep))
+    entries.append(.menuBlur(next(), bubblesL(lang, "Затемнение", "Затемнення", "Dim"), bubblesL(lang, "Размытие", "Розмиття", "Blur"), BubblesTabSettings.contextMenuBlur, BubblesBlurPreviewTexts(
+        background: [
+            bubblesL(lang, "Привет! Ты где?", "Привіт! Ти де?", "Hey! Where are you?"),
+            bubblesL(lang, "Уже еду 🚗", "Вже їду 🚗", "On my way 🚗"),
+            bubblesL(lang, "Захвати кофе ☕️", "Захопи каву ☕️", "Grab a coffee ☕️"),
+            bubblesL(lang, "Конечно", "Звісно", "Sure")
+        ],
+        held: bubblesL(lang, "Смотри, как выглядит меню", "Дивись, як виглядає меню", "This is how the menu looks"),
+        actions: [bubblesL(lang, "Ответить", "Відповісти", "Reply"), bubblesL(lang, "Копировать", "Копіювати", "Copy")]
+    )))
     entries.append(.footer(next(), .menuBlur, bubblesL(lang,
         "Насколько размывается чат, когда вы удерживаете сообщение. Без размытия чат за меню только затемняется.",
         "Наскільки розмивається чат, коли ви утримуєте повідомлення. Без розмиття чат за меню лише затемнюється.",
@@ -357,10 +367,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     var openReactionsImpl: (() -> Void)?
 
     let arguments = BubblesSettingsControllerArguments(
-        setMenuBlur: { step in
-            BubblesTabSettings.contextMenuBlur = Double(step) / Double(bubblesSliderPositions - 1)
-            currentRevision += 1
-            revision.set(currentRevision)
+        setMenuBlur: { value in
+            // The slider row keeps its own state while dragged, so the list is not re-rendered on every change.
+            BubblesTabSettings.contextMenuBlur = value
         },
         updateShowCalls: { value in
             let _ = updateCallListSettingsInteractively(accountManager: context.sharedContext.accountManager, { settings in
