@@ -160,6 +160,7 @@ final class CoreListHeaderAttachedItem: CoreListAttachedItem {
 final class CoreListHeaderHostView: UIView, CoreListAttachedItemView {
     private(set) var header: ListViewItemHeader
     private(set) var headerNode: ListViewItemHeaderNode?
+    private var bubblesNeedsRebind = false
     private var appliedStickDistance: CGFloat?
     private var isFlashingOnScrolling = false
     private var leftInset: CGFloat
@@ -229,6 +230,7 @@ final class CoreListHeaderHostView: UIView, CoreListAttachedItemView {
             // live value at `view()` time, so a header built mid-fling starts out correctly flashed
             // rather than hiding itself the moment its first stick distance crosses 0.5.
             headerNode.updateFlashingOnScrolling(self.isFlashingOnScrolling, animated: false)
+            self.bubblesNeedsRebind = true
         }
 
         // ListViewImpl's own guard (Display/Source/ListView.swift:4137 and :4158): push the new
@@ -256,6 +258,12 @@ final class CoreListHeaderHostView: UIView, CoreListAttachedItemView {
             rightInset: self.rightInset,
             transition: ComponentTransition(transition).containedViewLayoutTransition
         )
+        if self.bubblesNeedsRebind {
+            self.bubblesNeedsRebind = false
+            // Rows bound to this host before its node existed got no node; their avatar lift
+            // (`bubblesUpdateAvatarLift`) would otherwise reach it only on a later solve.
+            self.backend?.headerHostBuiltNode(self)
+        }
         return size.height
     }
 

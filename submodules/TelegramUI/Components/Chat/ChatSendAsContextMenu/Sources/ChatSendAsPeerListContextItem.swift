@@ -254,7 +254,9 @@ private final class ChatSendAsPeerListContextItemNode: ASDisplayNode, ContextMen
     }
     
     func canBeHighlighted() -> Bool {
-        return self.isActionEnabled
+        // Bubbles: the glass menu highlights a whole custom item and then calls its `performAction`, which is empty here:
+        // a tap on a peer did nothing. Its own rows (ContextActionNode buttons) take the taps instead.
+        return false
     }
     
     func updateIsHighlighted(isHighlighted: Bool) {

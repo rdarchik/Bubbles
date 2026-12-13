@@ -526,6 +526,13 @@ final class CoreListChatHistoryBackend: ASDisplayNode, ChatHistoryListViewBacken
     // its buffer, so mutating the list mid-iteration is safe). This is the geometry-bearing level:
     // a host view sits in the CoreList hierarchy, whereas its hosted node's frame is host-local.
     // Only settled/loaded rows are visited — never off-screen entries or exit-overlay ghosts.
+    /// Bubbles: rows bound to `host` before it had built its header node get that node now.
+    func headerHostBuiltNode(_ host: CoreListHeaderHostView) {
+        for hostView in self.itemNodeHostViews {
+            hostView.headerHostBuiltNode(host)
+        }
+    }
+
     private var itemNodeHostViews: some Sequence<CoreListNodeHostView> {
         self.coreList.loadedItemViews.lazy.compactMap { $0 as? CoreListNodeHostView }
     }
@@ -2423,6 +2430,14 @@ private final class CoreListNodeHostView: UIView, CoreListItemView {
     func attachedItemsUpdated(_ attachments: [UIView & CoreListAttachedItemView]) {
         self.attachedItems = attachments
         self.applyAttachedItems()
+    }
+
+    /// Bubbles: a header host built its node after this row was bound to it, so the binding above named no node
+    /// for it; bind again now, before the frame renders (else the row's avatar lift lands a frame or more late).
+    func headerHostBuiltNode(_ host: CoreListHeaderHostView) {
+        if self.attachedItems.contains(where: { $0 === host }) {
+            self.applyAttachedItems()
+        }
     }
 
     private func applyAttachedItems() {

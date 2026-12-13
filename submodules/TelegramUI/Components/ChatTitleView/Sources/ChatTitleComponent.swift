@@ -192,22 +192,31 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
     private var bubblesAvatarMirror: AvatarNode?
     /// The green dot in the avatar's corner while the other person is online.
     private var bubblesOnlineDot: UIView?
+    /// The same dot on the avatar's copy in the pill, for the part of the dot the pill would cover.
+    private var bubblesMirrorOnlineDot: UIView?
 
     private func bubblesUpdateOnlineDot(isOnline: Bool, theme: PresentationTheme, avatarNode: AvatarNode) {
+        Self.bubblesPlaceOnlineDot(&self.bubblesOnlineDot, isOnline: isOnline, theme: theme, avatarNode: avatarNode)
+        if let mirror = self.bubblesAvatarMirror {
+            Self.bubblesPlaceOnlineDot(&self.bubblesMirrorOnlineDot, isOnline: isOnline, theme: theme, avatarNode: mirror)
+        }
+    }
+
+    private static func bubblesPlaceOnlineDot(_ dotRef: inout UIView?, isOnline: Bool, theme: PresentationTheme, avatarNode: AvatarNode) {
         guard isOnline else {
-            self.bubblesOnlineDot?.removeFromSuperview()
-            self.bubblesOnlineDot = nil
+            dotRef?.removeFromSuperview()
+            dotRef = nil
             return
         }
         let dot: UIView
-        if let current = self.bubblesOnlineDot {
+        if let current = dotRef {
             dot = current
         } else {
             dot = UIView()
             dot.isUserInteractionEnabled = false
             dot.backgroundColor = UIColor(rgb: 0x34c759)
             dot.layer.borderWidth = 2.0
-            self.bubblesOnlineDot = dot
+            dotRef = dot
         }
         // On the avatar's own view: it goes with the avatar into the profile.
         if dot.superview !== avatarNode.view {
@@ -293,6 +302,31 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         }
     }
 
+    /// While an expansion (the pill growing into the profile) has the pill's content, the copy stays out of it: the
+    /// avatar itself flies into the profile.
+    private var bubblesMirrorSuspended = false
+
+    /// The copy of the avatar in the pill's content container (under the title and the status). The container goes with
+    /// the pill's content into a navigation transition, which draws it over the pill's glass, so the avatar overlaps the
+    /// pill during the transition as well, not only once it ends.
+    private func bubblesPlaceAvatarMirror() {
+        guard let mirror = self.bubblesAvatarMirror else {
+            return
+        }
+        if !self.bubblesMirrorSuspended, let pill = (self.title.view as? ChatTitleComponent.View)?.bubblesPillContent {
+            if mirror.view.superview !== pill.view {
+                pill.view.insertSubview(mirror.view, at: 0)
+            }
+            mirror.view.isHidden = false
+            // The pill and the avatar animate on their own curves (a hold for the status springs the pill, a navigation
+            // transition carries the pill's content on its own): the copy follows what is on screen each frame until they
+            // settle, or it shows beside the avatar.
+            self.bubblesFollowAvatar(for: 0.8)
+        } else {
+            mirror.view.isHidden = true
+        }
+    }
+
     private var bubblesFollowLink: CADisplayLink?
     private var bubblesFollowUntil: Double = 0.0
 
@@ -336,6 +370,7 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         if let avatarNode = self.bubblesAvatarNode {
             self.bubblesAvatarNode = nil
             self.bubblesOnlineDot = nil
+            self.bubblesMirrorOnlineDot = nil
             avatarNode.view.removeFromSuperview()
         }
         if let mirror = self.bubblesAvatarMirror {
@@ -388,17 +423,32 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
     }
 
     public func lendGlassPillContent() -> UIView? {
-        return (self.title.view as? ChatTitleComponent.View)?.lendGlassPillContent()
+        let wrapper = (self.title.view as? ChatTitleComponent.View)?.lendGlassPillContent()
+        if wrapper != nil {
+            // The copy rides in the lent content: keep it on the avatar while the transition moves both.
+            self.bubblesPlaceAvatarMirror()
+            self.bubblesFollowAvatar(for: 1.0)
+        }
+        return wrapper
     }
 
     /// The title and the status line, lent separately to an expansion (the pill growing into the profile); only while
     /// the pill is detached.
     public func lendExpansionLabels() -> ChatTitleExpansionLabels? {
-        return (self.title.view as? ChatTitleComponent.View)?.lendExpansionLabels()
+        let labels = (self.title.view as? ChatTitleComponent.View)?.lendExpansionLabels()
+        if labels != nil {
+            self.bubblesMirrorSuspended = true
+            self.bubblesPlaceAvatarMirror()
+        }
+        return labels
     }
 
     public func reclaimExpansionLabels() {
         (self.title.view as? ChatTitleComponent.View)?.reclaimExpansionLabels()
+        if self.bubblesMirrorSuspended {
+            self.bubblesMirrorSuspended = false
+            self.bubblesPlaceAvatarMirror()
+        }
     }
 
     /// When the pill was last tapped (media time): an expansion carries the press on from there.
@@ -536,22 +586,12 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                     let avatarFrame = CGRect(origin: CGPoint(x: floorToScreenPixels((titleSize.width - avatarSize) / 2.0), y: avatarY), size: CGSize(width: avatarSize, height: avatarSize))
                     transition.containedViewLayoutTransition.updateFrame(node: avatarNode, frame: avatarFrame)
                     // The avatar over the pill: its copy in the pill's glass content, where the pill would cover it.
-                    var dotAvatar = avatarNode
-                    if let mirror = self.bubblesAvatarMirror, let pill = (titleView as? ChatTitleComponent.View)?.bubblesPillContent {
-                        if mirror.view.superview !== pill.view {
-                            pill.view.addSubview(mirror.view)
-                        }
-                        mirror.view.isHidden = false
-                        // The pill and the avatar animate on their own curves (a hold for the status springs the pill):
-                        // the copy follows what is on screen each frame until they settle, or it shows beside the avatar.
-                        self.bubblesFollowAvatar(for: 0.8)
-                        dotAvatar = mirror
-                    } else {
-                        self.bubblesAvatarMirror?.view.isHidden = true
-                    }
-                    self.bubblesUpdateOnlineDot(isOnline: (titleView as? ChatTitleComponent.View)?.bubblesIsPeerOnline ?? false, theme: contentData.theme, avatarNode: dotAvatar)
+                    self.bubblesPlaceAvatarMirror()
+                    self.bubblesUpdateOnlineDot(isOnline: (titleView as? ChatTitleComponent.View)?.bubblesIsPeerOnline ?? false, theme: contentData.theme, avatarNode: avatarNode)
                 }
                 transition.setFrame(view: titleView, frame: CGRect(origin: CGPoint(x: 0.0, y: titleY), size: titleSize))
+                // Now that the pill is where this layout puts it: the copy's first frame is already in place.
+                self.bubblesSyncAvatarMirror()
                 if let avatarNode = self.bubblesAvatarNode {
                     self.bringSubviewToFront(avatarNode.view)
                 }
@@ -720,11 +760,12 @@ public final class ChatTitleComponent: Component {
 
         /// Bubbles: the pill's glass content (drawn over the glass) and the pill's frame in this view, for the header
         /// avatar's part that overlaps the pill.
+        /// Where the avatar's copy goes: the pill's content container, also while it is lent to a navigation transition.
         var bubblesPillContent: (view: UIView, frame: CGRect)? {
-            guard let backgroundView = self.backgroundView, !backgroundView.isHidden else {
+            guard let backgroundView = self.backgroundView, self.lentExpansionLabels == nil else {
                 return nil
             }
-            return (backgroundView.contentView, backgroundView.frame)
+            return (self.contentContainer, backgroundView.frame)
         }
         private let contentContainer: UIView
         /// While a navigation transition draws the pill, the pill is hidden and what it shows is lent to the transition
