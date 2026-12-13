@@ -57,6 +57,19 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.mediaVoice", newValue) }
     }
 
+    /// A double tap on your own message opens it for editing instead of adding the default reaction. Off by default.
+    public static var doubleTapEdit: Bool {
+        get { return flag("bubbles.doubleTapEdit", default: false) }
+        set { setFlag("bubbles.doubleTapEdit", newValue) }
+    }
+
+    /// Message times show seconds (12:03:45), in the bubble and in the swipe-left time column. Off by default.
+    /// The key is read directly by modules that do not link this one.
+    public static var messageSeconds: Bool {
+        get { return flag("bubbles.messageSeconds", default: false) }
+        set { setFlag("bubbles.messageSeconds", newValue) }
+    }
+
     /// Whether a swipe to the right on the chat list opens the story camera (Telegram's story swipe). Off by default;
     /// pulling the list down shows the stories row either way.
     public static var storySwipe: Bool {

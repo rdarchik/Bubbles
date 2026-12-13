@@ -228,9 +228,28 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     /// Bubbles: whether someone in the chat is typing, shown as a Messages typing bubble at the foot of the history.
     var bubblesIsTyping = false
     private var bubblesTypingView: BubblesTypingBubbleView?
+    /// Where the typing bubble sits when the history is scrolled to the bottom (its anchor: bottom-left corner).
+    private var bubblesTypingRestPosition: CGPoint?
     private func bubblesBindSpringyScroll() {
         self.historyNode.bubblesContentMoved = { [weak self] in
             self?.bubblesSpringyScroll.contentMoved()
+            self?.bubblesTypingFollowScroll()
+        }
+    }
+
+    /// Bubbles: the typing bubble belongs under the newest message, so it scrolls with the history instead of staying
+    /// pinned to the foot of the screen, where it covered whatever message was scrolled there.
+    fileprivate func bubblesTypingFollowScroll() {
+        guard let view = self.bubblesTypingView, let rest = self.bubblesTypingRestPosition else {
+            return
+        }
+        switch self.historyNode.visibleContentOffset() {
+        case let .known(offset):
+            view.center = CGPoint(x: rest.x, y: rest.y + max(0.0, offset))
+            view.isHidden = false
+        default:
+            // Scrolled far from the bottom: the newest message, and the bubble under it, are off screen.
+            view.isHidden = true
         }
     }
 
@@ -6587,6 +6606,7 @@ extension ChatControllerNode {
         guard show else {
             if let view = self.bubblesTypingView {
                 self.bubblesTypingView = nil
+                self.bubblesTypingRestPosition = nil
                 UIView.animate(withDuration: 0.12, delay: 0.0, options: [.beginFromCurrentState], animations: {
                     view.alpha = 0.0
                 }, completion: { _ in
@@ -6614,6 +6634,7 @@ extension ChatControllerNode {
         // Anchored at its bottom-left corner, it grows out of the tail; laid out by bounds and position only, since a
         // frame set while the appear spring still scales it lands somewhere else.
         let position = CGPoint(x: frame.minX, y: frame.maxY)
+        self.bubblesTypingRestPosition = position
         if isNew {
             view.layer.anchorPoint = CGPoint(x: 0.0, y: 1.0)
             view.bounds = CGRect(origin: .zero, size: frame.size)
@@ -6631,5 +6652,6 @@ extension ChatControllerNode {
                 transition.updatePosition(layer: view.layer, position: position)
             }
         }
+        self.bubblesTypingFollowScroll()
     }
 }

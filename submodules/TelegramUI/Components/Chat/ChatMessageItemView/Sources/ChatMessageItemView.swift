@@ -779,7 +779,8 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             // Service messages stay centered and carry no time, like in Messages.
             return
         }
-        let revealWidth: CGFloat = 64.0
+        // Wider with seconds, so "12:03:45 PM" fits.
+        let revealWidth: CGFloat = UserDefaults.standard.bool(forKey: "bubbles.messageSeconds") ? 84.0 : 64.0
         var clamped = offset
         if clamped < -revealWidth {
             // Rubber-band past the reveal.
@@ -814,7 +815,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             self.bubblesTimeLabel = label
             self.addSubnode(label)
         }
-        let timeString = stringForMessageTimestamp(timestamp: item.message.timestamp, dateTimeFormat: item.presentationData.dateTimeFormat)
+        let timeString = stringForMessageTimestamp(timestamp: item.message.timestamp, dateTimeFormat: item.presentationData.dateTimeFormat, withSeconds: UserDefaults.standard.bool(forKey: "bubbles.messageSeconds"))
         label.attributedText = NSAttributedString(string: timeString, font: Font.regular(12.0), textColor: item.presentationData.theme.theme.list.itemSecondaryTextColor)
         let size = label.updateLayout(CGSize(width: 100.0, height: 20.0))
         let x = self.bounds.width + 8.0 + (incoming ? clamped : 0.0)

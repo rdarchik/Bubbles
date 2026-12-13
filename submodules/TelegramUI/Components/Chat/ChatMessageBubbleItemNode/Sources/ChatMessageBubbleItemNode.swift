@@ -4321,11 +4321,19 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         let disablesComments = !hasInstantVideo
         
         let bubblesReceiptBubbleFrame = backgroundFrame.offsetBy(dx: 0.0, dy: layoutInsets.top)
+        // The labels under the bubble go below its inline buttons and reaction buttons, not over them.
+        var bubblesBelowBubbleFrame = bubblesReceiptBubbleFrame
+        if let reactionButtonsSizeAndApply {
+            bubblesBelowBubbleFrame.size.height += 4.0 + reactionButtonsSizeAndApply.0.height + 2.0
+        }
+        if let actionButtonsSizeAndApply {
+            bubblesBelowBubbleFrame.size.height += 1.0 + actionButtonsSizeAndApply.0.height - bubblelessActionButtonsLift
+        }
         return (layout, { animation, applyInfo, synchronousLoads in
             defer {
                 // Under the bubble: "N Replies ›", then "Edited", then Delivered/Read.
-                selfReference.value?.bubblesUpdateReplyCount(text: bubblesReplyCountText, anchorFrame: bubblesReceiptBubbleFrame, item: item)
-                var editedAnchor = bubblesReceiptBubbleFrame
+                selfReference.value?.bubblesUpdateReplyCount(text: bubblesReplyCountText, anchorFrame: bubblesBelowBubbleFrame, item: item)
+                var editedAnchor = bubblesBelowBubbleFrame
                 if bubblesReplyCountText != nil {
                     editedAnchor.size.height += bubblesReplyCountHeight
                 }

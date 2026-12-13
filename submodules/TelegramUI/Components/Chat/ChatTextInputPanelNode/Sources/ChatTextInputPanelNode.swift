@@ -2050,12 +2050,13 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         
         let defaultGlassTintColor: GlassBackgroundView.TintColor
         let defaultGlassTintWithInnerColor: GlassBackgroundView.TintColor
+        // Bubbles: the bot menu button fills with the action blue (its title is white); the monochrome accent made it white on white.
         if case .clear = interfaceState.preferredGlassType {
             defaultGlassTintColor = .init(kind: .clear)
-            defaultGlassTintWithInnerColor = .init(kind: .clear, innerColor: interfaceState.theme.list.itemCheckColors.fillColor)
+            defaultGlassTintWithInnerColor = .init(kind: .clear, innerColor: interfaceState.theme.chat.inputPanel.actionControlFillColor)
         } else {
             defaultGlassTintColor = .init(kind: .panel)
-            defaultGlassTintWithInnerColor = .init(kind: .panel, innerColor: interfaceState.theme.list.itemCheckColors.fillColor)
+            defaultGlassTintWithInnerColor = .init(kind: .panel, innerColor: interfaceState.theme.chat.inputPanel.actionControlFillColor)
         }
         
         var leftInset = leftInset

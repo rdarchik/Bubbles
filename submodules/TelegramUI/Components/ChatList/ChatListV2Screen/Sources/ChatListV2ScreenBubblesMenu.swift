@@ -126,7 +126,8 @@ extension ChatListV2Screen {
             }
         }
 
-        let contextController = makeContextController(presentationData: presentationData, source: .reference(ChatListV2HeaderContextReferenceContentSource(controller: self, sourceView: self.headerMenuSourceView(sourceView))), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
+        // The account context lets the menu load a folder title's premium emoji (without it they were left as blank space).
+        let contextController = makeContextController(context: self.context, presentationData: presentationData, source: .reference(ChatListV2HeaderContextReferenceContentSource(controller: self, sourceView: self.headerMenuSourceView(sourceView))), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
         self.presentInGlobalOverlay(contextController)
     }
 }

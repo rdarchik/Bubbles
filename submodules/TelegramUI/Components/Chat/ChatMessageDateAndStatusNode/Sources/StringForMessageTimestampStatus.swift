@@ -163,7 +163,8 @@ public func stringForMessageTimestampStatus(
         timestamp = orignalDate
     }
     
-    var dateText = stringForMessageTimestamp(timestamp: timestamp, dateTimeFormat: dateTimeFormat)
+    // Bubbles: "Seconds in Message Time" (BubblesTabSettings.messageSeconds).
+    var dateText = stringForMessageTimestamp(timestamp: timestamp, dateTimeFormat: dateTimeFormat, withSeconds: UserDefaults.standard.bool(forKey: "bubbles.messageSeconds"))
     if timestamp == scheduleWhenOnlineTimestamp {
         dateText = "         "
     }

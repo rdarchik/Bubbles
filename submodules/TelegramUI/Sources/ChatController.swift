@@ -2004,6 +2004,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             if Namespaces.Message.allEphemeral.contains(message.id.namespace) {
                 return
             }
+            // Bubbles: with Double Tap to Edit on, a double tap (the only source of `.default`) on a message of yours
+            // that can still be edited opens it for editing instead of reacting.
+            if case .default = reaction, BubblesTabSettings.doubleTapEdit, !message.effectivelyIncoming(strongSelf.context.account.peerId), canEditMessage(context: strongSelf.context, limitsConfiguration: strongSelf.context.currentLimitsConfiguration.with { EngineConfiguration.Limits($0) }, message: message) {
+                strongSelf.interfaceInteraction?.setupEditMessage(message.id, { _ in })
+                return
+            }
             if case .default = reaction, strongSelf.chatLocation.peerId == strongSelf.context.account.peerId {
                 return
             }
