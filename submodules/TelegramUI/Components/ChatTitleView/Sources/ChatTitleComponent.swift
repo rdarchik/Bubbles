@@ -178,14 +178,18 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
 
     /// The avatar's side.
     public static let bubblesAvatarSize: CGFloat = 56.0
-    /// How much the pill overlaps the avatar's bottom, as in Messages.
-    public static let bubblesPillOverlap: CGFloat = 11.0
+    /// How far the title view tucks under the avatar's bottom. The pill sits 11 pt down in the title view, so 16 makes
+    /// the avatar overlap the pill by 5 pt, as in Messages, clear of the name (11 left them edge to edge).
+    public static let bubblesPillOverlap: CGFloat = 16.0
     /// How far the avatar sits below the bar row's top: room between it and the Dynamic Island.
     public static let bubblesAvatarTopGap: CGFloat = 4.0
     /// What the bar grows by to hold the pill under the avatar (and the gap above the avatar).
-    public static let bubblesExtraHeight: CGFloat = 42.0 + 8.0
+    public static let bubblesExtraHeight: CGFloat = 42.0 + 8.0 - 5.0
 
     private var bubblesAvatarNode: AvatarNode?
+    /// The same avatar inside the pill's glass content. The bar's glass container draws every glass shape over the
+    /// rest of its content, so the avatar itself shows under the pill; this copy draws its overlap over it.
+    private var bubblesAvatarMirror: AvatarNode?
     /// The green dot in the avatar's corner while the other person is online.
     private var bubblesOnlineDot: UIView?
 
@@ -238,10 +242,20 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
             holdRecognizer.minimumPressDuration = bubblesStatusHoldDuration
             avatarNode.view.addGestureRecognizer(holdRecognizer)
             self.bubblesAvatarNode = avatarNode
-            self.insertSubview(avatarNode.view, at: 0)
+            // Over the name pill, which tucks under its bottom, as in Messages.
+            self.addSubview(avatarNode.view)
         }
         let size = ChatNavigationBarTitleView.bubblesAvatarSize
         avatarNode.setPeer(context: context, theme: theme, peer: peer, overrideImage: overrideImage, emptyColor: theme.list.mediaPlaceholderColor, synchronousLoad: synchronousLoad, displayDimensions: CGSize(width: size, height: size))
+        let mirror: AvatarNode
+        if let current = self.bubblesAvatarMirror {
+            mirror = current
+        } else {
+            mirror = AvatarNode(font: avatarPlaceholderFont(size: 22.0))
+            mirror.view.isUserInteractionEnabled = false
+            self.bubblesAvatarMirror = mirror
+        }
+        mirror.setPeer(context: context, theme: theme, peer: peer, overrideImage: overrideImage, emptyColor: theme.list.mediaPlaceholderColor, synchronousLoad: synchronousLoad, displayDimensions: CGSize(width: size, height: size))
     }
 
     public func removeBubblesAvatar() {
@@ -249,6 +263,10 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
             self.bubblesAvatarNode = nil
             self.bubblesOnlineDot = nil
             avatarNode.view.removeFromSuperview()
+        }
+        if let mirror = self.bubblesAvatarMirror {
+            self.bubblesAvatarMirror = nil
+            mirror.view.removeFromSuperview()
         }
     }
 
@@ -435,10 +453,27 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                     let avatarSize = ChatNavigationBarTitleView.bubblesAvatarSize
                     let avatarY: CGFloat = -rowOriginY + ChatNavigationBarTitleView.bubblesAvatarTopGap
                     titleY = avatarY + avatarSize - ChatNavigationBarTitleView.bubblesPillOverlap
-                    transition.containedViewLayoutTransition.updateFrame(node: avatarNode, frame: CGRect(origin: CGPoint(x: floorToScreenPixels((titleSize.width - avatarSize) / 2.0), y: avatarY), size: CGSize(width: avatarSize, height: avatarSize)))
-                    self.bubblesUpdateOnlineDot(isOnline: (titleView as? ChatTitleComponent.View)?.bubblesIsPeerOnline ?? false, theme: contentData.theme, avatarNode: avatarNode)
+                    let avatarFrame = CGRect(origin: CGPoint(x: floorToScreenPixels((titleSize.width - avatarSize) / 2.0), y: avatarY), size: CGSize(width: avatarSize, height: avatarSize))
+                    transition.containedViewLayoutTransition.updateFrame(node: avatarNode, frame: avatarFrame)
+                    // The avatar over the pill: its copy in the pill's glass content, where the pill would cover it.
+                    var dotAvatar = avatarNode
+                    if let mirror = self.bubblesAvatarMirror, let pill = (titleView as? ChatTitleComponent.View)?.bubblesPillContent {
+                        if mirror.view.superview !== pill.view {
+                            pill.view.addSubview(mirror.view)
+                        }
+                        let mirrorFrame = avatarFrame.offsetBy(dx: -pill.frame.minX, dy: -titleY - pill.frame.minY)
+                        transition.containedViewLayoutTransition.updateFrame(node: mirror, frame: mirrorFrame)
+                        mirror.view.isHidden = false
+                        dotAvatar = mirror
+                    } else {
+                        self.bubblesAvatarMirror?.view.isHidden = true
+                    }
+                    self.bubblesUpdateOnlineDot(isOnline: (titleView as? ChatTitleComponent.View)?.bubblesIsPeerOnline ?? false, theme: contentData.theme, avatarNode: dotAvatar)
                 }
                 transition.setFrame(view: titleView, frame: CGRect(origin: CGPoint(x: 0.0, y: titleY), size: titleSize))
+                if let avatarNode = self.bubblesAvatarNode {
+                    self.bringSubviewToFront(avatarNode.view)
+                }
             }
             return titleSize
         } else {
@@ -579,6 +614,15 @@ public final class ChatTitleComponent: Component {
         }
         
         private var backgroundView: GlassBackgroundView?
+
+        /// Bubbles: the pill's glass content (drawn over the glass) and the pill's frame in this view, for the header
+        /// avatar's part that overlaps the pill.
+        var bubblesPillContent: (view: UIView, frame: CGRect)? {
+            guard let backgroundView = self.backgroundView, !backgroundView.isHidden else {
+                return nil
+            }
+            return (backgroundView.contentView, backgroundView.frame)
+        }
         private let contentContainer: UIView
         /// While a navigation transition draws the pill, the pill is hidden and what it shows is lent to the transition
         /// (`lendGlassPillContent`); it is taken back when the pill is attached again.
