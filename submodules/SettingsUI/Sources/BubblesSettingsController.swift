@@ -54,6 +54,7 @@ enum BubblesSettingsToggle: Int32 {
     case mediaVoice
     case doubleTapEdit
     case messageSeconds
+    case formattingToolbar
 
     var value: Bool {
         switch self {
@@ -97,6 +98,8 @@ enum BubblesSettingsToggle: Int32 {
             return BubblesTabSettings.doubleTapEdit
         case .messageSeconds:
             return BubblesTabSettings.messageSeconds
+        case .formattingToolbar:
+            return BubblesTabSettings.formattingToolbar
         }
     }
 
@@ -142,6 +145,8 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTabSettings.doubleTapEdit = value
         case .messageSeconds:
             BubblesTabSettings.messageSeconds = value
+        case .formattingToolbar:
+            BubblesTabSettings.formattingToolbar = value
         }
     }
 }
@@ -300,12 +305,13 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
     toggle(.chats, .nickBadges, bubblesL(lang, "Значки у имён", "Значки біля імен", "Name Badges"))
     toggle(.chats, .doubleTapEdit, bubblesL(lang, "Двойной тап — изменить", "Подвійний тап — змінити", "Double Tap to Edit"))
     toggle(.chats, .messageSeconds, bubblesL(lang, "Секунды во времени", "Секунди в часі", "Seconds in Message Time"))
+    toggle(.chats, .formattingToolbar, bubblesL(lang, "Панель форматирования", "Панель форматування", "Formatting Bar"))
     entries.append(.browser(next(), bubblesL(lang, "Открывать ссылки в", "Відкривати посилання в", "Open Links In")))
     entries.append(.reactions(next(), bubblesL(lang, "Реакции", "Реакції", "Reactions"), BubblesTapbackReactions.list.prefix(6).joined()))
     entries.append(.footer(next(), .chats, bubblesL(lang,
-        "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Поиск над списком появляется, если потянуть список вниз; нижний поиск есть всегда. Моя карточка — ваш профиль над чатами, как в Контактах: появляется, если потянуть список вниз. Свайп историй: свайп вправо по списку чатов открывает камеру историй. Сами истории появляются, если потянуть список вниз. Статус («в сети», «был(а)…») виден, пока удерживаете имя или аватарку в чате, или всегда. Значки у имён — часть GCONNECT. Двойной тап по своему сообщению открывает его для изменения вместо реакции.",
-        "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Пошук над списком з'являється, якщо потягнути список униз; нижній пошук є завжди. Моя картка — ваш профіль над чатами, як у Контактах: з'являється, якщо потягнути список униз. Свайп історій: свайп праворуч по списку чатів відкриває камеру історій. Самі історії з'являються, якщо потягнути список униз. Статус («у мережі», «був(ла)…») видно, поки утримуєте ім'я або аватарку в чаті, або завжди. Значки біля імен — частина GCONNECT. Подвійний тап по своєму повідомленню відкриває його для зміни замість реакції.",
-        "Without folders above chats they switch from the button at the top right, as in Messages. Search Above Chats shows when you pull the list down; the one at the bottom is always there. My Card shows your profile above the chats, as Contacts does, when you pull the list down. Story Swipe: swiping right on the chat list opens the story camera. Stories themselves show when you pull the list down. A person's status (online, last seen) shows while you hold the name or photo in a chat, or always. Name badges are part of GCONNECT. Double Tap to Edit: a double tap on your own message opens it for editing instead of reacting.")))
+        "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Поиск над списком появляется, если потянуть список вниз; нижний поиск есть всегда. Моя карточка — ваш профиль над чатами, как в Контактах: появляется, если потянуть список вниз. Свайп историй: свайп вправо по списку чатов открывает камеру историй. Сами истории появляются, если потянуть список вниз. Статус («в сети», «был(а)…») виден, пока удерживаете имя или аватарку в чате, или всегда. Значки у имён — часть GCONNECT. Двойной тап по своему сообщению открывает его для изменения вместо реакции. Панель форматирования — кнопки «жирный», «курсив», «ссылка» и другие под полем ввода, пока вы пишете.",
+        "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Пошук над списком з'являється, якщо потягнути список униз; нижній пошук є завжди. Моя картка — ваш профіль над чатами, як у Контактах: з'являється, якщо потягнути список униз. Свайп історій: свайп праворуч по списку чатів відкриває камеру історій. Самі історії з'являються, якщо потягнути список униз. Статус («у мережі», «був(ла)…») видно, поки утримуєте ім'я або аватарку в чаті, або завжди. Значки біля імен — частина GCONNECT. Подвійний тап по своєму повідомленню відкриває його для зміни замість реакції. Панель форматування — кнопки «жирний», «курсив», «посилання» та інші під полем введення, поки ви пишете.",
+        "Without folders above chats they switch from the button at the top right, as in Messages. Search Above Chats shows when you pull the list down; the one at the bottom is always there. My Card shows your profile above the chats, as Contacts does, when you pull the list down. Story Swipe: swiping right on the chat list opens the story camera. Stories themselves show when you pull the list down. A person's status (online, last seen) shows while you hold the name or photo in a chat, or always. Name badges are part of GCONNECT. Double Tap to Edit: a double tap on your own message opens it for editing instead of reacting. Formatting Bar: bold, italic, link and other buttons under the text field while you type.")))
 
     entries.append(.header(next(), .menuBlur, bubblesL(lang, "РАЗМЫТИЕ ЗА МЕНЮ", "РОЗМИТТЯ ЗА МЕНЮ", "MENU BACKGROUND BLUR")))
     entries.append(.menuBlur(next(), bubblesL(lang, "Затемнение", "Затемнення", "Dim"), bubblesL(lang, "Размытие", "Розмиття", "Blur"), BubblesTabSettings.contextMenuBlur, BubblesBlurPreviewTexts(

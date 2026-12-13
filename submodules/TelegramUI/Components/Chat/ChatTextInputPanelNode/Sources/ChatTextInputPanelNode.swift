@@ -216,6 +216,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     public let textInputNodeClippingContainer: UIView
     public let textInputSeparator: GlassBackgroundView.ContentColorView
     public private(set) var richTextInputNode: ChatRichTextInputNode?
+    /// Bubbles: the formatting bar under the text field (BubblesFormattingToolbar.swift) and the height it adds.
+    var bubblesFormattingToolbar: BubblesFormattingToolbar?
+    private var bubblesFormattingToolbarHeight: CGFloat = 0.0
     private var textInputNodeLayout: (frame: CGRect, insets: UIEdgeInsets)?
     
     public let textInputBackgroundNode: ASImageNode
@@ -4675,6 +4678,15 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let containerFrame = CGRect(origin: CGPoint(), size: CGSize(width: width, height: contentHeight + 64.0))
         transition.updateFrame(view: self.glassBackgroundContainer, frame: containerFrame)
         self.glassBackgroundContainer.update(size: containerFrame.size, isDark: interfaceState.theme.overallDarkAppearance, transition: ComponentTransition(transition))
+
+        // Bubbles: the formatting bar sits under the text field while it is focused, and is part of the panel.
+        self.bubblesFormattingToolbarHeight = self.bubblesUpdateFormattingToolbar(
+            contentFrame: CGRect(x: leftInset, y: 0.0, width: max(0.0, width - leftInset - rightInset), height: contentHeight),
+            isVisible: BubblesTabSettings.formattingToolbar && self.isFocused && !displayBotStartButton && !(isAgentLayout && !isAgentCollapsed),
+            theme: interfaceState.theme,
+            allowsQuoteAndSpoiler: interfaceState.chatLocation.peerId?.namespace != Namespaces.Peer.SecretChat,
+            transition: transition
+        )
         
         if let overscrollIsland = self.overscrollIsland, overscrollIsland.isActive {
             let (container, anchorFrame) = self.overscrollIslandAnchor()
@@ -4684,7 +4696,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if isAgentLayout && !isAgentCollapsed {
             return contentHeight + self.agentContainerExtraBottomInset
         }
-        return contentHeight
+        return contentHeight + self.bubblesFormattingToolbarHeight
     }
     
     /// Bubbles: while a voice message records, a Messages pill (waveform, time, stop) covers the composer and
@@ -5788,7 +5800,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             let baseWidth = width - leftInset - self.leftMenuInset - rightInset - self.rightSlowModeInset + self.currentTextInputBackgroundWidthOffset - additionalSideInsets.right
             let (_, textFieldHeight, _) = self.calculateTextFieldMetrics(width: baseWidth, sendActionControlsWidth: self.sendActionButtons.bounds.width, maxHeight: maxHeight, metrics: metrics, bottomInset: bottomInset, interfaceState: interfaceState)
             let panelHeight = self.panelHeight(textFieldHeight: textFieldHeight, metrics: metrics, bottomInset: bottomInset)
-            if !self.bounds.size.height.isEqual(to: panelHeight) {
+            if !self.bounds.size.height.isEqual(to: panelHeight + self.bubblesFormattingToolbarHeight) {
                 self.updateHeight(animated)
             } else {
                 if let richTextInputNode = self.richTextInputNode {
@@ -7490,6 +7502,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     }
     
     override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let toolbar = self.bubblesFormattingToolbar, toolbar.alpha > 0.0, let result = toolbar.hitTest(self.view.convert(point, to: toolbar), with: event) {
+            return result
+        }
         if let audioRecordingCancelIndicator = self.audioRecordingCancelIndicator {
             if let result = audioRecordingCancelIndicator.hitTest(self.view.convert(point, to: audioRecordingCancelIndicator), with: event) {
                 return result

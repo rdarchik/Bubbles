@@ -63,6 +63,13 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.doubleTapEdit", newValue) }
     }
 
+    /// A row of formatting buttons (bold, italic, …, link) under the chat's text field while it is focused, as in
+    /// Ghostgram. Off by default.
+    public static var formattingToolbar: Bool {
+        get { return flag("bubbles.formattingToolbar", default: false) }
+        set { setFlag("bubbles.formattingToolbar", newValue) }
+    }
+
     /// Message times show seconds (12:03:45), in the bubble and in the swipe-left time column. Off by default.
     /// The key is read directly by modules that do not link this one.
     public static var messageSeconds: Bool {
