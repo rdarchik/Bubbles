@@ -1389,7 +1389,8 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
         let avatarSide: CGFloat = self.avatarSide
         // A smaller avatar keeps close to the bubble's tail, as in Messages: its right edge 3 pt past the column's.
         let avatarInset: CGFloat = compactAvatar ? (avatarHeaderSize() - avatarSide + 3.0) : floor((avatarHeaderSize() - avatarSide) / 2.0)
-        let avatarOriginY: CGFloat = compactAvatar ? (-3.0 + avatarHeaderSize() - avatarSide) : (self.presentationData.chatBubbleCorners.bubbleMode ? -3.0 : 0.0)
+        // The smaller avatar's bottom on the bubble's very bottom (the tail's), 7 px of a 3x screen below where it was.
+        let avatarOriginY: CGFloat = compactAvatar ? (-3.0 + avatarHeaderSize() - avatarSide + 7.0 / 3.0) : (self.presentationData.chatBubbleCorners.bubbleMode ? -3.0 : 0.0)
         transition.updateFrame(node: self.containerNode, frame: CGRect(origin: CGPoint(x: leftInset + chatMessageAvatarHeaderInset + avatarInset, y: avatarOriginY), size: CGSize(width: avatarSide, height: avatarSide)))
         let avatarFrame = CGRect(origin: CGPoint(), size: CGSize(width: avatarSide, height: avatarSide))
         self.avatarNode.position = avatarFrame.center
