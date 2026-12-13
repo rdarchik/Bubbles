@@ -94,7 +94,9 @@ final class BubblesReplyThreadView: UIView {
             self.thumbnailNode.view.isHidden = false
             self.thumbnailNode.frame = CGRect(x: 3.0, y: 3.0, width: thumbnailSide, height: thumbnailSide)
             self.thumbnailNode.asyncLayout()(TransformImageArguments(corners: ImageCorners(), imageSize: dimensions.aspectFilled(side), boundingSize: side, intrinsicInsets: UIEdgeInsets()))()
-            self.ghostView.layer.cornerRadius = 8.0
+            // A pill with a picture too: the picture is a circle inside its round end.
+            self.thumbnailNode.view.layer.cornerRadius = thumbnailSide / 2.0
+            self.ghostView.layer.cornerRadius = height / 2.0
         } else {
             self.thumbnailNode.view.isHidden = true
             self.ghostView.layer.cornerRadius = height / 2.0
