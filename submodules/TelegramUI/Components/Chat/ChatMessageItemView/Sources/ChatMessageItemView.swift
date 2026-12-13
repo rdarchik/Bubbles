@@ -1327,12 +1327,14 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
     /// Bubbles: how far the run's avatar rises from the row's bottom, to stand level with the bubble's bottom
     /// (the labels and buttons under a bubble make the row taller than it).
     private var bubblesAvatarLift: CGFloat = 0.0
+    /// Bubbles: how far the row is lifted while the chat's springy scroll makes it lag (screen points, up).
+    private var bubblesSpringShift: CGFloat = 0.0
     private var attachedAvatarNodeIsHidden: Bool = false
     
     private var attachedDateHeader: (hasDate: Bool, hasPeer: Bool) = (false, false)
 
     override open func attachedHeaderNodesUpdated() {
-        if !self.attachedAvatarNodeOffset.isZero || !self.bubblesAvatarLift.isZero {
+        if !self.attachedAvatarNodeOffset.isZero || !self.bubblesAvatarLift.isZero || !self.bubblesSpringShift.isZero {
             self.updateAttachedAvatarNodeOffset(offset: self.attachedAvatarNodeOffset, transition: .immediate)
         } else {
             for headerNode in self.attachedHeaderNodes {
@@ -1359,7 +1361,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         self.attachedAvatarNodeOffset = offset
         for headerNode in self.attachedHeaderNodes {
             if let headerNode = headerNode as? ChatMessageAvatarHeaderNode {
-                transition.updateSublayerTransformOffset(layer: headerNode.layer, offset: CGPoint(x: offset, y: -self.bubblesAvatarLift))
+                transition.updateSublayerTransformOffset(layer: headerNode.layer, offset: CGPoint(x: offset, y: -self.bubblesAvatarLift - self.bubblesSpringShift))
             }
         }
     }
@@ -1373,6 +1375,15 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         self.updateAttachedAvatarNodeOffset(offset: self.attachedAvatarNodeOffset, transition: .immediate)
     }
     
+    /// Bubbles: the run's avatar goes with its row while the springy scroll lifts it.
+    public func bubblesUpdateSpringShift(_ shift: CGFloat) {
+        if self.bubblesSpringShift == shift {
+            return
+        }
+        self.bubblesSpringShift = shift
+        self.updateAttachedAvatarNodeOffset(offset: self.attachedAvatarNodeOffset, transition: .immediate)
+    }
+
     open func updateAttachedAvatarNodeIsHidden(isHidden: Bool, transition: ContainedViewLayoutTransition) {
         self.attachedAvatarNodeIsHidden = isHidden
         for headerNode in self.attachedHeaderNodes {

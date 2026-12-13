@@ -115,6 +115,103 @@ final class CoreListChatHistoryBackend: ASDisplayNode, ChatHistoryListViewBacken
     let coreList: CoreVirtualListView
 
     private let scrollMotion = CoreListChatScrollMotion()
+
+    // MARK: Bubbles — springy bubbles, as in Messages.
+    //
+    // While the chat scrolls, the rows lag behind the motion on the scroll's spring (`scrollMotion`'s tilt, the
+    // velocity the transfer card's diamond already sways on), the more the farther they are from the viewport's
+    // middle: the history stretches while it speeds up and settles back, as Messages' bubbles do. Only the rotated
+    // history, only with Settings ▸ Bubbles ▸ Springy Bubbles (`bubbles.springyBubbles`, on unless turned off).
+    private var bubblesSpringLink: CADisplayLink?
+    private var bubblesSpringLastActive: CFTimeInterval = 0.0
+    private var bubblesSpringApplied = false
+    // Its own spring, stiffer than the diamonds' sway: Messages' bubbles settle in about a third of a second.
+    private var bubblesSpringPendingDelta: CGFloat = 0.0
+    private var bubblesSpringLastTick: CFTimeInterval?
+    private var bubblesSpringRate: CGFloat = 0.0
+    private var bubblesSpringValue: CGFloat = 0.0
+    private var bubblesSpringSpeed: CGFloat = 0.0
+
+    private static var bubblesSpringEnabled: Bool {
+        return UserDefaults.standard.object(forKey: "bubbles.springyBubbles") as? Bool ?? true
+    }
+
+    /// The farthest a row at the viewport's edge lags, in points, at full speed.
+    private static let bubblesSpringReach: CGFloat = 22.0
+    /// The scroll speed, in points a second, at which the lag is full.
+    private static let bubblesSpringFullSpeed: CGFloat = 2600.0
+
+    fileprivate func bubblesStartSpring() {
+        guard self.rotated, CoreListChatHistoryBackend.bubblesSpringEnabled else {
+            return
+        }
+        self.bubblesSpringLastActive = CACurrentMediaTime()
+        if self.bubblesSpringLink == nil {
+            let link = CADisplayLink(target: CoreListBubblesSpringTarget(self), selector: #selector(CoreListBubblesSpringTarget.tick))
+            link.add(to: .main, forMode: .common)
+            self.bubblesSpringLink = link
+        }
+    }
+
+    fileprivate func bubblesSpringTick() {
+        let now = CACurrentMediaTime()
+        let dt = min(0.05, max(0.0, now - (self.bubblesSpringLastTick ?? now)))
+        self.bubblesSpringLastTick = now
+        if dt > 0.0 {
+            let rate = self.globalIgnoreScrollingEvents ? 0.0 : self.bubblesSpringPendingDelta / CGFloat(dt)
+            self.bubblesSpringRate += (rate - self.bubblesSpringRate) * min(1.0, CGFloat(dt) * 20.0)
+        }
+        self.bubblesSpringPendingDelta = 0.0
+        let target = max(-1.0, min(1.0, self.bubblesSpringRate / CoreListChatHistoryBackend.bubblesSpringFullSpeed))
+        let frequency: CGFloat = 2.0 * .pi * 2.4
+        let damping: CGFloat = 0.72
+        var remaining = CGFloat(dt)
+        while remaining > 0.0 {
+            let step = min(remaining, 1.0 / 240.0)
+            self.bubblesSpringSpeed += (frequency * frequency * (target - self.bubblesSpringValue) - 2.0 * damping * frequency * self.bubblesSpringSpeed) * step
+            self.bubblesSpringValue += self.bubblesSpringSpeed * step
+            remaining -= step
+        }
+        let isSettled = abs(self.bubblesSpringValue) < 0.003 && abs(self.bubblesSpringSpeed) < 0.02 && abs(target) < 0.003 && !self.isTracking && now - self.bubblesSpringLastActive > 0.2
+        if isSettled {
+            self.bubblesSpringLink?.invalidate()
+            self.bubblesSpringLink = nil
+            self.bubblesSpringLastTick = nil
+            self.bubblesSpringRate = 0.0
+            self.bubblesSpringValue = 0.0
+            self.bubblesSpringSpeed = 0.0
+            self.bubblesApplySpring(tilt: 0.0)
+            return
+        }
+        self.bubblesApplySpring(tilt: self.bubblesSpringValue)
+    }
+
+    private func bubblesApplySpring(tilt: CGFloat) {
+        if tilt == 0.0 && !self.bubblesSpringApplied {
+            return
+        }
+        self.bubblesSpringApplied = tilt != 0.0
+        let band = self.visibleBand
+        let middle = (band.top + band.bottom) * 0.5
+        let halfHeight = max(1.0, (band.bottom - band.top) * 0.5)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for hostView in self.itemNodeHostViews {
+            guard let itemNode = hostView.itemNode as? ChatMessageItemView else {
+                continue
+            }
+            var shift: CGFloat = 0.0
+            if tilt != 0.0 {
+                let frame = self.listFrame(of: hostView)
+                let distance = min(1.0, abs(frame.midY - middle) / halfHeight)
+                // In the node's own (rotated) space, where +y is up on screen: the lag is along the motion's opposite.
+                shift = tilt * CoreListChatHistoryBackend.bubblesSpringReach * distance
+            }
+            itemNode.transform = CATransform3DTranslate(CATransform3DMakeRotation(CGFloat.pi, 0.0, 0.0, 1.0), 0.0, shift, 0.0)
+            itemNode.bubblesUpdateSpringShift(shift)
+        }
+        CATransaction.commit()
+    }
     fileprivate lazy var scrollTiltProvider: (CFTimeInterval) -> Float = { [weak self] time in
         guard let self, !self.globalIgnoreScrollingEvents else { return 0.0 }
         return self.scrollMotion.tilt(at: time)
@@ -891,6 +988,8 @@ final class CoreListChatHistoryBackend: ASDisplayNode, ChatHistoryListViewBacken
         self.coreList.onUserScrollDelta = { [weak self] delta, timestamp in
             guard let self, !self.globalIgnoreScrollingEvents else { return }
             self.scrollMotion.report(delta: self.rotated ? delta : -delta, at: timestamp)
+            self.bubblesSpringPendingDelta += self.rotated ? delta : -delta
+            self.bubblesStartSpring()
         }
 
         // Report visible-range and content-offset changes so the history controller paginates and the
@@ -2095,6 +2194,19 @@ final class CoreListChatHistoryBackend: ASDisplayNode, ChatHistoryListViewBacken
 
 // A CoreListItem wrapping a ListViewItem.
 // `listItem` is the value content (a fresh instance on update). Reused views reconcile via apply(to:).
+/// A display link's target that does not keep the backend alive.
+private final class CoreListBubblesSpringTarget: NSObject {
+    private weak var backend: CoreListChatHistoryBackend?
+
+    init(_ backend: CoreListChatHistoryBackend) {
+        self.backend = backend
+    }
+
+    @objc func tick() {
+        self.backend?.bubblesSpringTick()
+    }
+}
+
 private final class CoreListEntryItem: CoreListItem {
     let stableId: UInt64
     let stableVersion: Int

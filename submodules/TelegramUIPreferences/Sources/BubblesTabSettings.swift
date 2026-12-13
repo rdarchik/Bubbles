@@ -79,6 +79,12 @@ public enum BubblesTabSettings {
 
     /// In group chats the avatar beside incoming bubbles is smaller (28 pt) and stands level with the bubble's bottom,
     /// as in Messages. Off by default. The key is read directly by modules that do not link this one.
+    /// Bubbles lag on a spring while the chat scrolls, as in Messages. On by default.
+    public static var springyBubbles: Bool {
+        get { return flag("bubbles.springyBubbles", default: true) }
+        set { setFlag("bubbles.springyBubbles", newValue) }
+    }
+
     public static var compactGroupAvatars: Bool {
         get { return flag("bubbles.compactGroupAvatars", default: false) }
         set { setFlag("bubbles.compactGroupAvatars", newValue) }
