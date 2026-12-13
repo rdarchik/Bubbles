@@ -255,7 +255,81 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
             mirror.view.isUserInteractionEnabled = false
             self.bubblesAvatarMirror = mirror
         }
+        if self.bubblesTouchRecognizer == nil {
+            let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(self.bubblesTouchChanged(_:)))
+            recognizer.minimumPressDuration = 0.0
+            recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesEnded = false
+            recognizer.delegate = BubblesSimultaneousDelegate.shared
+            self.addGestureRecognizer(recognizer)
+            self.bubblesTouchRecognizer = recognizer
+        }
         mirror.setPeer(context: context, theme: theme, peer: peer, overrideImage: overrideImage, emptyColor: theme.list.mediaPlaceholderColor, synchronousLoad: synchronousLoad, displayDimensions: CGSize(width: size, height: size))
+    }
+
+    private var bubblesTouchRecognizer: UILongPressGestureRecognizer?
+
+    /// Under a finger the pill's glass swells, drawn by the system with everything in it, the avatar's copy too, beside
+    /// the avatar: the copy steps out while a finger is on the header and comes back once the pill has settled.
+    @objc private func bubblesTouchChanged(_ recognizer: UILongPressGestureRecognizer) {
+        guard let mirror = self.bubblesAvatarMirror else {
+            return
+        }
+        switch recognizer.state {
+        case .began:
+            mirror.layer.removeAnimation(forKey: "opacity")
+            mirror.alpha = 0.0
+        case .ended, .cancelled, .failed:
+            mirror.alpha = 1.0
+            let animation = CABasicAnimation(keyPath: "opacity")
+            animation.fromValue = 0.0 as NSNumber
+            animation.toValue = 1.0 as NSNumber
+            animation.beginTime = CACurrentMediaTime() + 0.35
+            animation.duration = 0.2
+            animation.fillMode = .backwards
+            mirror.layer.add(animation, forKey: "opacity")
+        default:
+            break
+        }
+    }
+
+    private var bubblesFollowLink: CADisplayLink?
+    private var bubblesFollowUntil: Double = 0.0
+
+    private func bubblesFollowAvatar(for duration: Double) {
+        self.bubblesFollowUntil = max(self.bubblesFollowUntil, CACurrentMediaTime() + duration)
+        self.bubblesSyncAvatarMirror()
+        if self.bubblesFollowLink == nil {
+            let link = CADisplayLink(target: BubblesWeakTarget(self), selector: #selector(BubblesWeakTarget.tick))
+            link.add(to: .main, forMode: .common)
+            self.bubblesFollowLink = link
+        }
+    }
+
+    fileprivate func bubblesFollowTick() {
+        self.bubblesSyncAvatarMirror()
+        if CACurrentMediaTime() > self.bubblesFollowUntil {
+            self.bubblesFollowLink?.invalidate()
+            self.bubblesFollowLink = nil
+            self.bubblesSyncAvatarMirror()
+        }
+    }
+
+    /// Puts the copy where the avatar is on screen, in the pill content's on-screen coordinates.
+    private func bubblesSyncAvatarMirror() {
+        guard let avatarNode = self.bubblesAvatarNode, let mirror = self.bubblesAvatarMirror, !mirror.view.isHidden, let pillView = mirror.view.superview else {
+            return
+        }
+        let avatarLayer = avatarNode.layer.presentation() ?? avatarNode.layer
+        let pillLayer = pillView.layer.presentation() ?? pillView.layer
+        let selfLayer = self.layer.presentation() ?? self.layer
+        let frameInSelf = selfLayer.convert(avatarLayer.bounds, from: avatarLayer)
+        let frame = selfLayer.convert(frameInSelf, to: pillLayer)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        mirror.layer.removeAllAnimations()
+        mirror.frame = frame
+        CATransaction.commit()
     }
 
     public func removeBubblesAvatar() {
@@ -267,6 +341,12 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         if let mirror = self.bubblesAvatarMirror {
             self.bubblesAvatarMirror = nil
             mirror.view.removeFromSuperview()
+        }
+        self.bubblesFollowLink?.invalidate()
+        self.bubblesFollowLink = nil
+        if let recognizer = self.bubblesTouchRecognizer {
+            self.removeGestureRecognizer(recognizer)
+            self.bubblesTouchRecognizer = nil
         }
     }
 
@@ -461,9 +541,10 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                         if mirror.view.superview !== pill.view {
                             pill.view.addSubview(mirror.view)
                         }
-                        let mirrorFrame = avatarFrame.offsetBy(dx: -pill.frame.minX, dy: -titleY - pill.frame.minY)
-                        transition.containedViewLayoutTransition.updateFrame(node: mirror, frame: mirrorFrame)
                         mirror.view.isHidden = false
+                        // The pill and the avatar animate on their own curves (a hold for the status springs the pill):
+                        // the copy follows what is on screen each frame until they settle, or it shows beside the avatar.
+                        self.bubblesFollowAvatar(for: 0.8)
                         dotAvatar = mirror
                     } else {
                         self.bubblesAvatarMirror?.view.isHidden = true
@@ -487,6 +568,28 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
 private let chatTitleTapMovement: CGFloat = 10.0
 /// Bubbles: how long a touch holds the header before the status shows, and how long the status stays after it.
 private let bubblesStatusHoldDuration: Double = 0.2
+
+/// Lets the header's touch tracking run beside every other recognizer.
+private final class BubblesSimultaneousDelegate: NSObject, UIGestureRecognizerDelegate {
+    static let shared = BubblesSimultaneousDelegate()
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        return true
+    }
+}
+
+/// A display link's target that does not keep the title view alive.
+private final class BubblesWeakTarget: NSObject {
+    private weak var view: ChatNavigationBarTitleView?
+
+    init(_ view: ChatNavigationBarTitleView) {
+        self.view = view
+    }
+
+    @objc func tick() {
+        self.view?.bubblesFollowTick()
+    }
+}
 private let bubblesStatusLingerDuration: Double = 1.2
 
 public final class ChatTitleComponent: Component {
