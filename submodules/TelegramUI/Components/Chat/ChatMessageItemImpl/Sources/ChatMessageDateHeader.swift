@@ -1199,9 +1199,9 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
         if let previousPeer = self.peer?._asPeer(), previousPeer.nameColor != peer.nameColor || previousPeer.smallProfileImage != peer.smallProfileImage || previousPeer.displayLetters != peer.displayLetters {
             self.peer = enginePeer
             if peer.smallProfileImage != nil {
-                self.avatarNode.setPeerV2(context: self.context, theme: self.presentationData.theme.theme, peer: enginePeer, authorOfMessage: self.messageReference, overrideImage: nil, emptyColor: .black, synchronousLoad: false, displayDimensions: CGSize(width: avatarHeaderSize(), height: avatarHeaderSize()))
+                self.avatarNode.setPeerV2(context: self.context, theme: self.presentationData.theme.theme, peer: enginePeer, authorOfMessage: self.messageReference, overrideImage: nil, emptyColor: .black, synchronousLoad: false, displayDimensions: CGSize(width: self.avatarSide, height: self.avatarSide))
             } else {
-                self.avatarNode.setPeer(context: self.context, theme: self.presentationData.theme.theme, peer: enginePeer, authorOfMessage: self.messageReference, overrideImage: nil, emptyColor: .black, synchronousLoad: false, displayDimensions: CGSize(width: avatarHeaderSize(), height: avatarHeaderSize()))
+                self.avatarNode.setPeer(context: self.context, theme: self.presentationData.theme.theme, peer: enginePeer, authorOfMessage: self.messageReference, overrideImage: nil, emptyColor: .black, synchronousLoad: false, displayDimensions: CGSize(width: self.avatarSide, height: self.avatarSide))
             }
         }
     }
@@ -1219,9 +1219,9 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
             overrideImage = .deletedIcon
         }
         if peer.smallProfileImage != nil {
-            self.avatarNode.setPeerV2(context: context, theme: theme, peer: enginePeer, authorOfMessage: authorOfMessage, overrideImage: overrideImage, emptyColor: emptyColor, synchronousLoad: synchronousLoad, displayDimensions: CGSize(width: avatarHeaderSize(), height: avatarHeaderSize()))
+            self.avatarNode.setPeerV2(context: context, theme: theme, peer: enginePeer, authorOfMessage: authorOfMessage, overrideImage: overrideImage, emptyColor: emptyColor, synchronousLoad: synchronousLoad, displayDimensions: CGSize(width: self.avatarSide, height: self.avatarSide))
         } else {
-            self.avatarNode.setPeer(context: context, theme: theme, peer: enginePeer, authorOfMessage: authorOfMessage, overrideImage: overrideImage, emptyColor: emptyColor, synchronousLoad: synchronousLoad, displayDimensions: CGSize(width: avatarHeaderSize(), height: avatarHeaderSize()))
+            self.avatarNode.setPeer(context: context, theme: theme, peer: enginePeer, authorOfMessage: authorOfMessage, overrideImage: overrideImage, emptyColor: emptyColor, synchronousLoad: synchronousLoad, displayDimensions: CGSize(width: self.avatarSide, height: self.avatarSide))
         }
         
         if peer.isPremium && context.sharedContext.energyUsageSettings.autoplayVideo {
@@ -1262,7 +1262,7 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
                             strongSelf.avatarNode.contentNode.addSubnode(videoNode)
                             strongSelf.avatarVideoNode = videoNode
                         }
-                        videoNode.update(peer: enginePeer, photo: photo, size: CGSize(width: avatarHeaderSize(), height: avatarHeaderSize()))
+                        videoNode.update(peer: enginePeer, photo: photo, size: CGSize(width: strongSelf.avatarSide, height: strongSelf.avatarSide))
                         
                         if strongSelf.hierarchyTrackingLayer == nil {
                             let hierarchyTrackingLayer = HierarchyTrackingLayer()
@@ -1370,14 +1370,25 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
         }
     }
 
+    /// Bubbles: Messages-style avatars, smaller than their column (`bubbles.compactGroupAvatars`).
+    private var isCompactAvatar: Bool {
+        return self.presentationData.chatBubbleCorners.bubbleMode && UserDefaults.standard.bool(forKey: "bubbles.compactGroupAvatars")
+    }
+
+    /// The avatar's side, which its picture is drawn for too: drawn for the column, a smaller avatar showed it cut square.
+    private var avatarSide: CGFloat {
+        return self.isCompactAvatar ? bubblesAvatarSide : avatarHeaderSize()
+    }
+
     override public func updateLayout(size: CGSize, leftInset: CGFloat, rightInset: CGFloat, transition: ContainedViewLayoutTransition) {
         // Without bubbles the message rows trim the run so that its top edge is already where the avatar
         // belongs, level with the author's name and first line.
-        // With bubbles and Messages-style avatars on (`bubbles.compactGroupAvatars`) the avatar is a little smaller than its column (as in Messages), centred in it, its bottom where
+        // With bubbles and Messages-style avatars on (`bubbles.compactGroupAvatars`) the avatar is a little smaller than its column (as in Messages), near the bubble's tail, its bottom where
         // the full-size one's was; the row lifts it to the bubble's bottom (`bubblesUpdateAvatarLift`).
-        let compactAvatar = self.presentationData.chatBubbleCorners.bubbleMode && UserDefaults.standard.bool(forKey: "bubbles.compactGroupAvatars")
-        let avatarSide: CGFloat = compactAvatar ? bubblesAvatarSide : avatarHeaderSize()
-        let avatarInset: CGFloat = floor((avatarHeaderSize() - avatarSide) / 2.0)
+        let compactAvatar = self.isCompactAvatar
+        let avatarSide: CGFloat = self.avatarSide
+        // A smaller avatar keeps close to the bubble's tail, as in Messages: its right edge 3 pt past the column's.
+        let avatarInset: CGFloat = compactAvatar ? (avatarHeaderSize() - avatarSide + 3.0) : floor((avatarHeaderSize() - avatarSide) / 2.0)
         let avatarOriginY: CGFloat = compactAvatar ? (-3.0 + avatarHeaderSize() - avatarSide) : (self.presentationData.chatBubbleCorners.bubbleMode ? -3.0 : 0.0)
         transition.updateFrame(node: self.containerNode, frame: CGRect(origin: CGPoint(x: leftInset + chatMessageAvatarHeaderInset + avatarInset, y: avatarOriginY), size: CGSize(width: avatarSide, height: avatarSide)))
         let avatarFrame = CGRect(origin: CGPoint(), size: CGSize(width: avatarSide, height: avatarSide))
