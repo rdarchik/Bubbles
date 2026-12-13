@@ -1006,6 +1006,9 @@ public final class ChatMessageDateHeaderNodeImpl: ListViewItemHeaderNode, ChatMe
     }
 }
 
+/// Bubbles: the avatar beside a run of bubbles.
+private let bubblesAvatarSide: CGFloat = 28.0
+
 private func avatarHeaderSize() -> CGFloat {
     return chatMessageAvatarHeaderSize
 }
@@ -1370,9 +1373,14 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
     override public func updateLayout(size: CGSize, leftInset: CGFloat, rightInset: CGFloat, transition: ContainedViewLayoutTransition) {
         // Without bubbles the message rows trim the run so that its top edge is already where the avatar
         // belongs, level with the author's name and first line.
-        let avatarOriginY: CGFloat = self.presentationData.chatBubbleCorners.bubbleMode ? -3.0 : 0.0
-        transition.updateFrame(node: self.containerNode, frame: CGRect(origin: CGPoint(x: leftInset + chatMessageAvatarHeaderInset, y: avatarOriginY), size: CGSize(width: avatarHeaderSize(), height: avatarHeaderSize())))
-        let avatarFrame = CGRect(origin: CGPoint(), size: CGSize(width: avatarHeaderSize(), height: avatarHeaderSize()))
+        // With bubbles the avatar is a little smaller than its column (as in Messages), centred in it, its bottom where
+        // the full-size one's was; the row lifts it to the bubble's bottom (`bubblesUpdateAvatarLift`).
+        let bubbleMode = self.presentationData.chatBubbleCorners.bubbleMode
+        let avatarSide: CGFloat = bubbleMode ? bubblesAvatarSide : avatarHeaderSize()
+        let avatarInset: CGFloat = floor((avatarHeaderSize() - avatarSide) / 2.0)
+        let avatarOriginY: CGFloat = bubbleMode ? (-3.0 + avatarHeaderSize() - avatarSide) : 0.0
+        transition.updateFrame(node: self.containerNode, frame: CGRect(origin: CGPoint(x: leftInset + chatMessageAvatarHeaderInset + avatarInset, y: avatarOriginY), size: CGSize(width: avatarSide, height: avatarSide)))
+        let avatarFrame = CGRect(origin: CGPoint(), size: CGSize(width: avatarSide, height: avatarSide))
         self.avatarNode.position = avatarFrame.center
         self.avatarNode.bounds = CGRect(origin: CGPoint(), size: avatarFrame.size)
         self.avatarNode.updateSize(size: avatarFrame.size)

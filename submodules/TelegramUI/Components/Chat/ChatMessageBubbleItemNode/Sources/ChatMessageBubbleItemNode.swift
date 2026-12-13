@@ -4345,6 +4345,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 selfReference.value?.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: receiptAnchor, item: item)
                 selfReference.value?.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: bubblesReceiptBubbleFrame, item: item, animation: animation)
                 selfReference.value?.bubblesUpdateReply(preview: bubblesReply, anchorFrame: bubblesReceiptBubbleFrame, item: item)
+                // The avatar stands on the bubble's bottom, not on the row's (labels under the bubble lengthen it).
+                let bubblesGapUnderBubble = layoutSize.height - bubblesReceiptBubbleFrame.maxY
+                selfReference.value?.bubblesUpdateAvatarLift(item.presentationData.chatBubbleCorners.bubbleMode ? bubblesGapUnderBubble : 0.0)
             }
             return ChatMessageBubbleItemNode.applyLayout(selfReference: selfReference, animation, synchronousLoads,
                 inputParams: (item, params, mergedTop, mergedBottom, dateHeaderAtBottom),
