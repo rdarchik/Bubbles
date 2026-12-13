@@ -178,14 +178,12 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
 
     /// The avatar's side.
     public static let bubblesAvatarSize: CGFloat = 56.0
-    /// How much the pill overlaps the avatar's bottom: negative, a gap, since in Messages the avatar stands above the
-    /// name pill rather than under its edge.
-    public static let bubblesPillOverlap: CGFloat = -3.0
+    /// How much the pill overlaps the avatar's bottom, as in Messages.
+    public static let bubblesPillOverlap: CGFloat = 11.0
     /// How far the avatar sits below the bar row's top: room between it and the Dynamic Island.
     public static let bubblesAvatarTopGap: CGFloat = 4.0
-    /// What the bar grows by to hold the pill under the avatar (and the gap above the avatar, and the 14 pt the pill
-    /// moved down to clear the avatar).
-    public static let bubblesExtraHeight: CGFloat = 42.0 + 8.0 + 14.0
+    /// What the bar grows by to hold the pill under the avatar (and the gap above the avatar).
+    public static let bubblesExtraHeight: CGFloat = 42.0 + 8.0
 
     private var bubblesAvatarNode: AvatarNode?
     /// The green dot in the avatar's corner while the other person is online.
