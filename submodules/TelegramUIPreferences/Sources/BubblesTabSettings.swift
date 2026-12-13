@@ -77,6 +77,13 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.messageSeconds", newValue) }
     }
 
+    /// In group chats the avatar beside incoming bubbles is smaller (28 pt) and stands level with the bubble's bottom,
+    /// as in Messages. Off by default. The key is read directly by modules that do not link this one.
+    public static var compactGroupAvatars: Bool {
+        get { return flag("bubbles.compactGroupAvatars", default: false) }
+        set { setFlag("bubbles.compactGroupAvatars", newValue) }
+    }
+
     /// Whether a swipe to the right on the chat list opens the story camera (Telegram's story swipe). Off by default;
     /// pulling the list down shows the stories row either way.
     public static var storySwipe: Bool {

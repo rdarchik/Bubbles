@@ -1373,12 +1373,12 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
     override public func updateLayout(size: CGSize, leftInset: CGFloat, rightInset: CGFloat, transition: ContainedViewLayoutTransition) {
         // Without bubbles the message rows trim the run so that its top edge is already where the avatar
         // belongs, level with the author's name and first line.
-        // With bubbles the avatar is a little smaller than its column (as in Messages), centred in it, its bottom where
+        // With bubbles and Messages-style avatars on (`bubbles.compactGroupAvatars`) the avatar is a little smaller than its column (as in Messages), centred in it, its bottom where
         // the full-size one's was; the row lifts it to the bubble's bottom (`bubblesUpdateAvatarLift`).
-        let bubbleMode = self.presentationData.chatBubbleCorners.bubbleMode
-        let avatarSide: CGFloat = bubbleMode ? bubblesAvatarSide : avatarHeaderSize()
+        let compactAvatar = self.presentationData.chatBubbleCorners.bubbleMode && UserDefaults.standard.bool(forKey: "bubbles.compactGroupAvatars")
+        let avatarSide: CGFloat = compactAvatar ? bubblesAvatarSide : avatarHeaderSize()
         let avatarInset: CGFloat = floor((avatarHeaderSize() - avatarSide) / 2.0)
-        let avatarOriginY: CGFloat = bubbleMode ? (-3.0 + avatarHeaderSize() - avatarSide) : 0.0
+        let avatarOriginY: CGFloat = compactAvatar ? (-3.0 + avatarHeaderSize() - avatarSide) : (self.presentationData.chatBubbleCorners.bubbleMode ? -3.0 : 0.0)
         transition.updateFrame(node: self.containerNode, frame: CGRect(origin: CGPoint(x: leftInset + chatMessageAvatarHeaderInset + avatarInset, y: avatarOriginY), size: CGSize(width: avatarSide, height: avatarSide)))
         let avatarFrame = CGRect(origin: CGPoint(), size: CGSize(width: avatarSide, height: avatarSide))
         self.avatarNode.position = avatarFrame.center
