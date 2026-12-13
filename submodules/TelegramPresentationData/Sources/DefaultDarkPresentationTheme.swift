@@ -528,7 +528,9 @@ public func makeDefaultDarkPresentationTheme(extendingThemeReference: Presentati
         incoming: PresentationThemePartedColors(
             bubble: PresentationThemeBubbleColor(
                 withWallpaper: PresentationThemeBubbleColorComponents(
-                    fill: [UIColor(rgb: 0x1D1D1D, alpha: incomingBubbleAlpha)],
+                    // Bubbles: frosted glass over a wallpaper, as in Messages: a translucent fill over the blurred
+                    // wallpaper (WallpaperBackgroundNode draws the blur under any fill with alpha < 1).
+                    fill: [UIColor(rgb: 0x3a3a3c, alpha: bubblesFrostedIncomingAlpha)],
                     highlightedFill: UIColor(rgb: 0xffffff, alpha: 0.35),
                     stroke: .clear,
                     shadow: nil,
@@ -831,6 +833,9 @@ public func makeDefaultDarkPresentationTheme(extendingThemeReference: Presentati
 
 /// Bubbles: with a black or white accent the record button would vanish into its own icon, so it takes the outgoing
 /// bubbles' blue (Messages' record button is the same blue as its bubbles).
+/// Bubbles: how opaque an incoming bubble is over a wallpaper (frosted glass, Messages-like).
+let bubblesFrostedIncomingAlpha: CGFloat = 0.55
+
 func bubblesActionControlColor(_ accentColor: UIColor?) -> UIColor? {
     guard let accentColor else {
         return nil

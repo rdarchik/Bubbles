@@ -13,6 +13,8 @@ import CoreListComponentHost
 import ListViewItemCoreListHost
 import ChatListV2Model
 import TelegramNotices
+import ContextUI
+import AccountPeerContextItem
 
 /// One page's rows, in display order (top first).
 struct ChatListV2PageUpdate {
@@ -444,6 +446,8 @@ final class ChatListV2PageData {
             if let myCardPeer, myCardAvailable, myCardRevealed {
                 let cardItem = BubblesMyCardItem(context: context, peer: myCardPeer, presentationData: state.presentationData, isRevealed: myCardRevealed, action: {
                     bubblesOpenMyProfile(context: context, peer: myCardPeer)
+                }, longPressAction: { sourceView, gesture in
+                    bubblesOpenAccountSwitcher(context: context, sourceView: sourceView, gesture: gesture)
                 })
                 myCardItem = cardItem
                 listItems.insert(cardItem, at: 0)
@@ -883,6 +887,64 @@ private func bubblesOpenMyProfile(context: AccountContext, peer: EnginePeer) {
                 navigationController.pushViewController(controller)
             })
         }
+    }
+}
+
+/// Bubbles: a long press on My Card lists the accounts, as a long press on the Settings tab does: the current one, the
+/// others to switch to, and Add Account while there is room for one.
+private func bubblesOpenAccountSwitcher(context: AccountContext, sourceView: UIView, gesture: ContextGesture?) {
+    let _ = (context.sharedContext.activeAccountsWithInfo
+    |> take(1)
+    |> deliverOnMainQueue).startStandalone(next: { [weak sourceView] value in
+        guard let sourceView, let mainWindow = context.sharedContext.mainWindow else {
+            gesture?.cancel()
+            return
+        }
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let current = value.accounts.first(where: { $0.account.id == context.account.id })
+        let others = value.accounts.filter { $0.account.id != context.account.id && $0.account.testingEnvironment == context.account.testingEnvironment }
+
+        var items: [ContextMenuItem] = []
+        if let current {
+            items.append(.custom(AccountPeerContextItem(context: context, account: current.account, peer: current.peer, action: { _, f in
+                f(.default)
+            }), true))
+        }
+        if !others.isEmpty {
+            items.append(.separator)
+        }
+        for other in others {
+            let id = other.account.id
+            items.append(.custom(AccountPeerContextItem(context: context, account: other.account, peer: other.peer, action: { _, f in
+                f(.dismissWithoutContent)
+                context.sharedContext.switchToAccount(id: id, fromSettingsController: nil, withChatListController: nil)
+            }), true))
+        }
+        // Telegram's limit: three accounts, four with Premium.
+        let maximumAccounts = (current?.peer.isPremium ?? false) && !context.account.testingEnvironment ? 4 : 3
+        if 1 + others.count < maximumAccounts {
+            items.append(.separator)
+            items.append(.action(ContextMenuActionItem(text: presentationData.strings.Settings_AddAccount, icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Add"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                f(.dismissWithoutContent)
+                context.sharedContext.beginNewAuth(testingEnvironment: context.account.testingEnvironment)
+            })))
+        }
+        let contextController = makeContextController(context: context, presentationData: presentationData, source: .reference(BubblesMyCardContextSource(sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
+        mainWindow.presentInGlobalOverlay(contextController)
+    })
+}
+
+private final class BubblesMyCardContextSource: ContextReferenceContentSource {
+    private let sourceView: UIView
+
+    init(sourceView: UIView) {
+        self.sourceView = sourceView
+    }
+
+    func transitionInfo() -> ContextControllerReferenceViewInfo? {
+        return ContextControllerReferenceViewInfo(referenceView: self.sourceView, contentAreaInScreenSpace: mainWindowScreenBounds)
     }
 }
 

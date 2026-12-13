@@ -591,7 +591,8 @@ public func makeDefaultDayPresentationTheme(extendingThemeReference: Presentatio
         incoming: PresentationThemePartedColors(
             bubble: PresentationThemeBubbleColor(
                 withWallpaper: PresentationThemeBubbleColorComponents(
-                    fill: [UIColor(rgb: 0xffffff)],
+                    // Bubbles: frosted glass over a wallpaper (see DefaultDarkPresentationTheme).
+                    fill: [UIColor(rgb: 0xffffff, alpha: bubblesFrostedIncomingAlpha + 0.15)],
                     highlightedFill: UIColor(rgb: 0xd9f4ff),
                     stroke: bubbleStrokeColor,
                     shadow: nil,
@@ -755,7 +756,8 @@ public func makeDefaultDayPresentationTheme(extendingThemeReference: Presentatio
         incoming: PresentationThemePartedColors(
             bubble: PresentationThemeBubbleColor(
                 withWallpaper: PresentationThemeBubbleColorComponents(
-                    fill: [UIColor(rgb: 0xffffff)],
+                    // Bubbles: frosted glass over a wallpaper (see DefaultDarkPresentationTheme).
+                    fill: [UIColor(rgb: 0xffffff, alpha: bubblesFrostedIncomingAlpha + 0.15)],
                     highlightedFill: UIColor(rgb: 0xdadade),
                     stroke: UIColor(rgb: 0xffffff),
                     shadow: nil,

@@ -40,6 +40,7 @@ swift_library(
         "//submodules/PasswordSetupUI:PasswordSetupUI",
         "//submodules/TelegramCallsUI:TelegramCallsUI",
         "//submodules/ContextUI:ContextUI",
+        "//submodules/TelegramUI/Components/PeerInfo/AccountPeerContextItem",
         "//submodules/PremiumUI:PremiumUI",
         "//submodules/TelegramUI/Components/ChatList/ChatListFilterTabContainerNode",
         "//submodules/TelegramUI/Components/HorizontalTabsComponent",

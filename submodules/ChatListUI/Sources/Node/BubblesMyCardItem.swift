@@ -25,13 +25,16 @@ public final class BubblesMyCardItem: ListViewItem {
     /// Folded, the card has no height and is transparent; a pull on the list reveals it, as the hidden archive.
     let isRevealed: Bool
     let action: () -> Void
+    /// A long press: the account switcher, anchored on the card's view, driven by the press's context gesture.
+    let longPressAction: ((UIView, ContextGesture?) -> Void)?
 
-    public init(context: AccountContext, peer: EnginePeer, presentationData: ChatListPresentationData, isRevealed: Bool, action: @escaping () -> Void) {
+    public init(context: AccountContext, peer: EnginePeer, presentationData: ChatListPresentationData, isRevealed: Bool, action: @escaping () -> Void, longPressAction: ((UIView, ContextGesture?) -> Void)? = nil) {
         self.context = context
         self.peer = peer
         self.presentationData = presentationData
         self.isRevealed = isRevealed
         self.action = action
+        self.longPressAction = longPressAction
     }
 
     static let fullHeight: CGFloat = 84.0
@@ -69,6 +72,9 @@ public final class BubblesMyCardItem: ListViewItem {
 }
 
 final class BubblesMyCardItemNode: ListViewItemNode {
+    /// Holds the card; its context gesture (the one chat rows use) opens the account switcher on a hold, since the
+    /// list's own row gestures take a plain long tap.
+    private let contextSourceView = ContextControllerSourceView()
     /// Everything the card draws: it fades and settles in as the row unfolds.
     private let contentView = UIView()
     private let backgroundView = UIView()
@@ -93,36 +99,42 @@ final class BubblesMyCardItemNode: ListViewItemNode {
 
     override func didLoad() {
         super.didLoad()
-        self.view.addSubview(self.contentView)
+        self.view.addSubview(self.contextSourceView)
+        self.contextSourceView.addSubview(self.contentView)
+        self.contextSourceView.targetViewForActivationProgress = self.backgroundView
+        self.contextSourceView.activated = { [weak self] gesture, _ in
+            guard let self else {
+                gesture.cancel()
+                return
+            }
+            guard let longPressAction = self.item?.longPressAction else {
+                gesture.cancel()
+                return
+            }
+            longPressAction(self.backgroundView, gesture)
+        }
         self.contentView.addSubview(self.backgroundView)
         self.contentView.addSubview(self.avatarNode.view)
         self.contentView.addSubview(self.titleNode.view)
         self.contentView.addSubview(self.subtitleNode.view)
         self.contentView.addSubview(self.arrowView)
-        let recognizer = TapLongTapOrDoubleTapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:)))
-        recognizer.tapActionAtPoint = { _ in
-            return .waitForSingleTap
-        }
-        recognizer.highlight = { [weak self] point in
-            guard let self else {
-                return
-            }
-            let highlighted = point != nil
-            UIView.animate(withDuration: highlighted ? 0.1 : 0.25, animations: {
-                self.backgroundView.alpha = highlighted ? 0.6 : 1.0
-            })
-        }
-        self.view.addGestureRecognizer(recognizer)
+        // A plain tap: a long-tap recognizer here took the hold from the context gesture (the account switcher).
+        self.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.cardTapped)))
     }
 
-    @objc private func tapGesture(_ recognizer: TapLongTapOrDoubleTapGestureRecognizer) {
-        if case .ended = recognizer.state, case .tap? = recognizer.lastRecognizedGestureAndLocation?.0 {
-            self.item?.action()
-        }
+    override func layout() {
+        super.layout()
+        // The card's whole row takes the hold, however tall the row is while it unfolds.
+        self.contextSourceView.frame = self.bounds
+    }
+
+    @objc private func cardTapped() {
+        self.item?.action()
     }
 
     func apply(item: BubblesMyCardItem, params: ListViewItemLayoutParams, synchronousLoads: Bool, animated: Bool) {
         self.item = item
+        self.contextSourceView.frame = CGRect(x: 0.0, y: 0.0, width: params.width, height: BubblesMyCardItem.fullHeight)
         self.contentView.frame = CGRect(x: 0.0, y: 0.0, width: params.width, height: BubblesMyCardItem.fullHeight)
         if !self.didAppear {
             self.didAppear = true
@@ -176,3 +188,4 @@ final class BubblesMyCardItemNode: ListViewItemNode {
         self.arrowView.frame = CGRect(x: cardFrame.maxX - 10.0 - arrowWidth, y: cardFrame.minY, width: arrowWidth, height: cardFrame.height)
     }
 }
+
