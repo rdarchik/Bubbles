@@ -165,6 +165,13 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.showNickBadges", newValue) }
     }
 
+    /// Hides the bar a chat shows when a connected business bot manages it (its name, pause and settings). The bot keeps
+    /// answering; the bar only goes from the chat. Off by default.
+    public static var hideManagingBotBar: Bool {
+        get { return flag("bubbles.hideManagingBotBar", default: false) }
+        set { setFlag("bubbles.hideManagingBotBar", newValue) }
+    }
+
     /// Telegram's own gestures: a swipe across the middle of the chat list switches folders (a row's actions open from
     /// the screen's edges), and in a chat a swipe left replies, a swipe right goes back and the times show on a swipe
     /// from the right edge. Off by default: Messages' gestures.

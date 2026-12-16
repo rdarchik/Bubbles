@@ -1431,6 +1431,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         let recognizer = TapLongTapOrDoubleTapGestureRecognizer(target: self, action: #selector(self.tapLongTapOrDoubleTapGesture(_:)))
         recognizer.tapActionAtPoint = { [weak self] point in
             if let strongSelf = self {
+                // Bubbles: "N Replies ›" on a picture opens the thread, not the picture.
+                if strongSelf.bubblesReplyCountContains(point) {
+                    return .fail
+                }
                 if let item = strongSelf.item, let subject = item.associatedData.subject, case let .messageOptions(_, _, info) = subject {
                     if case let .link(link) = info {
                         let options = Atomic<ChatControllerSubject.LinkOptions?>(value: nil)
@@ -4271,10 +4275,14 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         var bubblesReceiptText: String?
         var bubblesEditedText: String?
         var bubblesReplyCountText: String?
+        var bubblesCountOnMedia = false
         if bubbleStyle == .bubble {
             bubblesReplyCountText = bubblesReplyCountString(item: item)
             if bubblesReplyCountText != nil {
-                layoutInsets.bottom += bubblesReplyCountHeight
+                bubblesCountOnMedia = bubblesReplyCountOnMedia(item: item)
+                if !bubblesCountOnMedia {
+                    layoutInsets.bottom += bubblesReplyCountHeight
+                }
             }
             bubblesEditedText = bubblesEditedString(item: item)
             if bubblesEditedText != nil {
@@ -4333,9 +4341,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         return (layout, { animation, applyInfo, synchronousLoads in
             defer {
                 // Under the bubble: "N Replies ›", then "Edited", then Delivered/Read.
-                selfReference.value?.bubblesUpdateReplyCount(text: bubblesReplyCountText, anchorFrame: bubblesBelowBubbleFrame, item: item)
+                selfReference.value?.bubblesUpdateReplyCount(text: bubblesReplyCountText, anchorFrame: bubblesCountOnMedia ? bubblesReceiptBubbleFrame : bubblesBelowBubbleFrame, item: item, overlay: bubblesCountOnMedia)
                 var editedAnchor = bubblesBelowBubbleFrame
-                if bubblesReplyCountText != nil {
+                if bubblesReplyCountText != nil && !bubblesCountOnMedia {
                     editedAnchor.size.height += bubblesReplyCountHeight
                 }
                 selfReference.value?.bubblesUpdateEdited(text: bubblesEditedText, anchorFrame: editedAnchor, item: item)
@@ -6770,6 +6778,11 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         switch recognizer.state {
         case .ended:
             if let (gesture, location) = recognizer.lastRecognizedGestureAndLocation, let item = self.item {
+                // Bubbles: "N Replies ›" on a picture opens the thread, not the picture.
+                if case .tap = gesture, self.bubblesReplyCountContains(location) {
+                    item.controllerInteraction.bubblesOpenThread(item.message.id)
+                    return
+                }
                 if let action = self.gestureRecognized(gesture: gesture, location: location, recognizer: nil) {
                     if case .doubleTap = gesture {
                         self.mainContainerNode.cancelGesture()
@@ -7627,6 +7640,11 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
 
         if let threadInfoNode = self.threadInfoNode, let result = threadInfoNode.hitTest(self.view.convert(point, to: threadInfoNode.view), with: event) {
             return result
+        }
+        
+        // Bubbles: "N Replies ›" on a picture is above the picture.
+        if let replyCountView = self.bubblesReplyCountHitView(point) {
+            return replyCountView
         }
         
         if let nickBadgeView = self.bubblesNickBadgeView, nickBadgeView.takesTouch(at: point, in: self.view) {

@@ -253,6 +253,84 @@ public func bubblesHidesMessageTime(context: AccountContext, message: EngineRawM
     return true
 }
 
+/// Bubbles: when the other side of a private chat read one's newest message ("Read 19:43", as Messages has it). The
+/// server tells it (`messages.getOutboxReadDate`, the date Telegram shows in a message's menu); it is asked once per
+/// message, and the message is laid out again when the answer comes. Nothing shows where the other side hides it.
+private final class BubblesReadTimeCache {
+    private static let lock = NSLock()
+    // 0: asked, and no date to show.
+    private static var times: [EngineMessage.Id: Int32] = [:]
+    private static var pending = Set<EngineMessage.Id>()
+
+    static func readTime(item: ChatMessageItem) -> String? {
+        let id = item.message.id
+        guard id.peerId.namespace == Namespaces.Peer.CloudUser, id.namespace == Namespaces.Message.Cloud else {
+            return nil
+        }
+        if let user = item.message.peers[id.peerId] as? TelegramUser, user.botInfo != nil {
+            return nil
+        }
+        lock.lock()
+        let cached = times[id]
+        let shouldFetch = cached == nil && !pending.contains(id)
+        if shouldFetch {
+            pending.insert(id)
+        }
+        lock.unlock()
+
+        if let cached {
+            return cached > 0 ? format(cached, item: item) : nil
+        }
+        if shouldFetch {
+            let context = item.context
+            let controllerInteraction = item.controllerInteraction
+            let _ = (context.engine.messages.messageReadStats(id: id)
+            |> take(1)
+            |> deliverOnMainQueue).startStandalone(next: { stats in
+                let date = stats?.readTimestamps[id.peerId] ?? 0
+                lock.lock()
+                times[id] = date
+                pending.remove(id)
+                lock.unlock()
+                if date > 0 {
+                    controllerInteraction.requestMessageUpdate(id, false, nil)
+                }
+            })
+        }
+        return nil
+    }
+
+    private static func format(_ timestamp: Int32, item: ChatMessageItem) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let calendar = Calendar.current
+        let isRussian = item.presentationData.strings.baseLanguageCode.hasPrefix("ru") || item.presentationData.strings.baseLanguageCode.hasPrefix("uk")
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: isRussian ? "ru_RU" : "en_US")
+        switch item.presentationData.dateTimeFormat.timeFormat {
+        case .military:
+            formatter.dateFormat = "HH:mm"
+        case .regular:
+            formatter.dateFormat = "h:mm a"
+        }
+        let time = formatter.string(from: date)
+        if calendar.isDateInToday(date) {
+            // Messages: "Прочитано в 12:39".
+            let code = item.presentationData.strings.baseLanguageCode
+            if code.hasPrefix("uk") {
+                return "о \(time)"
+            } else if code.hasPrefix("ru") {
+                return "в \(time)"
+            }
+            return time
+        } else if calendar.isDateInYesterday(date) {
+            return isRussian ? "вчера" : "Yesterday"
+        } else {
+            formatter.dateFormat = "d MMM"
+            return formatter.string(from: date)
+        }
+    }
+}
+
 /// Bubbles: Delivered/Read under the chat's newest message when it is one's own (Messages); nil where none goes.
 public func bubblesReceiptString(item: ChatMessageItem, isNewest: Bool) -> String? {
     guard isNewest, item.associatedData.subject == nil, !item.presentationData.isPreview else {
@@ -273,7 +351,11 @@ public func bubblesReceiptString(item: ChatMessageItem, isNewest: Bool) -> Strin
     }
     let isRussian = item.presentationData.strings.baseLanguageCode.hasPrefix("ru") || item.presentationData.strings.baseLanguageCode.hasPrefix("uk")
     if item.read {
-        return isRussian ? "Прочитано" : "Read"
+        let base = isRussian ? "Прочитано" : "Read"
+        if let time = BubblesReadTimeCache.readTime(item: item) {
+            return "\(base) \(time)"
+        }
+        return base
     } else {
         return isRussian ? "Доставлено" : "Delivered"
     }
@@ -366,6 +448,30 @@ public let bubblesReplyTopInset: CGFloat = 38.0
 
 /// Bubbles: the room "N Replies ›" takes under a message others answered.
 public let bubblesReplyCountHeight: CGFloat = 20.0
+
+/// Bubbles: whether a message is a picture alone (photos or videos, an album too, with no caption), whose "N Replies ›"
+/// goes on the picture rather than under it (Messages).
+public func bubblesReplyCountOnMedia(item: ChatMessageItem) -> Bool {
+    for (message, _) in item.content {
+        if !message.text.isEmpty {
+            return false
+        }
+        var hasVisualMedia = false
+        for media in message.media {
+            if media is TelegramMediaImage {
+                hasVisualMedia = true
+            } else if let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo, !file.isAnimatedSticker, !file.isVideoSticker {
+                hasVisualMedia = true
+            } else if media is TelegramMediaWebpage || media is TelegramMediaPoll || media is TelegramMediaMap {
+                return false
+            }
+        }
+        if !hasVisualMedia {
+            return false
+        }
+    }
+    return true
+}
 
 /// Bubbles: "1 Reply" / "3 ответа" under a message the loaded history answers, or nil.
 public func bubblesReplyCountString(item: ChatMessageItem) -> String? {

@@ -2,6 +2,7 @@ import Foundation
 import UIKit
 import TelegramCore
 import AccountContext
+import TelegramUIPreferences
 import ChatPresentationInterfaceState
 import ChatControllerInteraction
 import ComponentFlow
@@ -249,6 +250,10 @@ func titlePanelForChatPresentationInterfaceState(_ chatPresentationInterfaceStat
 /// displaces the report bar without showing it.
 func managingBotTitlePanelForChatPresentationInterfaceState(_ chatPresentationInterfaceState: ChatPresentationInterfaceState, context: AccountContext, displayedTitlePanel: ChatTitleAccessoryPanelNode?, currentPanel: ChatManagingBotTitlePanelNode?, interfaceInteraction: ChatPanelInterfaceInteraction?) -> ChatManagingBotTitlePanelNode? {
     guard let contactStatus = chatPresentationInterfaceState.contactStatus, contactStatus.managingBot != nil else {
+        return nil
+    }
+    // Bubbles: the bar can be turned off (Settings ▸ Bubbles ▸ Bot Bar in Chats); the bot keeps working.
+    if BubblesTabSettings.hideManagingBotBar {
         return nil
     }
     if chatPresentationInterfaceState.peerIsBlocked {

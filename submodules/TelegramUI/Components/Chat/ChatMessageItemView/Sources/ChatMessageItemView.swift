@@ -1006,8 +1006,21 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
 
     private var bubblesReplyCountView: BubblesReplyCountView?
 
+    /// Bubbles: "N Replies ›" when `point` (in this view) falls on it, for a `hitTest` that routes touches itself.
+    public func bubblesReplyCountHitView(_ point: CGPoint) -> UIView? {
+        return self.bubblesReplyCountContains(point) ? self.bubblesReplyCountView : nil
+    }
+
+    /// Bubbles: whether `point` (in this view) falls on "N Replies ›", which takes the tap from the message under it.
+    public func bubblesReplyCountContains(_ point: CGPoint) -> Bool {
+        guard let view = self.bubblesReplyCountView else {
+            return false
+        }
+        return view.point(inside: self.view.convert(point, to: view), with: nil)
+    }
+
     /// Bubbles: "N Replies ›" under `anchorFrame` on the message's own side, or nothing when nil. Opens the thread.
-    public func bubblesUpdateReplyCount(text: String?, anchorFrame: CGRect, item: ChatMessageItem) {
+    public func bubblesUpdateReplyCount(text: String?, anchorFrame: CGRect, item: ChatMessageItem, overlay: Bool = false) {
         guard let text else {
             if let view = self.bubblesReplyCountView {
                 self.bubblesReplyCountView = nil
@@ -1031,7 +1044,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             item.controllerInteraction.bubblesOpenThread(messageId)
         }
         let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
-        view.update(text: text, incoming: incoming, anchorFrame: anchorFrame, color: item.presentationData.theme.theme.list.itemSecondaryTextColor)
+        view.update(text: text, incoming: incoming, anchorFrame: anchorFrame, color: item.presentationData.theme.theme.list.itemSecondaryTextColor, overlay: overlay)
     }
 
     private var bubblesEditedNode: ImmediateTextNode?
