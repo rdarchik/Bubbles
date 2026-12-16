@@ -1630,8 +1630,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         if let item = self.item {
             let _ = item
             // Bubbles: right is reply, left shows the times (Messages).
-            replyRecognizer.allowBothDirections = !bubblesClassicGestures()
-            self.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
+            replyRecognizer.allowBothDirectionsNow = { [weak self] in self?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
+            self.view.disablesInteractiveTransitionGestureRecognizer = false
+            self.view.interactiveTransitionGestureRecognizerTest = { [weak self] _ in self?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
         }
         replyRecognizer.shouldBegin = { [weak self, weak replyRecognizer] in
             if let strongSelf = self, let item = strongSelf.item {
@@ -4553,8 +4554,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         strongSelf.authorNameColor = authorNameColor
         strongSelf.authorRank = authorRank
         
-        strongSelf.replyRecognizer?.allowBothDirections = !bubblesClassicGestures()
-        strongSelf.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
+        strongSelf.replyRecognizer?.allowBothDirectionsNow = { [weak strongSelf] in strongSelf?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
+        strongSelf.view.disablesInteractiveTransitionGestureRecognizer = false
+        strongSelf.view.interactiveTransitionGestureRecognizerTest = { [weak strongSelf] _ in strongSelf?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
         
         var animation = animation
         if strongSelf.mainContextSourceNode.isExtractedToContextPreview {

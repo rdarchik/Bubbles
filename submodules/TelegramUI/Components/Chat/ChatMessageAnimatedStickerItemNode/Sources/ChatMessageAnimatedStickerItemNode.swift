@@ -367,8 +367,9 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
         let replyRecognizer = ChatSwipeToReplyRecognizer(target: self, action: #selector(self.swipeToReplyGesture(_:)))
         if let item = self.item {
             let _ = item
-            replyRecognizer.allowBothDirections = !bubblesClassicGestures()
-            self.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
+            replyRecognizer.allowBothDirectionsNow = { [weak self] in self?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
+            self.view.disablesInteractiveTransitionGestureRecognizer = false
+            self.view.interactiveTransitionGestureRecognizerTest = { [weak self] _ in self?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
         }
         replyRecognizer.shouldBegin = { [weak self] in
             if let strongSelf = self, let item = strongSelf.item {
@@ -420,9 +421,10 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
     
     private var setupTimestamp: Double?
     private func setupNode(item: ChatMessageItem) {
-        self.replyRecognizer?.allowBothDirections = !bubblesClassicGestures()
+        self.replyRecognizer?.allowBothDirectionsNow = { [weak self] in self?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
         if self.isNodeLoaded {
-            self.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
+            self.view.disablesInteractiveTransitionGestureRecognizer = false
+            self.view.interactiveTransitionGestureRecognizerTest = { [weak self] _ in self?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
         }
         
         guard self.animationNode == nil else {

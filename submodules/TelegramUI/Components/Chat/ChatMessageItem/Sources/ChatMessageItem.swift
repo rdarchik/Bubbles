@@ -315,6 +315,16 @@ public func bubblesClassicGestures() -> Bool {
     return BubblesTabSettings.classicGestures
 }
 
+/// Bubbles: whether a swipe right on a message replies (and so takes the gesture from going back). Only with Bubbles'
+/// gestures, and only where the user can write: in a channel they only read, a reply would go to another chat (a chat
+/// picker that looks like forwarding), so a swipe right there goes back, as everywhere in iOS.
+public func bubblesSwipeRightReplies(item: ChatMessageItem) -> Bool {
+    if bubblesClassicGestures() {
+        return false
+    }
+    return item.controllerInteraction.canSendMessages()
+}
+
 /// Bubbles: whether a message's sideways swipe shows the times: any swipe left, or with Telegram's gestures one that
 /// starts at the right edge (`startX` in a message `width` wide).
 public func bubblesSwipeRevealsTime(translationX: CGFloat, startX: CGFloat, width: CGFloat) -> Bool {
@@ -409,6 +419,28 @@ public func bubblesReplyPreview(message: EngineRawMessage, context: AccountConte
         let isRussian = presentationData.strings.baseLanguageCode.hasPrefix("ru") || presentationData.strings.baseLanguageCode.hasPrefix("uk")
         var text = attribute.quote?.text ?? replyMessage.text
         var entities: [MessageTextEntity] = attribute.quote != nil ? (attribute.quote?.entities ?? []) : (replyMessage.textEntitiesAttribute?.entities ?? [])
+        // Hidden text stays hidden in the preview: each of its characters becomes a dot (one UTF-16 unit each, so the
+        // other entities' ranges still fit), and premium emoji inside it go too.
+        let spoilerRanges = entities.compactMap { entity -> Range<Int>? in
+            if case .Spoiler = entity.type {
+                return entity.range
+            }
+            return nil
+        }
+        if !spoilerRanges.isEmpty {
+            let hidden = NSMutableString(string: text)
+            for range in spoilerRanges {
+                let lower = max(0, min(range.lowerBound, hidden.length))
+                let upper = max(lower, min(range.upperBound, hidden.length))
+                if upper > lower {
+                    hidden.replaceCharacters(in: NSRange(location: lower, length: upper - lower), with: String(repeating: "⠿", count: upper - lower))
+                }
+            }
+            text = hidden as String
+            entities = entities.filter { entity in
+                !spoilerRanges.contains(where: { $0.overlaps(entity.range) })
+            }
+        }
         entities = entities.filter { entity in
             if case .CustomEmoji = entity.type {
                 return true

@@ -118,6 +118,11 @@ final class UndoOverlayControllerNode: ViewControllerTracingNode {
         var displayUndo = true
         var undoText = presentationData.strings.Undo_Undo
         var undoTextColor = presentationData.theme.list.itemAccentColor.withMultiplied(hue: 0.933, saturation: 0.61, brightness: 1.0)
+        // Bubbles: the accent is black (white at night), which the dark toast does not show; a colourless accent gets
+        // Telegram's light blue for the toast's buttons and links.
+        if presentationData.theme.list.itemAccentColor.hsb.s < 0.1 {
+            undoTextColor = UIColor(rgb: 0x62bcf9)
+        }
         
         if presentationData.theme.overallDarkAppearance {
             self.animationBackgroundColor = presentationData.theme.rootController.tabBar.backgroundColor

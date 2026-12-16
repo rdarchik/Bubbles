@@ -5,6 +5,8 @@ public class ChatSwipeToReplyRecognizer: UIPanGestureRecognizer {
     public var validatedGesture = false
     public var firstLocation: CGPoint = CGPoint()
     public var allowBothDirections: Bool = true
+    /// Bubbles: decides `allowBothDirections` as each touch begins, from state the message's layout may not have yet.
+    public var allowBothDirectionsNow: (() -> Bool)?
     
     public var shouldBegin: (() -> Bool)?
     
@@ -23,6 +25,9 @@ public class ChatSwipeToReplyRecognizer: UIPanGestureRecognizer {
     override public func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesBegan(touches, with: event)
         
+        if let allowBothDirectionsNow = self.allowBothDirectionsNow {
+            self.allowBothDirections = allowBothDirectionsNow()
+        }
         if let shouldBegin = self.shouldBegin, !shouldBegin() {
             self.state = .failed
         } else {

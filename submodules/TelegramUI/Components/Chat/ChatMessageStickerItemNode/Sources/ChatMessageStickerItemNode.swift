@@ -323,8 +323,9 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
         }
         if let item = self.item {
             let _ = item
-            replyRecognizer.allowBothDirections = !bubblesClassicGestures()
-            self.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
+            replyRecognizer.allowBothDirectionsNow = { [weak self] in self?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
+            self.view.disablesInteractiveTransitionGestureRecognizer = false
+            self.view.interactiveTransitionGestureRecognizerTest = { [weak self] _ in self?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
         }
         self.replyRecognizer = replyRecognizer
         self.view.addGestureRecognizer(replyRecognizer)
@@ -340,9 +341,10 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
             self.didChangeFromPendingToSent = true
         }
         
-        self.replyRecognizer?.allowBothDirections = !bubblesClassicGestures()
+        self.replyRecognizer?.allowBothDirectionsNow = { [weak self] in self?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
         if self.isNodeLoaded {
-            self.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
+            self.view.disablesInteractiveTransitionGestureRecognizer = false
+            self.view.interactiveTransitionGestureRecognizerTest = { [weak self] _ in self?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
         }
         
         for media in item.message.media {

@@ -483,6 +483,14 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
                                 items.append(.action(ContextMenuActionItem(text: BubblesChatLock.localized(bubblesLanguage, "Скрыть чат", "Приховати чат", "Hide Chat"), icon: { theme in generateTintedImage(image: UIImage(systemName: "eye.slash"), color: theme.contextMenu.primaryColor) }, action: { _, f in
                                     f(.default)
                                     BubblesChatLock.setHidden(true, accountPeerId: bubblesAccountPeerId, peerId: peerId.toInt64())
+                                    // It is easy to tap instead of the lock just above: say where the chat went, and let it come back.
+                                    let image = generateTintedImage(image: UIImage(systemName: "eye.slash", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22.0, weight: .medium)), color: .white) ?? UIImage()
+                                    chatListController?.present(UndoOverlayController(presentationData: presentationData, content: .universalImage(image: image, size: CGSize(width: 30.0, height: 24.0), title: BubblesChatLock.localized(bubblesLanguage, "Чат скрыт", "Чат приховано", "Chat Hidden"), text: BubblesChatLock.localized(bubblesLanguage, "Он в Настройках ▸ Bubbles ▸ Скрытые чаты.", "Він у Налаштуваннях ▸ Bubbles ▸ Приховані чати.", "Find it in Settings ▸ Bubbles ▸ Hidden Chats."), customUndoText: presentationData.strings.Undo_Undo, timeout: 6.0), elevatedLayout: false, animateInAsReplacement: true, action: { action in
+                                        if case .undo = action {
+                                            BubblesChatLock.setHidden(false, accountPeerId: bubblesAccountPeerId, peerId: peerId.toInt64())
+                                        }
+                                        return true
+                                    }), in: .current)
                                 })))
                                 
                                 let isMuted = chatContextMenuPeerIsMuted(peer: peer, notificationSettings: notificationSettings, globalNotificationSettings: globalNotificationSettings)

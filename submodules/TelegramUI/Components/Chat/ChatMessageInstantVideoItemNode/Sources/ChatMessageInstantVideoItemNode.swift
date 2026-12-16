@@ -233,8 +233,9 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
         }
         if let item = self.item {
             let _ = item
-            replyRecognizer.allowBothDirections = !bubblesClassicGestures()
-            self.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
+            replyRecognizer.allowBothDirectionsNow = { [weak self] in self?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
+            self.view.disablesInteractiveTransitionGestureRecognizer = false
+            self.view.interactiveTransitionGestureRecognizerTest = { [weak self] _ in self?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
         }
         self.replyRecognizer = replyRecognizer
         self.view.addGestureRecognizer(replyRecognizer)
@@ -690,8 +691,9 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                     strongSelf.appliedCurrentlyPlaying = isPlaying
                     strongSelf.appliedAutomaticDownload = automaticDownload
                     
-                    strongSelf.replyRecognizer?.allowBothDirections = !bubblesClassicGestures()
-                    strongSelf.view.disablesInteractiveTransitionGestureRecognizer = !bubblesClassicGestures()
+                    strongSelf.replyRecognizer?.allowBothDirectionsNow = { [weak strongSelf] in strongSelf?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
+                    strongSelf.view.disablesInteractiveTransitionGestureRecognizer = false
+                    strongSelf.view.interactiveTransitionGestureRecognizerTest = { [weak strongSelf] _ in strongSelf?.item.flatMap { bubblesSwipeRightReplies(item: $0) } ?? false }
                     
                     strongSelf.updateAccessibilityData(accessibilityData)
 
