@@ -2098,6 +2098,12 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             if let key = self.accessoryPanelStack.update(availableKeys: accessoryPanelCandidates?.map(\.key)) {
                 accessoryPanel = accessoryPanelCandidates?.first(where: { $0.key == key })?.panel
             }
+            // Bubbles: the voice recording pill is the composer at its own height, as in Messages. The reply panel
+            // steps aside while it records (the reply itself stays and is sent with the voice message) instead of
+            // making the field, and with it the pill, twice as tall.
+            if case .audio = interfaceState.inputTextPanelState.mediaRecordingState, interfaceState.voiceMessagesAvailable {
+                accessoryPanel = nil
+            }
             contextPanelNode = self.textInputContextPanel?(
                 context,
                 interfaceState,
