@@ -253,6 +253,68 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
 
+    /// Bubbles: the thread shown while a reply to one of its messages is written (Messages' reply view). It lies over the
+    /// history and under the composer, which stays live above it.
+    private(set) var bubblesReplyThreadView: BubblesThreadOverlayView?
+    private var bubblesReplyThreadLayout: (size: CGSize, composerTop: CGFloat, top: CGFloat)?
+
+    func bubblesPresentReplyThread(_ view: BubblesThreadOverlayView) {
+        self.bubblesReplyThreadView = view
+        let container = self.wrappingNode.contentNode.view
+        container.insertSubview(view, belowSubview: self.inputPanelContainerNode.view)
+        view.frame = container.bounds
+        if let layout = self.bubblesReplyThreadLayout {
+            view.layout(size: layout.size, safeInsets: UIEdgeInsets(top: layout.top, left: 0.0, bottom: max(0.0, layout.size.height - layout.composerTop), right: 0.0))
+        }
+        view.animateIn()
+        if let navigationBar = self.navigationBar {
+            UIView.animate(withDuration: 0.25, animations: {
+                navigationBar.view.alpha = 0.0
+            })
+        }
+    }
+
+    func bubblesDismissReplyThread(cancelReply: Bool) {
+        guard let view = self.bubblesReplyThreadView else {
+            return
+        }
+        self.bubblesReplyThreadView = nil
+        view.dismiss()
+        if let navigationBar = self.navigationBar {
+            UIView.animate(withDuration: 0.22, animations: {
+                navigationBar.view.alpha = 1.0
+            })
+        }
+        if cancelReply {
+            self.controller?.updateChatPresentationInterfaceState(animated: true, interactive: true, { $0.updatedInterfaceState { $0.withUpdatedReplyMessageSubject(nil) } })
+            self.dismissInput()
+        }
+    }
+
+    private func bubblesUpdateReplyThread(size: CGSize, composerTop: CGFloat, top: CGFloat, transition: ContainedViewLayoutTransition) {
+        self.bubblesReplyThreadLayout = (size, composerTop, top)
+        guard let view = self.bubblesReplyThreadView else {
+            return
+        }
+        // Sent or cancelled: the reply is gone, and the thread with it.
+        if self.chatPresentationInterfaceState.interfaceState.replyMessageSubject == nil {
+            self.bubblesDismissReplyThread(cancelReply: false)
+            return
+        }
+        if let target = self.chatPresentationInterfaceState.interfaceState.replyMessageSubject?.messageId, target != view.replyTargetId {
+            if view.entriesContain(target) {
+                view.setReplyTarget(target)
+            } else {
+                self.bubblesDismissReplyThread(cancelReply: false)
+                return
+            }
+        }
+        view.frame = CGRect(origin: CGPoint(), size: size)
+        transition.animateView {
+            view.layout(size: size, safeInsets: UIEdgeInsets(top: top, left: 0.0, bottom: max(0.0, size.height - composerTop), right: 0.0))
+        }
+    }
+
     /// Bubbles: the messages trail the scroll and spring back, as in Messages.
     private lazy var bubblesSpringyScroll: BubblesSpringyScroll = BubblesSpringyScroll(rows: { [weak self] in
         guard let self, self.chatPresentationInterfaceState.bubbleCorners.bubbleMode, self.historyNode.rotated else {
@@ -2827,6 +2889,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             } else {
                 inputPanelsHeight += accessoryPanelSize!.height
             }
+        }
+        do {
+            var composerTop = inputPanelFrame?.minY ?? (layout.size.height - insets.bottom)
+            if let accessoryPanelFrame {
+                composerTop = min(composerTop, accessoryPanelFrame.minY)
+            }
+            self.bubblesUpdateReplyThread(size: layout.size, composerTop: composerTop, top: layout.statusBarHeight ?? layout.safeInsets.top, transition: transition)
         }
         
         var containerInsets = insets

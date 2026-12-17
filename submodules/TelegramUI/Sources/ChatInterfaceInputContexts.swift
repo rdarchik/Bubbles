@@ -1,4 +1,5 @@
 import Foundation
+import TelegramUIPreferences
 import UIKit
 import TelegramCore
 import Display
@@ -259,7 +260,9 @@ func inputTextPanelStateForChatPresentationInterfaceState(_ chatPresentationInte
                     }
                 } else {
                     stickersAreEmoji = stickersAreEmoji || hasForward
-                    if stickersEnabled {
+                    if isTextEmpty && !hasForward && !BubblesTabSettings.stickerButtonInField {
+                        // Bubbles: as in Messages, the empty field shows only the microphone; stickers are in "+".
+                    } else if stickersEnabled {
                         accessoryItems.append(.input(isEnabled: true, inputMode: stickersAreEmoji ? .emoji : .stickers))
                     } else {
                         accessoryItems.append(.input(isEnabled: true, inputMode: .emoji))

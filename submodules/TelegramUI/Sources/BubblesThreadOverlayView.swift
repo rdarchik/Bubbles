@@ -64,7 +64,19 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
     private let theme: PresentationTheme
     private let context: AccountContext?
 
+    /// Bubbles: shown while a reply is being written (Messages' reply view): the real composer stays under the thread,
+    /// so there is no Reply button, and the thread sits right above the composer.
+    var isReplyMode = false {
+        didSet {
+            self.replyButton.isHidden = self.isReplyMode
+        }
+    }
+    /// The message the composer is answering, marked in the thread.
+    private(set) var replyTargetId: EngineMessage.Id?
+
     var dismissed: (() -> Void)?
+    /// In reply mode a tap beside the thread closes it (and the reply), as in Messages.
+    var backgroundDismissRequested: (() -> Void)?
     var replyTapped: ((EngineMessage.Id) -> Void)?
     var messageTapped: ((EngineMessage.Id) -> Void)?
 
@@ -148,7 +160,8 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
             }
             let text: String
             if visualMedia != nil {
-                text = entry.message?.text ?? ""
+                // The caption, with its hidden text already dotted out (entry.text is the caption when there is one).
+                text = (entry.message?.text.isEmpty ?? true) ? "" : entry.text
             } else {
                 text = entry.text
             }
@@ -270,7 +283,15 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
         if self.bubbleViews.contains(where: { $0.frame.contains(point) }) {
             return
         }
-        self.dismiss()
+        if self.isReplyMode {
+            self.backgroundDismissRequested?()
+        } else {
+            self.dismiss()
+        }
+    }
+
+    func entriesContain(_ id: EngineMessage.Id) -> Bool {
+        return self.entries.contains(where: { $0.id == id })
     }
 
     @objc private func replyPressed() {
@@ -286,8 +307,8 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
 
         let sideInset: CGFloat = 16.0
         let maxBubbleWidth = floor((size.width - sideInset * 2.0) * 0.78)
-        let buttonHeight: CGFloat = 44.0
-        let buttonFrame = CGRect(x: sideInset + 40.0, y: size.height - safeInsets.bottom - 12.0 - buttonHeight, width: size.width - (sideInset + 40.0) * 2.0, height: buttonHeight)
+        let buttonHeight: CGFloat = self.isReplyMode ? 0.0 : 44.0
+        let buttonFrame = CGRect(x: sideInset + 40.0, y: size.height - safeInsets.bottom - (self.isReplyMode ? 0.0 : 12.0) - buttonHeight, width: size.width - (sideInset + 40.0) * 2.0, height: buttonHeight)
         self.replyButton.frame = buttonFrame
 
         var y: CGFloat = 0.0
@@ -352,7 +373,7 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
         }
         let contentHeight = y
         let topLimit = safeInsets.top + 60.0
-        let bottomLimit = buttonFrame.minY - 20.0
+        let bottomLimit = buttonFrame.minY - (self.isReplyMode ? 12.0 : 20.0)
         // The thread sits right above the Reply button, as Messages has it, and scrolls when it is taller than the screen.
         let originY = max(topLimit, bottomLimit - contentHeight)
         self.titleLabel.frame = CGRect(x: 0.0, y: originY, width: size.width, height: titleHeight)
@@ -362,6 +383,17 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
         self.scrollView.contentSize = CGSize(width: size.width, height: max(size.height, originY + contentHeight + (size.height - bottomLimit)))
         if originY + contentHeight > bottomLimit {
             self.scrollView.contentOffset = CGPoint(x: 0.0, y: self.scrollView.contentSize.height - size.height)
+        }
+    }
+
+    func setReplyTarget(_ id: EngineMessage.Id?) {
+        self.replyTargetId = id
+        for (index, view) in self.bubbleViews.enumerated() where index < self.entries.count {
+            // The message being answered stands out; the rest of the thread steps back a little.
+            let isTarget = id == nil || self.entries[index].id == id
+            UIView.animate(withDuration: 0.2, animations: {
+                view.alpha = isTarget ? 1.0 : 0.55
+            })
         }
     }
 
@@ -400,7 +432,29 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
 /// Bubbles: what the thread screen shows for a message: its text, or what kind of media it is.
 func bubblesThreadText(message: EngineMessage, isRussian: Bool) -> String {
     if !message.text.isEmpty {
-        return message.text
+        // Hidden text stays hidden here too: each of its characters becomes a dot, as in the faded original.
+        var spoilerRanges: [Range<Int>] = []
+        for attribute in message.attributes {
+            if let attribute = attribute as? TextEntitiesMessageAttribute {
+                for entity in attribute.entities {
+                    if case .Spoiler = entity.type {
+                        spoilerRanges.append(entity.range)
+                    }
+                }
+            }
+        }
+        if spoilerRanges.isEmpty {
+            return message.text
+        }
+        let hidden = NSMutableString(string: message.text)
+        for range in spoilerRanges {
+            let lower = max(0, min(range.lowerBound, hidden.length))
+            let upper = max(lower, min(range.upperBound, hidden.length))
+            if upper > lower {
+                hidden.replaceCharacters(in: NSRange(location: lower, length: upper - lower), with: String(repeating: "⠿", count: upper - lower))
+            }
+        }
+        return hidden as String
     }
     for media in message.media {
         if media is TelegramMediaImage {
@@ -424,9 +478,64 @@ extension ChatControllerImpl {
     /// Bubbles: the thread `messageId` belongs to — its first message and every reply under it that the chat has
     /// loaded — over the blurred chat.
     func bubblesOpenThread(messageId: EngineMessage.Id) {
+        guard self.isNodeLoaded, let entries = self.bubblesThreadEntries(messageId: messageId) else {
+            return
+        }
+        let isRussian = self.presentationData.strings.baseLanguageCode.hasPrefix("ru") || self.presentationData.strings.baseLanguageCode.hasPrefix("uk")
+        self.view.endEditing(true)
+        let overlay = BubblesThreadOverlayView(entries: entries, theme: self.presentationData.theme, isRussian: isRussian, context: self.context)
+        let controller = BubblesThreadController(overlay: overlay)
+        overlay.replyTapped = { [weak self, weak overlay] id in
+            overlay?.dismiss()
+            self?.interfaceInteraction?.setupReplyMessage(id, nil, { _, f in f() })
+        }
+        overlay.messageTapped = { [weak self, weak overlay] id in
+            overlay?.dismiss()
+            self?.controllerInteraction?.navigateToMessage(id, id, NavigateToMessageParams())
+        }
+        self.present(controller, in: .window(.root))
+    }
+
+    /// Bubbles: Messages' reply view. Answering a message that already has replies shows its whole thread over the
+    /// blurred chat, right above the composer, while the reply is written; sending or cancelling the reply closes it.
+    func bubblesShowReplyThreadIfNeeded(messageId: EngineMessage.Id) {
         guard self.isNodeLoaded else {
             return
         }
+        if let current = self.chatDisplayNode.bubblesReplyThreadView {
+            if current.entriesContain(messageId) {
+                current.setReplyTarget(messageId)
+                return
+            }
+            self.chatDisplayNode.bubblesDismissReplyThread(cancelReply: false)
+        }
+        guard let entries = self.bubblesThreadEntries(messageId: messageId), entries.count > 1 else {
+            return
+        }
+        let isRussian = self.presentationData.strings.baseLanguageCode.hasPrefix("ru") || self.presentationData.strings.baseLanguageCode.hasPrefix("uk")
+        let overlay = BubblesThreadOverlayView(entries: entries, theme: self.presentationData.theme, isRussian: isRussian, context: self.context)
+        overlay.isReplyMode = true
+        overlay.replyTapped = { [weak self] id in
+            // A swipe on another message of the thread answers that one instead.
+            self?.interfaceInteraction?.setupReplyMessage(id, nil, { _, f in f() })
+        }
+        overlay.messageTapped = { [weak self] id in
+            guard let self else {
+                return
+            }
+            self.chatDisplayNode.bubblesDismissReplyThread(cancelReply: false)
+            self.controllerInteraction?.navigateToMessage(id, id, NavigateToMessageParams())
+        }
+        overlay.backgroundDismissRequested = { [weak self] in
+            self?.chatDisplayNode.bubblesDismissReplyThread(cancelReply: true)
+        }
+        self.chatDisplayNode.bubblesPresentReplyThread(overlay)
+        overlay.setReplyTarget(messageId)
+    }
+
+    /// Bubbles: the thread `messageId` belongs to — its first message and every reply under it that the chat has
+    /// loaded.
+    func bubblesThreadEntries(messageId: EngineMessage.Id) -> [BubblesThreadOverlayView.Entry]? {
         var messages: [EngineMessage.Id: EngineMessage] = [:]
         self.chatDisplayNode.historyNode.forEachMessageInCurrentHistoryView { message in
             messages[message.id] = EngineMessage(message)
@@ -441,7 +550,7 @@ extension ChatControllerImpl {
             return nil
         }
         guard let start = messages[messageId] else {
-            return
+            return nil
         }
         // Up to the message the thread started from: one the chat has, or the one the first reply quotes.
         var root = start
@@ -479,18 +588,7 @@ extension ChatControllerImpl {
             let author = message.author
             return BubblesThreadOverlayView.Entry(id: message.id, text: bubblesThreadText(message: message, isRussian: isRussian), incoming: message.effectivelyIncoming(accountPeerId), authorId: author?.id, authorName: author.flatMap { $0.compactDisplayTitle }, message: message._asMessage())
         }
-        self.view.endEditing(true)
-        let overlay = BubblesThreadOverlayView(entries: entries, theme: self.presentationData.theme, isRussian: isRussian, context: self.context)
-        let controller = BubblesThreadController(overlay: overlay)
-        overlay.replyTapped = { [weak self, weak overlay] id in
-            overlay?.dismiss()
-            self?.interfaceInteraction?.setupReplyMessage(id, nil, { _, f in f() })
-        }
-        overlay.messageTapped = { [weak self, weak overlay] id in
-            overlay?.dismiss()
-            self?.controllerInteraction?.navigateToMessage(id, id, NavigateToMessageParams())
-        }
-        self.present(controller, in: .window(.root))
+        return entries
     }
 }
 

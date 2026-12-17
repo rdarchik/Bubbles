@@ -172,6 +172,13 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.hideManagingBotBar", newValue) }
     }
 
+    /// The sticker button inside the empty message field. Off by default: Messages has only the microphone there, and
+    /// stickers open from the "+" menu. While typing, the emoji button stays.
+    public static var stickerButtonInField: Bool {
+        get { return flag("bubbles.stickerButtonInField", default: false) }
+        set { setFlag("bubbles.stickerButtonInField", newValue) }
+    }
+
     /// Telegram's own gestures: a swipe across the middle of the chat list switches folders (a row's actions open from
     /// the screen's edges), and in a chat a swipe left replies, a swipe right goes back and the times show on a swipe
     /// from the right edge. Off by default: Messages' gestures.

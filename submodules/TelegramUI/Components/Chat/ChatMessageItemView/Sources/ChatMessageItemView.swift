@@ -959,8 +959,17 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         let replyIncoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
         let width = self.bounds.width > 0.0 ? self.bounds.width : anchorFrame.maxX + 8.0
         let sideInset: CGFloat = 12.0
-        let minX = sideInset
-        let maxX = width - sideInset
+        var minX = sideInset
+        var maxX = width - sideInset
+        // A tapback hangs off the bubble's other top corner, in the faded original's row: the original stops short of
+        // it instead of running under it.
+        if let tapback = self.bubblesTapbackView?.frame, tapback.width > 0.0 {
+            if replyIncoming {
+                maxX = min(maxX, tapback.minX - 6.0)
+            } else {
+                minX = max(minX, tapback.maxX + 6.0)
+            }
+        }
         let bubbleColor: UIColor
         if preview.incoming {
             bubbleColor = theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0xe9e9eb)

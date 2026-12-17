@@ -4532,6 +4532,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 itemHeight += measureLayout.size.height * 3.0
                 itemHeight += titleSpacing
                 itemHeight += authorSpacing
+                // Bubbles: Messages' rows are taller (about 86pt on a 402pt-wide phone, measured against its list).
+                itemHeight += 6.0
             }
                         
             // A side-list row centers its title and preview between the paddings.

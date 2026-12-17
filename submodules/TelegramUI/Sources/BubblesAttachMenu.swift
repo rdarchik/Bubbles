@@ -8,8 +8,7 @@ import AttachmentUI
 /// the button over the chat. Each item opens what Telegram's attachment sheet has for it; "More" opens the whole sheet.
 final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
     struct Item {
-        let symbol: String
-        let color: UIColor
+        let icon: UIImage
         let title: String
         let action: () -> Void
     }
@@ -236,14 +235,11 @@ private final class BubblesAttachMenuRow: UIControl {
         self.titleSpacing = titleSpacing
         super.init(frame: .zero)
 
-        self.iconBackground.backgroundColor = item.color
-        self.iconBackground.layer.cornerRadius = iconSize * 0.5
         self.iconBackground.isUserInteractionEnabled = false
         self.addSubview(self.iconBackground)
 
-        self.iconView.image = UIImage(systemName: item.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16.0, weight: .semibold))
-        self.iconView.tintColor = .white
-        self.iconView.contentMode = .center
+        self.iconView.image = item.icon
+        self.iconView.contentMode = .scaleAspectFit
         self.iconBackground.addSubview(self.iconView)
 
         self.titleLabel.text = item.title
@@ -301,19 +297,35 @@ extension ChatControllerImpl {
             }
         }
 
-        let items: [BubblesAttachMenuView.Item] = [
-            BubblesAttachMenuView.Item(symbol: "camera.fill", color: UIColor(rgb: 0x8e8e93), title: isRussian ? "Камера" : "Camera", action: { [weak self] in
+        let lang = strings.baseLanguageCode
+        let isUkrainian = lang.hasPrefix("uk")
+        let iconSize: CGFloat = 36.0
+        let icon: (String, UInt32, UInt32) -> UIImage = { symbol, top, bottom in
+            return bubblesAttachMenuIcon(size: iconSize, symbol: symbol, top: UIColor(rgb: top), bottom: UIColor(rgb: bottom))
+        }
+
+        // Icons as Messages draws them: app-icon-like round badges with a soft top-to-bottom gradient, and the
+        // Photos flower for the gallery.
+        var items: [BubblesAttachMenuView.Item] = [
+            BubblesAttachMenuView.Item(icon: icon("camera.fill", 0xa2a2a8, 0x6e6e74), title: isRussian ? "Камера" : "Camera", action: { [weak self] in
                 self?.openCamera(entry: .placeholder)
             }),
-            BubblesAttachMenuView.Item(symbol: "photo.on.rectangle", color: UIColor(rgb: 0x3478f6), title: strings.Attachment_Gallery, action: open(.gallery)),
-            BubblesAttachMenuView.Item(symbol: "doc.fill", color: UIColor(rgb: 0x5ac8fa), title: strings.Attachment_File, action: open(.file)),
-            BubblesAttachMenuView.Item(symbol: "location.fill", color: UIColor(rgb: 0x34c759), title: strings.Attachment_Location, action: open(.location)),
-            BubblesAttachMenuView.Item(symbol: "person.crop.circle.fill", color: UIColor(rgb: 0xff9500), title: strings.Attachment_Contact, action: open(.contact)),
-            BubblesAttachMenuView.Item(symbol: "chart.bar.fill", color: UIColor(rgb: 0xffcc00), title: strings.Attachment_Poll, action: open(.poll)),
-            BubblesAttachMenuView.Item(symbol: "ellipsis", color: UIColor(rgb: 0x636366), title: isRussian ? "Ещё" : "More", action: { [weak self] in
+            BubblesAttachMenuView.Item(icon: bubblesAttachMenuPhotosIcon(size: iconSize), title: strings.Attachment_Gallery, action: open(.gallery))
+        ]
+        if self.presentationInterfaceState.interfaceState.editMessage == nil {
+            items.append(BubblesAttachMenuView.Item(icon: icon("face.smiling.inverse", 0xc58bff, 0x7b5cff), title: isUkrainian ? "Стікери" : (isRussian ? "Стикеры" : "Stickers"), action: { [weak self] in
+                self?.chatDisplayNode.openStickers(beginWithEmoji: false)
+            }))
+        }
+        items.append(contentsOf: [
+            BubblesAttachMenuView.Item(icon: icon("doc.fill", 0x5ab0ff, 0x0a6cff), title: strings.Attachment_File, action: open(.file)),
+            BubblesAttachMenuView.Item(icon: icon("location.fill", 0x5fdc75, 0x25ab46), title: strings.Attachment_Location, action: open(.location)),
+            BubblesAttachMenuView.Item(icon: icon("person.fill", 0xbdbdc3, 0x8a8a90), title: strings.Attachment_Contact, action: open(.contact)),
+            BubblesAttachMenuView.Item(icon: icon("text.alignleft", 0xffba4a, 0xff8a00), title: strings.Attachment_Poll, action: open(.poll)),
+            BubblesAttachMenuView.Item(icon: icon("ellipsis", 0x9a9aa0, 0x636368), title: isRussian ? "Ещё" : "More", action: { [weak self] in
                 self?.presentAttachmentMenu(subject: .default)
             })
-        ]
+        ])
 
         let view = BubblesAttachMenuView(frame: self.view.bounds, isDark: presentationData.theme.overallDarkAppearance, items: items, anchor: anchor, anchorProvider: { [weak self] in
             return self?.chatDisplayNode.frameForAttachmentButton()
@@ -327,5 +339,51 @@ extension ChatControllerImpl {
         self.view.addSubview(view)
         // Only now: the menu took the button's place with the keyboard still up, and follows it as the keyboard hides.
         self.chatDisplayNode.dismissInput()
+    }
+}
+
+/// A round badge with a vertical gradient and a white SF Symbol, as the Messages "+" menu draws its items.
+private func bubblesAttachMenuIcon(size: CGFloat, symbol: String, top: UIColor, bottom: UIColor) -> UIImage {
+    let format = UIGraphicsImageRendererFormat.preferred()
+    return UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { context in
+        let rect = CGRect(x: 0.0, y: 0.0, width: size, height: size)
+        let cg = context.cgContext
+        cg.addEllipse(in: rect)
+        cg.clip()
+        let colors = [top.cgColor, bottom.cgColor] as CFArray
+        if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.0, 1.0]) {
+            cg.drawLinearGradient(gradient, start: CGPoint(x: 0.0, y: 0.0), end: CGPoint(x: 0.0, y: size), options: [])
+        }
+        let configuration = UIImage.SymbolConfiguration(pointSize: floor(size * 0.44), weight: .semibold)
+        if let glyph = UIImage(systemName: symbol, withConfiguration: configuration)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+            let glyphSize = glyph.size
+            glyph.draw(in: CGRect(x: floor((size - glyphSize.width) * 0.5), y: floor((size - glyphSize.height) * 0.5), width: glyphSize.width, height: glyphSize.height))
+        }
+    }
+}
+
+/// The Photos flower: eight translucent coloured petals around the centre of a white disc.
+private func bubblesAttachMenuPhotosIcon(size: CGFloat) -> UIImage {
+    let format = UIGraphicsImageRendererFormat.preferred()
+    return UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { context in
+        let cg = context.cgContext
+        let rect = CGRect(x: 0.0, y: 0.0, width: size, height: size)
+        cg.setFillColor(UIColor.white.cgColor)
+        cg.fillEllipse(in: rect)
+        let colors: [UInt32] = [0xf7a21b, 0xf4d21f, 0xa2cf3c, 0x4cba6a, 0x3eaed9, 0x5b74d6, 0x9b5ec8, 0xe5466f]
+        let center = CGPoint(x: size * 0.5, y: size * 0.5)
+        let petalLength = size * 0.30
+        let petalWidth = size * 0.17
+        cg.setBlendMode(.multiply)
+        for (index, color) in colors.enumerated() {
+            cg.saveGState()
+            cg.translateBy(x: center.x, y: center.y)
+            cg.rotate(by: CGFloat(index) * .pi / 4.0 - .pi / 2.0)
+            let petal = UIBezierPath(roundedRect: CGRect(x: size * 0.03, y: -petalWidth * 0.5, width: petalLength, height: petalWidth), cornerRadius: petalWidth * 0.5)
+            cg.setFillColor(UIColor(rgb: color, alpha: 0.88).cgColor)
+            cg.addPath(petal.cgPath)
+            cg.fillPath()
+            cg.restoreGState()
+        }
     }
 }

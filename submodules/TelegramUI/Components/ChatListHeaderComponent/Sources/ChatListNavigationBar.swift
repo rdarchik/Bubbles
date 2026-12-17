@@ -762,8 +762,8 @@ public final class ChatListNavigationBar: Component {
                 let largeTitleFrame = CGRect(
                     // Bubbles: pulled down (the stories row open, or a rubber band) the title rides with the list, under the
                     // stories' avatars instead of beneath them.
-                    origin: CGPoint(x: component.leftInset + 20.0, y: component.statusBarHeight + 56.0 - largeTitleFoldDistance - (hasSubtitle ? 4.0 : 0.0) + max(0.0, -clippedScrollOffset)),
-                    size: CGSize(width: max(0.0, currentLayout.size.width - component.leftInset - component.rightInset - 40.0), height: hasSubtitle ? 38.0 : ChatListNavigationBar.largeTitleHeight - 6.0)
+                    origin: CGPoint(x: component.leftInset + 16.0, y: component.statusBarHeight + 60.0 - largeTitleFoldDistance - (hasSubtitle ? 8.0 : 0.0) + max(0.0, -clippedScrollOffset)),
+                    size: CGSize(width: max(0.0, currentLayout.size.width - component.leftInset - component.rightInset - 32.0), height: hasSubtitle ? 38.0 : ChatListNavigationBar.largeTitleHeight - 6.0)
                 )
                 // Its size changes at once with its font (smaller over a folder's name), never animated: a label stretches.
                 largeTitleView.bounds = CGRect(origin: CGPoint(), size: largeTitleFrame.size)

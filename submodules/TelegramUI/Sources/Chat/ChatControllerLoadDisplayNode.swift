@@ -1631,6 +1631,7 @@ extension ChatControllerImpl {
                                 completion(t, {})
                             })
                             strongSelf.updateItemNodesSearchTextHighlightStates()
+                            strongSelf.bubblesShowReplyThreadIfNeeded(messageId: message.id)
                             if !strongSelf.chatDisplayNode.ensureInputViewFocused() {
                                 DispatchQueue.main.async { [weak self] in
                                     guard let self else {
