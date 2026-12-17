@@ -520,20 +520,21 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     /// Bubbles: where the top panels (pinned message, add contact, a managing bot…) begin: just under the name's pill.
-    func bubblesHeaderPanelsTop() -> CGFloat? {
-        guard let titleView = self.controller?.chatTitleView, titleView.hasBubblesAvatar, titleView.window != nil, !titleView.isGlassPillDetached, let pill = titleView.glassPillFrame else {
+    /// Worked out from the bar's layout, not measured: while the chat slides in, the pill is in the transition's hands
+    /// and a measurement would put the panels elsewhere for that second.
+    func bubblesHeaderPanelsTop(navigationBarBottom: CGFloat) -> CGFloat? {
+        guard let titleView = self.controller?.chatTitleView, titleView.hasBubblesAvatar else {
             return nil
         }
-        let frame = titleView.convert(pill, to: self.view)
-        guard frame.maxY > 0.0 else {
-            return nil
-        }
-        return frame.maxY + 6.0
+        // The pill's top is 48pt above the bar's bottom (the bar grows by `bubblesExtraHeight` to hold it).
+        let pillTop = navigationBarBottom - 48.0
+        return pillTop + (titleView.bubblesPillHeight ?? 28.0) + 6.0
     }
+    private var bubblesNavigationBarBottom: CGFloat?
 
     /// Moves the top panels after the pill changed height, with the pill's own transition.
     func bubblesPillHeightChanged(_ transition: ContainedViewLayoutTransition) {
-        guard let view = self.headerPanelsView?.view, view.superview != nil, let top = self.bubblesHeaderPanelsTop() else {
+        guard let view = self.headerPanelsView?.view, view.superview != nil, let barBottom = self.bubblesNavigationBarBottom, let top = self.bubblesHeaderPanelsTop(navigationBarBottom: barBottom) else {
             return
         }
         var frame = view.frame
@@ -3331,9 +3332,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         if let headerPanelsComponentView = self.headerPanelsView?.view, let headerPanelsSize {
             sidePanelTopInset += 8.0
             // Bubbles: the panels hang right under the name's pill, and move as it grows (the status line, a hold).
-            if let pillBottom = self.bubblesHeaderPanelsTop() {
-                sidePanelTopInset = pillBottom
+            if let top = self.bubblesHeaderPanelsTop(navigationBarBottom: insets.top) {
+                sidePanelTopInset = top
             }
+            self.bubblesNavigationBarBottom = insets.top
             let headerPanelsFrame = CGRect(origin: CGPoint(x: layout.safeInsets.left, y: sidePanelTopInset), size: headerPanelsSize)
             var headerPanelsTransition = ComponentTransition(transition)
             if headerPanelsComponentView.superview == nil {

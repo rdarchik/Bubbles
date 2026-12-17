@@ -424,6 +424,11 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
 
     /// The header's glass pill: in a navigation transition it is the bar's second right platter, which the transition
     /// draws (showing what it shows, lent live) while this view hides it.
+    /// Bubbles: the pill's height under the avatar, as last laid out.
+    public var bubblesPillHeight: CGFloat? {
+        return (self.title.view as? ChatTitleComponent.View)?.bubblesPillHeight
+    }
+
     /// Bubbles: called when the pill under the avatar changes height (the status line shown or hidden, the pill held).
     public var bubblesPillHeightChanged: ((ComponentTransition) -> Void)?
 
