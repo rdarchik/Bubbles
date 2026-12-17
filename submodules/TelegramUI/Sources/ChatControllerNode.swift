@@ -519,6 +519,28 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
     
+    /// Bubbles: where the top panels (pinned message, add contact, a managing bot…) begin: just under the name's pill.
+    func bubblesHeaderPanelsTop() -> CGFloat? {
+        guard let titleView = self.controller?.chatTitleView, titleView.hasBubblesAvatar, titleView.window != nil, !titleView.isGlassPillDetached, let pill = titleView.glassPillFrame else {
+            return nil
+        }
+        let frame = titleView.convert(pill, to: self.view)
+        guard frame.maxY > 0.0 else {
+            return nil
+        }
+        return frame.maxY + 6.0
+    }
+
+    /// Moves the top panels after the pill changed height, with the pill's own transition.
+    func bubblesPillHeightChanged(_ transition: ContainedViewLayoutTransition) {
+        guard let view = self.headerPanelsView?.view, view.superview != nil, let top = self.bubblesHeaderPanelsTop() else {
+            return
+        }
+        var frame = view.frame
+        frame.origin.y = top
+        transition.updateFrame(view: view, frame: frame)
+    }
+
     private var ignoreUpdateHeight = false
     private var overrideUpdateTextInputHeightTransition: ContainedViewLayoutTransition?
     
@@ -3308,6 +3330,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         if let headerPanelsComponentView = self.headerPanelsView?.view, let headerPanelsSize {
             sidePanelTopInset += 8.0
+            // Bubbles: the panels hang right under the name's pill, and move as it grows (the status line, a hold).
+            if let pillBottom = self.bubblesHeaderPanelsTop() {
+                sidePanelTopInset = pillBottom
+            }
             let headerPanelsFrame = CGRect(origin: CGPoint(x: layout.safeInsets.left, y: sidePanelTopInset), size: headerPanelsSize)
             var headerPanelsTransition = ComponentTransition(transition)
             if headerPanelsComponentView.superview == nil {

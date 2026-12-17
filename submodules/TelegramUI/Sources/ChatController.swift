@@ -6102,6 +6102,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.chatTitleView = ChatNavigationBarTitleView(frame: CGRect())
         
         self.navigationItem.titleView = self.chatTitleView
+        self.chatTitleView?.bubblesPillHeightChanged = { [weak self] transition in
+            guard let self, self.isNodeLoaded else {
+                return
+            }
+            self.chatDisplayNode.bubblesPillHeightChanged(transition.containedViewLayoutTransition)
+        }
         self.chatTitleView?.longTapAction = { [weak self] in
             if let strongSelf = self, let peerView = strongSelf.contentData?.state.peerView, let peer = peerView.peers[peerView.peerId], peer.restrictionText(platform: "ios", contentSettings: strongSelf.context.currentContentSettings.with { $0 }) == nil && !strongSelf.presentationInterfaceState.isNotAccessible {
                 if case .standard(.previewing) = strongSelf.mode {

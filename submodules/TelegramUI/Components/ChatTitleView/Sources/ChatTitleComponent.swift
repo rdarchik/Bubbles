@@ -424,6 +424,9 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
 
     /// The header's glass pill: in a navigation transition it is the bar's second right platter, which the transition
     /// draws (showing what it shows, lent live) while this view hides it.
+    /// Bubbles: called when the pill under the avatar changes height (the status line shown or hidden, the pill held).
+    public var bubblesPillHeightChanged: ((ComponentTransition) -> Void)?
+
     public var glassPillFrame: CGRect? {
         guard let titleView = self.title.view as? ChatTitleComponent.View, let frame = titleView.glassPillFrame else {
             return nil
@@ -694,6 +697,9 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                     self.addSubview(titleView)
                 }
                 (titleView as? ChatTitleComponent.View)?.isGlassPillDetached = self.isGlassPillDetached
+                (titleView as? ChatTitleComponent.View)?.bubblesPillHeightChanged = { [weak self] transition in
+                    self?.bubblesPillHeightChanged?(transition)
+                }
                 // Bubbles: the bar centres this view on its row; with an avatar the avatar takes the row's top and the
                 // pill hangs below it.
                 var titleY: CGFloat = 0.0
@@ -1028,6 +1034,10 @@ public final class ChatTitleComponent: Component {
         private var bubblesCanHoldForStatus = false
         private var bubblesIsHeld = false
         private var bubblesHoldEndTimer: Foundation.Timer?
+        /// Bubbles: the pill's height under the avatar (taller with the status line, taller still while held), and who
+        /// to tell when it changes: the chat's top panels hang from the pill and move with it.
+        private(set) var bubblesPillHeight: CGFloat?
+        var bubblesPillHeightChanged: ((ComponentTransition) -> Void)?
         private var credibilityIcon: ComponentView<Empty>?
         private var verifiedIcon: ComponentView<Empty>?
         private var statusIcon: ComponentView<Empty>?
@@ -2225,6 +2235,12 @@ public final class ChatTitleComponent: Component {
                     transition.setFrame(view: self.contentContainer, frame: containerFrame)
                 }
                 self.contentContainer.layer.cornerRadius = 0.0
+            }
+            
+            let pillHeight: CGFloat? = component.bubblesChevron ? containerSize.height : nil
+            if pillHeight != self.bubblesPillHeight {
+                self.bubblesPillHeight = pillHeight
+                self.bubblesPillHeightChanged?(transition)
             }
             
             return CGSize(width: containerSize.width, height: availableSize.height)
