@@ -2697,7 +2697,16 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     let hasUnseenReactionsValue = peerData.hasUnseenReactions
                     let hasUnseenPollVotesValue = peerData.hasUnseenPollVotes
                     let draftStateValue = peerData.draftState
-                    let inputActivitiesValue = peerData.inputActivities
+                    var inputActivitiesValue = peerData.inputActivities
+                    var bubblesFakesTyping = false
+                    #if DEBUG
+                    // Simulator checks of the row's typing bubble: a debug build launched with BUBBLES_FAKE_TYPING=1 shows
+                    // every chat's last sender as typing.
+                    if (inputActivitiesValue ?? []).isEmpty, ProcessInfo.processInfo.environment["BUBBLES_FAKE_TYPING"] == "1", let author = messagesValue.last?.author {
+                        inputActivitiesValue = [(author, .typingText)]
+                        bubblesFakesTyping = true
+                    }
+                    #endif
                     let promoInfoValue = peerData.promoInfo
                     let ignoreUnreadBadge = peerData.ignoreUnreadBadge
                     let displayAsMessageValue = peerData.displayAsMessage
@@ -2741,6 +2750,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     case .user, .secretChat:
                         if let peerPresence = peerPresence {
                             if case .present = peerPresence.status {
+                                inputActivities = inputActivitiesValue
+                            } else if bubblesFakesTyping {
                                 inputActivities = inputActivitiesValue
                             } else if item.context.sharedContext.immediateExperimentalUISettings.alwaysDisplayTyping {
                                 inputActivities = inputActivitiesValue
@@ -5626,6 +5637,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             strongSelf.inputActivitiesNode.frame = inputActivitiesFrame
                         }
                     }
+                    strongSelf.inputActivitiesNode.bubblesContext = item.context
                     inputActivitiesApply?()
                     
                     var mediaPreviewOffset = textNodeFrame.origin.offsetBy(dx: 1.0, dy: 1.0 + floor((measureLayout.size.height - contentImageSize.height) / 2.0))

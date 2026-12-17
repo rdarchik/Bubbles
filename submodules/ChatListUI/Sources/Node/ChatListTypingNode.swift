@@ -7,6 +7,9 @@ import SwiftSignalKit
 import TelegramPresentationData
 import ChatTitleActivityNode
 import LocalizedPeerData
+import AccountContext
+import AvatarNode
+import TelegramUIPreferences
 
 final class ChatListInputActivitiesNode: ASDisplayNode {
     private let activityNode: ChatTitleActivityNode
@@ -14,12 +17,71 @@ final class ChatListInputActivitiesNode: ASDisplayNode {
     /// The activity line as shown ("typing…", "Alice is recording a voice message"), for the row's VoiceOver value.
     private(set) var displayedText: String?
     
+    /// Bubbles: someone types — the row shows the chat's typing bubble, as Messages does, in place of the words; in a
+    /// group with the typing member's small avatar before it. Other activities (recording, uploading) keep their words.
+    var bubblesContext: AccountContext?
+    private var bubblesTypingView: BubblesTypingBubbleView?
+    private var bubblesAvatarNode: AvatarNode?
+    private static let bubblesTypingScale: CGFloat = 0.7
+    private static let bubblesAvatarSize: CGFloat = 22.0
+
     override init() {
         self.activityNode = ChatTitleActivityNode()
         
         super.init()
         
         self.addSubnode(self.activityNode)
+    }
+
+    private func bubblesUpdateTyping(typingPeer: EnginePeer??, theme: PresentationTheme) {
+        guard let typingPeer else {
+            self.activityNode.isHidden = false
+            self.bubblesTypingView?.removeFromSuperview()
+            self.bubblesTypingView = nil
+            self.bubblesAvatarNode?.removeFromSupernode()
+            self.bubblesAvatarNode = nil
+            return
+        }
+        self.activityNode.isHidden = true
+        var x: CGFloat = 0.0
+        if let peer = typingPeer, let context = self.bubblesContext {
+            let avatarNode: AvatarNode
+            if let current = self.bubblesAvatarNode {
+                avatarNode = current
+            } else {
+                avatarNode = AvatarNode(font: avatarPlaceholderFont(size: 9.0))
+                self.bubblesAvatarNode = avatarNode
+                self.addSubnode(avatarNode)
+            }
+            let side = Self.bubblesAvatarSize
+            avatarNode.frame = CGRect(x: 0.0, y: 4.0, width: side, height: side)
+            avatarNode.setPeer(context: context, theme: theme, peer: peer, displayDimensions: CGSize(width: side, height: side))
+            x = side + 3.0
+        } else {
+            self.bubblesAvatarNode?.removeFromSupernode()
+            self.bubblesAvatarNode = nil
+        }
+        let view: BubblesTypingBubbleView
+        if let current = self.bubblesTypingView {
+            view = current
+        } else {
+            view = BubblesTypingBubbleView()
+            view.layer.anchorPoint = CGPoint()
+            view.transform = CGAffineTransform(scaleX: Self.bubblesTypingScale, y: Self.bubblesTypingScale)
+            self.bubblesTypingView = view
+            self.view.addSubview(view)
+            view.startAnimating()
+        }
+        view.update(fillColor: theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0xe9e9eb), dotColor: theme.chat.message.incoming.secondaryTextColor)
+        // The bubble's view keeps its tail on the left, in an 8pt margin: the tail sits against the avatar, or the text's edge.
+        view.bounds = CGRect(origin: CGPoint(), size: CGSize(width: BubblesTypingBubbleView.size.width + 8.0, height: BubblesTypingBubbleView.size.height + 9.0))
+        view.center = CGPoint(x: x - 2.0, y: 2.0)
+    }
+
+    override func didEnterHierarchy() {
+        super.didEnterHierarchy()
+        // A list cell leaves the window and comes back: its dots start again.
+        self.bubblesTypingView?.startAnimating()
     }
     
     func asyncLayout() -> (CGSize, ChatListPresentationData, UIColor, EnginePeer.Id?, [(EnginePeer, PeerInputActivity)]) -> (CGSize, () -> Void) {
@@ -157,8 +219,15 @@ final class ChatListInputActivitiesNode: ASDisplayNode {
                 }
             }
             
+            // Bubbles: only text typing becomes the bubble; `.some(nil)` is a private chat's (no avatar).
+            var bubblesTypingPeer: EnginePeer?? = nil
+            if !activities.isEmpty, activities.allSatisfy({ if case .typingText = $0.1 { return true } else { return false } }) {
+                bubblesTypingPeer = activities[0].0.id == peerId ? .some(nil) : .some(activities[0].0)
+            }
+            let theme = presentationData.theme
             return (boundingSize, {
                 if let strongSelf = self {
+                    strongSelf.bubblesUpdateTyping(typingPeer: bubblesTypingPeer, theme: theme)
                     switch state {
                     case .none:
                         strongSelf.displayedText = nil

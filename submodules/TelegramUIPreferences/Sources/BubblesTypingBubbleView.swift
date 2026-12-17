@@ -2,17 +2,17 @@ import Foundation
 import UIKit
 
 /// Bubbles: the Messages typing indicator — a grey bubble at the foot of the chat, where the next message will
-/// appear, with three dots that pulse in turn and a two-dot tail. The dots only fade: they never move or grow.
-final class BubblesTypingBubbleView: UIView {
-    static let size = CGSize(width: 62.0, height: 38.0)
+/// appear (and, smaller, in the chat list's row while someone types), with three dots that pulse in turn and a two-dot tail. The dots only fade: they never move or grow.
+public final class BubblesTypingBubbleView: UIView {
+    public static let size = CGSize(width: 62.0, height: 38.0)
     /// The room the bubble and its tail take below the newest message.
-    static let inset: CGFloat = 48.0
+    public static let inset: CGFloat = 48.0
 
     private let pillView = UIView()
     private let tailViews: [UIView] = [UIView(), UIView()]
     private let dots: [UIView] = [UIView(), UIView(), UIView()]
 
-    override init(frame: CGRect) {
+    override public init(frame: CGRect) {
         super.init(frame: frame)
         self.isUserInteractionEnabled = false
         for view in self.tailViews {
@@ -29,7 +29,7 @@ final class BubblesTypingBubbleView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(fillColor: UIColor, dotColor: UIColor) {
+    public func update(fillColor: UIColor, dotColor: UIColor) {
         let size = BubblesTypingBubbleView.size
         self.pillView.frame = CGRect(x: 8.0, y: 0.0, width: size.width, height: size.height)
         self.pillView.layer.cornerRadius = size.height / 2.0
@@ -51,7 +51,7 @@ final class BubblesTypingBubbleView: UIView {
         }
     }
 
-    func startAnimating() {
+    public func startAnimating() {
         for (i, dot) in self.dots.enumerated() {
             dot.layer.removeAllAnimations()
             let animation = CAKeyframeAnimation(keyPath: "opacity")
