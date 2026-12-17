@@ -4,6 +4,7 @@ import Display
 import TelegramCore
 import TelegramUIPreferences
 import AccountContext
+import NavigationBarNode
 
 /// Bubbles: covers a chat locked with Face ID until it is unlocked (`BubblesChatLock`), with its own Back button (the
 /// chat's header is under it); Unlock asks again.
@@ -12,8 +13,6 @@ final class BubblesChatLockOverlayView: UIView {
     private let iconView = UIImageView()
     private let titleLabel = UILabel()
     private let button = UIButton(type: .system)
-    private let backButton = UIButton(type: .system)
-    var back: (() -> Void)?
     private let accountPeerId: Int64
     private let peerId: Int64
     private let reason: String
@@ -51,23 +50,13 @@ final class BubblesChatLockOverlayView: UIView {
         self.button.addTarget(self, action: #selector(self.buttonPressed), for: .touchUpInside)
         self.addSubview(self.button)
 
-        var backConfiguration: UIButton.Configuration
-        if #available(iOS 26.0, *) {
-            backConfiguration = .glass()
-        } else {
-            backConfiguration = .gray()
-            backConfiguration.cornerStyle = .capsule
-        }
-        backConfiguration.image = UIImage(systemName: "chevron.left", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18.0, weight: .semibold))
-        backConfiguration.baseForegroundColor = color
-        self.backButton.configuration = backConfiguration
-        self.backButton.accessibilityLabel = BubblesChatLock.localized(languageCode, "Назад", "Назад", "Back")
-        self.backButton.addTarget(self, action: #selector(self.backPressed), for: .touchUpInside)
-        self.addSubview(self.backButton)
     }
 
-    @objc private func backPressed() {
-        self.back?()
+    /// In a preview (the chat list's long press) the lock only shows; it does not ask.
+    var isPreview: Bool = false {
+        didSet {
+            self.button.isHidden = self.isPreview
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -82,7 +71,6 @@ final class BubblesChatLockOverlayView: UIView {
         self.titleLabel.frame = CGRect(x: 20.0, y: center.y, width: self.bounds.width - 40.0, height: 30.0)
         let buttonSize = self.button.sizeThatFits(CGSize(width: self.bounds.width - 40.0, height: 60.0))
         self.button.frame = CGRect(x: floor(center.x - buttonSize.width / 2.0), y: center.y + 50.0, width: buttonSize.width, height: buttonSize.height)
-        self.backButton.frame = CGRect(x: 16.0, y: self.safeAreaInsets.top + 6.0, width: 44.0, height: 44.0)
     }
 
     @objc private func buttonPressed() {
@@ -90,7 +78,7 @@ final class BubblesChatLockOverlayView: UIView {
     }
 
     func authenticate() {
-        if self.isAuthenticating {
+        if self.isAuthenticating || self.isPreview || self.superview == nil {
             return
         }
         self.isAuthenticating = true
@@ -112,29 +100,81 @@ final class BubblesChatLockOverlayView: UIView {
 }
 
 extension ChatControllerImpl {
-    /// Bubbles: puts the lock over a chat locked with Face ID that was not opened since the app was last in the background.
+    private var bubblesLockedPeerId: Int64? {
+        guard case let .peer(peerId) = self.chatLocation else {
+            return nil
+        }
+        return peerId.toInt64()
+    }
+
+    /// Bubbles: puts the lock over a chat locked with Face ID that is not unlocked now. It covers the chat under its
+    /// header: the header (back button, avatar, name) stays as in any chat, only it does not open the profile or search.
     func bubblesInstallChatLockIfNeeded() {
-        guard case let .peer(peerId) = self.chatLocation, self.bubblesChatLockOverlay == nil else {
+        guard self.isNodeLoaded, self.bubblesChatLockOverlay == nil, let peerId = self.bubblesLockedPeerId else {
             return
         }
         let accountPeerId = self.context.account.peerId.toInt64()
-        guard BubblesChatLock.needsUnlock(accountPeerId: accountPeerId, peerId: peerId.toInt64()) else {
+        guard BubblesChatLock.needsUnlock(accountPeerId: accountPeerId, peerId: peerId) else {
             return
         }
         let presentationData = self.presentationData
-        let overlay = BubblesChatLockOverlayView(accountPeerId: accountPeerId, peerId: peerId.toInt64(), languageCode: presentationData.strings.baseLanguageCode, isDark: presentationData.theme.overallDarkAppearance)
-        overlay.frame = self.view.bounds
+        let overlay = BubblesChatLockOverlayView(accountPeerId: accountPeerId, peerId: peerId, languageCode: presentationData.strings.baseLanguageCode, isDark: presentationData.theme.overallDarkAppearance)
+        if case .standard(.previewing) = self.mode {
+            overlay.isPreview = true
+        }
         overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         overlay.unlocked = { [weak self] in
-            self?.bubblesChatLockOverlay = nil
-        }
-        overlay.back = { [weak self] in
             guard let self else {
                 return
             }
-            (self.navigationController as? NavigationController)?.filterController(self, animated: true)
+            self.bubblesChatLockOverlay = nil
+            self.bubblesUpdateHeaderForLock()
         }
-        self.view.addSubview(overlay)
+        // Right under the bar, wherever the chat keeps it (its content container, which moves with the chat).
+        let size = self.currentlyAppliedLayout?.size ?? self.view.bounds.size
+        if let barView = self.navigationBar?.view, let container = barView.superview {
+            overlay.frame = CGRect(origin: CGPoint(), size: size)
+            container.insertSubview(overlay, belowSubview: barView)
+        } else {
+            overlay.frame = CGRect(origin: CGPoint(), size: size)
+            self.view.addSubview(overlay)
+        }
         self.bubblesChatLockOverlay = overlay
+        self.view.endEditing(true)
+        self.bubblesUpdateHeaderForLock()
+    }
+
+    /// While locked the header's name and avatar do not open the profile, and search is gone.
+    func bubblesUpdateHeaderForLock() {
+        let isLocked = self.bubblesChatLockOverlay != nil
+        self.chatTitleView?.isUserInteractionEnabled = !isLocked
+        // Nothing to write into a locked chat: the composer goes with the messages.
+        if self.isNodeLoaded {
+            self.chatDisplayNode.inputPanelContainerNode.view.isHidden = isLocked
+        }
+        for item in self.navigationItem.rightBarButtonItems ?? [] {
+            // The glass capsule around the button too, not just its icon.
+            if let view = (self.navigationBar as? NavigationBarNode)?.rightButtonCapsule(for: item)?.container ?? self.navigationBar?.rightButtonView(for: item) {
+                view.isUserInteractionEnabled = !isLocked
+                if isLocked {
+                    view.alpha = 0.0
+                } else {
+                    UIView.animate(withDuration: 0.2, animations: {
+                        view.alpha = 1.0
+                    })
+                }
+            }
+        }
+    }
+
+    /// Bubbles: the chat locks again once it is left (popped, or the app went to the background).
+    func bubblesRelockChat(installNow: Bool) {
+        guard let peerId = self.bubblesLockedPeerId else {
+            return
+        }
+        BubblesChatLock.relock(peerId: peerId)
+        if installNow {
+            self.bubblesInstallChatLockIfNeeded()
+        }
     }
 }

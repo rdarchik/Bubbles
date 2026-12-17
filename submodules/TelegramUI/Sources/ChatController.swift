@@ -253,6 +253,9 @@ struct ScrolledToMessageId: Equatable {
 public final class ChatControllerImpl: TelegramBaseController, ChatController, GalleryHiddenMediaTarget, UIDropInteractionDelegate, NotificationOpenHeldChat {    
     var validLayout: ContainerViewLayout?
     var bubblesChatLockOverlay: BubblesChatLockOverlayView?
+    var bubblesBackgroundObserver: NSObjectProtocol?
+    var bubblesForegroundObserver: NSObjectProtocol?
+    var bubblesAsksOnActive = false
     
     public weak var parentController: ViewController?
     public weak var customNavigationController: NavigationController?
@@ -7003,6 +7006,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     }
 
     deinit {
+        if let observer = self.bubblesBackgroundObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = self.bubblesForegroundObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
         self.isOnScreenPromise.set(false)
         let _ = ChatControllerCount.modify { value in
             return value - 1
@@ -7615,6 +7624,23 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     override public func loadDisplayNode() {
         self.loadDisplayNodeImpl()
+        // Bubbles: locked chats are covered from the first frame, the chat list's preview included; in the background
+        // too, before the app switcher's snapshot.
+        self.bubblesInstallChatLockIfNeeded()
+        self.bubblesBackgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main, using: { [weak self] _ in
+            self?.bubblesAsksOnActive = true
+            self?.bubblesRelockChat(installNow: true)
+        })
+        self.bubblesForegroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main, using: { [weak self] _ in
+            // Only back from the background: Face ID's own prompt also makes the app inactive and active again.
+            guard let self, self.bubblesAsksOnActive else {
+                return
+            }
+            self.bubblesAsksOnActive = false
+            if self.isAppeared {
+                self.bubblesChatLockOverlay?.authenticate()
+            }
+        })
         self.galleryPresentationContext.view = self.view
         self.galleryPresentationContext.controllersUpdated = { [weak self] _ in
             guard let self else {
@@ -7627,6 +7653,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     override public func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         self.bubblesInstallChatLockIfNeeded()
+        self.bubblesUpdateHeaderForLock()
         self.forwardSideListAppearance(.willAppear, animated: animated)
 
         // The companion slides in with the chat, and out with it (hidden only once it is gone).
@@ -7802,6 +7829,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
 
     override public func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        self.bubblesUpdateHeaderForLock()
         self.bubblesChatLockOverlay?.authenticate()
         self.forwardSideListAppearance(.didAppear, animated: animated)
         self.prewarmSideListPanel()
@@ -8254,6 +8282,10 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     override public func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        // Bubbles: a locked chat that was left (not just covered by its profile or a gallery) locks again.
+        if self.navigationController == nil || !(self.navigationController?.viewControllers.contains(where: { $0 === self }) ?? false) {
+            self.bubblesRelockChat(installNow: false)
+        }
         self.forwardSideListAppearance(.didDisappear, animated: animated)
         self.chatDisplayNode.companionIsVisible = false
         // Covered by another screen or popped: its unread counters are not on screen.
@@ -8470,6 +8502,10 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     public var historyScrollIsHeldUpdated: (() -> Void)?
     
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        // Bubbles: the lock covers the whole chat at every size (it can be put up before the chat has one).
+        if let overlay = self.bubblesChatLockOverlay {
+            overlay.frame = CGRect(origin: CGPoint(), size: layout.size)
+        }
         var layout = layout
         // `ViewController.requestLayout` and the navigation bar's relayout pass back the layout `super` was last given,
         // the already narrowed one: narrowing it again would shrink the chat by a column on every such pass.

@@ -3,7 +3,7 @@ import UIKit
 import LocalAuthentication
 
 /// Bubbles: chats locked with Face ID (Touch ID, or the device passcode where there is no biometry). Kept on this device
-/// per account; a chat unlocked once stays open until the app goes to the background.
+/// per account; an unlocked chat locks again as soon as it is left or the app goes to the background.
 public enum BubblesChatLock {
     public static let didChangeNotification = Notification.Name("BubblesChatLockDidChange")
 
@@ -78,6 +78,11 @@ public enum BubblesChatLock {
     /// Whether the chat needs Face ID now: locked, and not opened since the app was last in the background.
     public static func needsUnlock(accountPeerId: Int64, peerId: Int64) -> Bool {
         return isLocked(accountPeerId: accountPeerId, peerId: peerId) && !unlockedThisSession.contains(peerId)
+    }
+
+    /// Locks the chat again: it was left.
+    public static func relock(peerId: Int64) {
+        unlockedThisSession.remove(peerId)
     }
 
     /// Asks for Face ID; `completion(true)` once it passed (main queue).
