@@ -130,8 +130,10 @@ public final class SharedWakeupManager {
                 guard let data = currentAppConfiguration(transaction: transaction).data else {
                     return false
                 }
+                // Bubbles: uploads keep going in the background (iOS 26's continued-processing task, shown as a
+                // Live Activity) whatever Telegram's server says; its killswitch is only logged.
                 if data["ios_killswitch_disable_bgtasks"] != nil {
-                    return false
+                    Logger.shared.log("Wakeup", "Bubbles: ignoring the server's ios_killswitch_disable_bgtasks")
                 }
                 return true
             }
@@ -703,6 +705,7 @@ public final class SharedWakeupManager {
         
         do {
             try BGTaskScheduler.shared.submit(request)
+            Logger.shared.log("Wakeup", "Bubbles: background upload task submitted: \(uploadTaskId)")
             self.backgroundProcessingTaskId = uploadTaskId
             self.backgroundProcessingTaskLaunched = false
             self.checkTasks()
@@ -898,6 +901,7 @@ public final class SharedWakeupManager {
         
         do {
             try BGTaskScheduler.shared.submit(request)
+            Logger.shared.log("Wakeup", "Bubbles: background story upload task submitted: \(uploadTaskId)")
             self.backgroundStoryProcessingTaskId = uploadTaskId
             self.backgroundStoryProcessingTaskLaunched = false
             self.checkTasks()
