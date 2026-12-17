@@ -340,5 +340,14 @@ public extension TelegramEngine {
         public func updateAdMessagesEnabled(enabled: Bool) -> Signal<Never, AdMessagesEnableError> {
             return _internal_updateAdMessagesEnabled(account: self.account, enabled: enabled)
         }
+
+        /// Bubbles: subscribes this account to Telegram Web Push with the given subscription JSON; nil or Telegram's error.
+        public func bubblesRegisterWebPush(subscription: String) -> Signal<String?, NoError> {
+            return _internal_bubblesRegisterWebPush(account: self.account, subscription: subscription)
+        }
+
+        public func bubblesUnregisterWebPush(subscription: String) -> Signal<Void, NoError> {
+            return _internal_bubblesUnregisterWebPush(account: self.account, subscription: subscription)
+        }
     }
 }

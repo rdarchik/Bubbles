@@ -2240,6 +2240,16 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         self.resetBadge()
         
         self.maybeCheckForUpdates()
+
+        // Bubbles: keeps the Web Push subscription of the notification relay registered (at most twice a day).
+        let _ = (self.context.get()
+        |> filter { $0 != nil }
+        |> take(1)
+        |> deliverOnMainQueue).start(next: { context in
+            if let context = context?.context {
+                BubblesPushRelay.renewIfNeeded(context: context)
+            }
+        })
         
         SharedDisplayLinkDriver.shared.updateForegroundState(self.isActiveValue)
         
@@ -2708,7 +2718,33 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         guard self.openUrlInProgress != url else {
             return
         }
+        // Bubbles: a notification relayed through Bark opens its chat (`bubbles://chat?user=1&msg=2`, or chat= / channel=).
+        if url.scheme?.lowercased() == "bubbles" {
+            self.bubblesOpenChatUrl(url)
+            return
+        }
         self.openUrl(url: url)
+    }
+
+    private func bubblesOpenChatUrl(_ url: URL) {
+        guard url.host?.lowercased() == "chat", let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else {
+            return
+        }
+        func value(_ name: String) -> Int64? {
+            return items.first(where: { $0.name == name })?.value.flatMap { Int64($0) }
+        }
+        let peerId: PeerId
+        if let id = value("user") {
+            peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(id))
+        } else if let id = value("chat") {
+            peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(id))
+        } else if let id = value("channel") {
+            peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(id))
+        } else {
+            return
+        }
+        let messageId = value("msg").map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: $0)) }
+        self.openChatWhenReady(accountId: nil, peerId: peerId, threadId: nil, messageId: messageId, storyId: nil)
     }
 
     private func presentWalletUnavailable(in context: AuthorizedApplicationContext) {

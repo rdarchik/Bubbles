@@ -431,6 +431,7 @@ plist_fragment(
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>tg</string>
+                <string>bubbles</string>
                 <string>tonsite</string>
                 <string>ton</string>
                 <string>tc</string>

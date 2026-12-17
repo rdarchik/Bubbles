@@ -17,13 +17,15 @@ private final class BubblesSettingsControllerArguments {
     let openLink: (String) -> Void
     let openHiddenChats: () -> Void
     let openBrowser: () -> Void
+    let openNotifications: () -> Void
     let openReactions: () -> Void
     let setMenuBlur: (Double) -> Void
 
-    init(setMenuBlur: @escaping (Double) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openReactions: @escaping () -> Void) {
+    init(setMenuBlur: @escaping (Double) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openNotifications: @escaping () -> Void, openReactions: @escaping () -> Void) {
         self.setMenuBlur = setMenuBlur
         self.openHiddenChats = openHiddenChats
         self.openBrowser = openBrowser
+        self.openNotifications = openNotifications
         self.openReactions = openReactions
         self.updateShowCalls = updateShowCalls
         self.toggle = toggle
@@ -173,6 +175,7 @@ enum BubblesSettingsToggle: Int32 {
 
 private enum BubblesSettingsSection: Int32 {
     case tabs
+    case notifications
     case gestures
     case chats
     case menuBlur
@@ -208,6 +211,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
     case downloadBoost(Int32, BubblesTransferBoost.DownloadMode, String, Bool)
     case link(Int32, BubblesSettingsSection, String, String, String)
     case hiddenChats(Int32, String, String)
+    case notifications(Int32, String, String)
     case browser(Int32, String)
     case reactions(Int32, String, String)
     case menuBlur(Int32, String, String, Double, BubblesBlurPreviewTexts)
@@ -224,6 +228,8 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return section.rawValue
         case .hiddenChats:
             return BubblesSettingsSection.privacy.rawValue
+        case .notifications:
+            return BubblesSettingsSection.notifications.rawValue
         case .browser, .reactions:
             return BubblesSettingsSection.chats.rawValue
         case .menuBlur:
@@ -233,7 +239,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
 
     var stableId: Int32 {
         switch self {
-        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .browser(id, _), let .reactions(id, _, _), let .menuBlur(id, _, _, _, _):
+        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .notifications(id, _, _), let .browser(id, _), let .reactions(id, _, _), let .menuBlur(id, _, _, _, _):
             return id
         }
     }
@@ -268,6 +274,10 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
         case let .hiddenChats(_, title, label):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.openHiddenChats()
+            })
+        case let .notifications(_, title, label):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+                arguments.openNotifications()
             })
         case let .browser(_, title):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
@@ -307,6 +317,13 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
         "Чаты и Настройки есть всегда. Остальные вкладки открываются кнопкой справа от поиска. Новости появляются, только если их включил Telegram, и тогда заменяют Контакты.",
         "Чати та Налаштування є завжди. Інші вкладки відкриваються кнопкою праворуч від пошуку. Новини з'являються, лише якщо їх увімкнув Telegram, і тоді замінюють Контакти.",
         "Chats and Settings are always there. The other tabs open from the button beside Search. News appears only where Telegram turns it on, and then takes Contacts' place.")))
+
+    entries.append(.header(next(), .notifications, bubblesL(lang, "УВЕДОМЛЕНИЯ", "СПОВІЩЕННЯ", "NOTIFICATIONS")))
+    entries.append(.notifications(next(), bubblesL(lang, "Уведомления через Bark", "Сповіщення через Bark", "Notifications via Bark"), BubblesPushRelay.configuration?.isComplete == true ? bubblesL(lang, "Вкл.", "Увімк.", "On") : bubblesL(lang, "Выкл.", "Вимк.", "Off")))
+    entries.append(.footer(next(), .notifications, bubblesL(lang,
+        "Пуши для сборки не из App Store: через ваше реле на Cloudflare и приложение Bark.",
+        "Пуші для збірки не з App Store: через ваше реле на Cloudflare і застосунок Bark.",
+        "Pushes for a build not from the App Store, through your relay on Cloudflare and the Bark app.")))
 
     entries.append(.header(next(), .gestures, bubblesL(lang, "УПРАВЛЕНИЕ", "КЕРУВАННЯ", "GESTURES")))
     toggle(.gestures, .classicGestures, bubblesL(lang, "Как в Telegram", "Як у Telegram", "Telegram Gestures"))
@@ -412,6 +429,7 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     var openLinkImpl: ((String) -> Void)?
     var openHiddenChatsImpl: (() -> Void)?
     var openBrowserImpl: (() -> Void)?
+    var openNotificationsImpl: (() -> Void)?
     var openReactionsImpl: (() -> Void)?
 
     let arguments = BubblesSettingsControllerArguments(
@@ -443,6 +461,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         openBrowser: {
             openBrowserImpl?()
         },
+        openNotifications: {
+            openNotificationsImpl?()
+        },
         openReactions: {
             openReactionsImpl?()
         }
@@ -462,9 +483,13 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         let reactionsObserver = NotificationCenter.default.addObserver(forName: BubblesTapbackReactions.didChangeNotification, object: nil, queue: .main, using: { _ in
             subscriber.putNext(Void())
         })
+        let pushObserver = NotificationCenter.default.addObserver(forName: BubblesPushRelay.didChangeNotification, object: nil, queue: .main, using: { _ in
+            subscriber.putNext(Void())
+        })
         return ActionDisposable {
             NotificationCenter.default.removeObserver(observer)
             NotificationCenter.default.removeObserver(reactionsObserver)
+            NotificationCenter.default.removeObserver(pushObserver)
         }
     }
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, showCalls, revision.get(), lockChanges)
@@ -482,6 +507,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     }
     openBrowserImpl = { [weak controller] in
         controller?.push(webBrowserSettingsController(context: context))
+    }
+    openNotificationsImpl = { [weak controller] in
+        controller?.push(bubblesPushRelayController(context: context))
     }
     openReactionsImpl = { [weak controller] in
         controller?.push(bubblesReactionsController(context: context))
