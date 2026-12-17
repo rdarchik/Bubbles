@@ -35,6 +35,7 @@ private enum BubblesPushRelaySection: Int32 {
     case status
     case keys
     case actions
+    case advanced
 }
 
 private enum BubblesPushRelayEntryKind: Equatable {
@@ -133,7 +134,8 @@ func bubblesPushRelayController(context: AccountContext) -> ViewController {
     }
     func configuration() -> BubblesPushRelay.Configuration {
         let state = stateValue.with { $0 }
-        return BubblesPushRelay.Configuration(relayURL: BubblesPushRelay.normalizedRelayURL(state.relayURL) ?? state.relayURL, barkKey: BubblesPushRelay.parseBarkKey(state.barkKey), encryptionKey: state.encryptionKey.trimmingCharacters(in: .whitespacesAndNewlines))
+        let relay = state.relayURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        return BubblesPushRelay.Configuration(relayURL: relay.isEmpty ? "" : (BubblesPushRelay.normalizedRelayURL(relay) ?? relay), barkKey: BubblesPushRelay.parseBarkKey(state.barkKey), encryptionKey: state.encryptionKey.trimmingCharacters(in: .whitespacesAndNewlines))
     }
     var dismissInputImpl: (() -> Void)?
 
@@ -148,9 +150,9 @@ func bubblesPushRelayController(context: AccountContext) -> ViewController {
         let configuration = configuration()
         guard configuration.isComplete else {
             updateState { $0.status = bubblesPushL(lang(),
-                "Проверьте поля: адрес реле (https://…workers.dev), ключ Bark и, если есть, ключ шифрования ровно из 32 символов.",
-                "Перевірте поля: адресу реле (https://…workers.dev), ключ Bark і, якщо є, ключ шифрування рівно з 32 символів.",
-                "Check the fields: the relay address (https://…workers.dev), the Bark key and, if set, an encryption key of exactly 32 characters.") }
+                "Вставьте ключ или ссылку из Bark. В «Дополнительно» ключ шифрования должен быть ровно из 32 символов, а своё реле — адресом https://….",
+                "Вставте ключ або посилання з Bark. У «Додатково» ключ шифрування має бути рівно з 32 символів, а своє реле — адресою https://….",
+                "Paste the key or link from Bark. Under Advanced, an encryption key must be exactly 32 characters and a relay of your own an https://… address.") }
             return
         }
         updateState { $0.isBusy = true; $0.relayURL = configuration.relayURL; $0.barkKey = configuration.barkKey }
@@ -200,23 +202,17 @@ func bubblesPushRelayController(context: AccountContext) -> ViewController {
             nextId += 1
             entries.append(BubblesPushRelayEntry(id: nextId, sectionValue: section, kind: kind))
         }
-        add(.status, .header(bubblesPushL(lang, "КАК ЭТО РАБОТАЕТ", "ЯК ЦЕ ПРАЦЮЄ", "HOW IT WORKS")))
-        add(.status, .action(id: 3, title: bubblesPushL(lang, "Установить Bark", "Встановити Bark", "Get Bark"), destructive: false, enabled: true))
+        add(.status, .header(bubblesPushL(lang, "КАК ВКЛЮЧИТЬ", "ЯК УВІМКНУТИ", "HOW TO TURN ON")))
+        add(.status, .action(id: 3, title: bubblesPushL(lang, "1. Установить Bark", "1. Встановити Bark", "1. Get Bark"), destructive: false, enabled: true))
         add(.status, .footer(bubblesPushL(lang,
-            "Telegram не отправляет Apple-пуши приложениям не из App Store, поэтому Bubbles получает их через ваше реле: Telegram ▸ ваш Cloudflare Worker ▸ приложение Bark. Реле работает на вашем бесплатном аккаунте Cloudflare, ничего не хранит и не пишет логи. С ключом шифрования сервер Bark тоже не видит текст. Нажатие на уведомление открывает чат в Bubbles.",
-            "Telegram не надсилає Apple-пуші застосункам не з App Store, тому Bubbles отримує їх через ваше реле: Telegram ▸ ваш Cloudflare Worker ▸ застосунок Bark. Реле працює на вашому безкоштовному акаунті Cloudflare, нічого не зберігає і не пише логів. З ключем шифрування сервер Bark теж не бачить тексту. Натискання на сповіщення відкриває чат у Bubbles.",
-            "Telegram sends Apple pushes only to App Store apps, so Bubbles gets them through your relay: Telegram ▸ your Cloudflare Worker ▸ the Bark app. The relay runs on your free Cloudflare account, keeps nothing and writes no logs. With an encryption key Bark's server cannot read the text either. Tapping a notification opens the chat in Bubbles.")))
+            "Bubbles установлен не из App Store, поэтому Telegram не может прислать ему пуш напрямую. Уведомления приходят через бесплатное приложение Bark: откройте его, разрешите уведомления и скопируйте ссылку с главного экрана. Нажатие на уведомление открывает чат в Bubbles.",
+            "Bubbles встановлено не з App Store, тому Telegram не може надіслати йому пуш напряму. Сповіщення приходять через безкоштовний застосунок Bark: відкрийте його, дозвольте сповіщення і скопіюйте посилання з головного екрана. Натискання на сповіщення відкриває чат у Bubbles.",
+            "Bubbles is not installed from the App Store, so Telegram cannot push to it directly. Notifications come through the free Bark app: open it, allow notifications and copy the link on its main screen. Tapping a notification opens the chat in Bubbles.")))
 
-        add(.keys, .header(bubblesPushL(lang, "НАСТРОЙКА", "НАЛАШТУВАННЯ", "SETUP")))
-        add(.keys, .input(field: 0, title: bubblesPushL(lang, "Реле", "Реле", "Relay"), text: state.relayURL, placeholder: "https://bubbles-push.….workers.dev", secret: false))
-        add(.keys, .input(field: 1, title: bubblesPushL(lang, "Ключ Bark", "Ключ Bark", "Bark Key"), text: state.barkKey, placeholder: bubblesPushL(lang, "ключ или ссылка из Bark", "ключ або посилання з Bark", "key or link from Bark"), secret: false))
-        add(.keys, .input(field: 2, title: bubblesPushL(lang, "Шифрование", "Шифрування", "Encryption"), text: state.encryptionKey, placeholder: bubblesPushL(lang, "32 символа, по желанию", "32 символи, за бажанням", "32 characters, optional"), secret: true))
-        add(.keys, .footer(bubblesPushL(lang,
-            "Ключ Bark — на главном экране Bark (адрес вида https://api.day.app/КЛЮЧ/…, можно вставить целиком). Шифрование: Bark ▸ Настройки ▸ Шифрование ▸ AES256, режим GCM, тот же ключ из 32 символов.",
-            "Ключ Bark — на головному екрані Bark (адреса виду https://api.day.app/КЛЮЧ/…, можна вставити повністю). Шифрування: Bark ▸ Налаштування ▸ Шифрування ▸ AES256, режим GCM, той самий ключ із 32 символів.",
-            "The Bark key is on Bark's main screen (an address like https://api.day.app/KEY/…; paste it whole). Encryption: Bark ▸ Settings ▸ Encryption ▸ AES256, GCM mode, the same 32-character key.")))
+        add(.keys, .header(bubblesPushL(lang, "2. КЛЮЧ BARK", "2. КЛЮЧ BARK", "2. BARK KEY")))
+        add(.keys, .input(field: 1, title: bubblesPushL(lang, "Ключ", "Ключ", "Key"), text: state.barkKey, placeholder: bubblesPushL(lang, "вставьте ссылку из Bark", "вставте посилання з Bark", "paste the link from Bark"), secret: false))
 
-        add(.actions, .action(id: 0, title: isOn ? bubblesPushL(lang, "Сохранить", "Зберегти", "Save") : bubblesPushL(lang, "Включить уведомления", "Увімкнути сповіщення", "Turn On Notifications"), destructive: false, enabled: !state.isBusy))
+        add(.actions, .action(id: 0, title: isOn ? bubblesPushL(lang, "Сохранить", "Зберегти", "Save") : bubblesPushL(lang, "3. Включить уведомления", "3. Увімкнути сповіщення", "3. Turn On Notifications"), destructive: false, enabled: !state.isBusy))
         add(.actions, .action(id: 1, title: bubblesPushL(lang, "Отправить тест в Bark", "Надіслати тест у Bark", "Send Test to Bark"), destructive: false, enabled: !state.isBusy))
         if isOn {
             add(.actions, .action(id: 2, title: bubblesPushL(lang, "Выключить уведомления", "Вимкнути сповіщення", "Turn Off Notifications"), destructive: true, enabled: !state.isBusy))
@@ -224,6 +220,14 @@ func bubblesPushRelayController(context: AccountContext) -> ViewController {
             nextId += 1
         }
         add(.actions, .footer(state.status ?? (isOn ? bubblesPushL(lang, "Уведомления включены.", "Сповіщення увімкнено.", "Notifications are on.") : bubblesPushL(lang, "Уведомления выключены.", "Сповіщення вимкнено.", "Notifications are off."))))
+
+        add(.advanced, .header(bubblesPushL(lang, "ДОПОЛНИТЕЛЬНО", "ДОДАТКОВО", "ADVANCED")))
+        add(.advanced, .input(field: 2, title: bubblesPushL(lang, "Шифрование", "Шифрування", "Encryption"), text: state.encryptionKey, placeholder: bubblesPushL(lang, "32 символа, по желанию", "32 символи, за бажанням", "32 characters, optional"), secret: true))
+        add(.advanced, .input(field: 0, title: bubblesPushL(lang, "Реле", "Реле", "Relay"), text: state.relayURL, placeholder: bubblesPushL(lang, "реле Bubbles", "реле Bubbles", "Bubbles relay"), secret: false))
+        add(.advanced, .footer(bubblesPushL(lang,
+            "Пуши проходят через реле Bubbles: оно расшифровывает каждый в памяти, сразу передаёт в Bark и ничего не хранит и не записывает. Шифрование: включите в Bark ▸ Настройки ▸ Шифрование AES256, режим GCM, и впишите сюда тот же ключ из 32 символов — тогда сервер Bark видит только шифр. Своё реле: разверните папку push-relay из исходников Bubbles на своём бесплатном аккаунте Cloudflare и вставьте сюда его адрес; пустое поле — реле Bubbles.",
+            "Пуші проходять через реле Bubbles: воно розшифровує кожен у пам'яті, одразу передає в Bark і нічого не зберігає й не записує. Шифрування: увімкніть у Bark ▸ Налаштування ▸ Шифрування AES256, режим GCM, і впишіть сюди той самий ключ із 32 символів — тоді сервер Bark бачить лише шифр. Своє реле: розгорніть папку push-relay з вихідного коду Bubbles на своєму безкоштовному акаунті Cloudflare і вставте сюди його адресу; порожнє поле — реле Bubbles.",
+            "Pushes pass through the Bubbles relay: it decrypts each one in memory, hands it to Bark at once, and keeps and logs nothing. Encryption: turn on Bark ▸ Settings ▸ Encryption, AES256, GCM mode, and enter the same 32-character key here; Bark's server then sees only ciphertext. A relay of your own: deploy the push-relay folder of Bubbles' source on your free Cloudflare account and paste its address here; empty means the Bubbles relay.")))
 
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(bubblesPushL(lang, "Уведомления", "Сповіщення", "Notifications")), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: false)

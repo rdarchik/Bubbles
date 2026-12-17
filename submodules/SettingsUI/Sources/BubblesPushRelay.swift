@@ -14,9 +14,13 @@ import AccountContext
 public enum BubblesPushRelay {
     public static let didChangeNotification = Notification.Name("BubblesPushRelayDidChange")
 
+    /// Bubbles' own relay (push-relay/ on the developer's Cloudflare account), used when no relay of one's own is set.
+    public static let defaultRelayURL = "https://bubbles-push.rdarchik.workers.dev"
+
     public static let barkAppStoreURL = URL(string: "https://apps.apple.com/app/id1403753865")!
 
     public struct Configuration: Codable, Equatable {
+        /// A relay of one's own; empty for Bubbles' relay (`defaultRelayURL`).
         public var relayURL: String
         public var barkKey: String
         /// Bark ▸ Settings ▸ Encryption, AES-256-GCM: 32 characters; empty for none.
@@ -28,8 +32,12 @@ public enum BubblesPushRelay {
             self.encryptionKey = encryptionKey
         }
 
+        public var effectiveRelayURL: String {
+            return self.relayURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? BubblesPushRelay.defaultRelayURL : self.relayURL
+        }
+
         public var isComplete: Bool {
-            return BubblesPushRelay.normalizedRelayURL(self.relayURL) != nil && BubblesPushRelay.isBarkKey(self.barkKey) && (self.encryptionKey.isEmpty || self.encryptionKey.utf8.count == 32)
+            return BubblesPushRelay.normalizedRelayURL(self.effectiveRelayURL) != nil && BubblesPushRelay.isBarkKey(self.barkKey) && (self.encryptionKey.isEmpty || self.encryptionKey.utf8.count == 32)
         }
     }
 
@@ -133,7 +141,7 @@ public enum BubblesPushRelay {
 
     /// The Web Push subscription JSON Telegram is given. Its endpoint's path is the relay's route (worker.js).
     private static func subscription(_ configuration: Configuration, languageCode: String) -> String? {
-        guard let base = normalizedRelayURL(configuration.relayURL) else {
+        guard let base = normalizedRelayURL(configuration.effectiveRelayURL) else {
             return nil
         }
         let keys = subscriptionKeys()

@@ -321,9 +321,9 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
     entries.append(.header(next(), .notifications, bubblesL(lang, "УВЕДОМЛЕНИЯ", "СПОВІЩЕННЯ", "NOTIFICATIONS")))
     entries.append(.notifications(next(), bubblesL(lang, "Уведомления через Bark", "Сповіщення через Bark", "Notifications via Bark"), BubblesPushRelay.configuration?.isComplete == true ? bubblesL(lang, "Вкл.", "Увімк.", "On") : bubblesL(lang, "Выкл.", "Вимк.", "Off")))
     entries.append(.footer(next(), .notifications, bubblesL(lang,
-        "Пуши для сборки не из App Store: через ваше реле на Cloudflare и приложение Bark.",
-        "Пуші для збірки не з App Store: через ваше реле на Cloudflare і застосунок Bark.",
-        "Pushes for a build not from the App Store, through your relay on Cloudflare and the Bark app.")))
+        "Сборка не из App Store получает уведомления через бесплатное приложение Bark: установите его и вставьте ключ.",
+        "Збірка не з App Store отримує сповіщення через безкоштовний застосунок Bark: встановіть його і вставте ключ.",
+        "A build not from the App Store gets notifications through the free Bark app: install it and paste its key.")))
 
     entries.append(.header(next(), .gestures, bubblesL(lang, "УПРАВЛЕНИЕ", "КЕРУВАННЯ", "GESTURES")))
     toggle(.gestures, .classicGestures, bubblesL(lang, "Как в Telegram", "Як у Telegram", "Telegram Gestures"))
