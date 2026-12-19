@@ -1,5 +1,6 @@
 import Foundation
 import UIKit
+import Photos
 import Display
 import SwiftSignalKit
 import TelegramCore
@@ -10,9 +11,15 @@ import AccountContext
 import LegacyComponents
 import WallpaperGalleryScreen
 import ImageBlur
+import WallpaperBackgroundNode
 
 public func uploadCustomWallpaper(context: AccountContext, wallpaper: WallpaperGalleryEntry, mode: WallpaperPresentationOptions, editedImage: UIImage?, cropRect: CGRect?, brightness: CGFloat?, completion: @escaping () -> Void) {
     var imageSignal: Signal<UIImage, NoError>
+    // Bubbles: a Live Photo keeps its video beside the still (not for a blurred wallpaper, which shows no motion).
+    var liveAsset: PHAsset?
+    if case let .asset(asset) = wallpaper, BubblesLiveWallpaper.isLivePhoto(asset), !mode.contains(.blur) {
+        liveAsset = asset
+    }
     switch wallpaper {
         case let .wallpaper(wallpaper, _):
             switch wallpaper {
@@ -154,6 +161,11 @@ public func uploadCustomWallpaper(context: AccountContext, wallpaper: WallpaperG
                 let representation = CachedBlurredWallpaperRepresentation()
                 let _ = context.engine.resources.cachedRepresentation(resource: EngineMediaResource(resource), representation: representation, complete: true, fetch: true).start()
                 let _ = context.sharedContext.accountManager.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: true, fetch: true).start(completed: {
+                    apply()
+                })
+            } else if let liveAsset, image.size.width > 0.0, image.size.height > 0.0 {
+                let crop = CGRect(x: finalCropRect.minX / image.size.width, y: finalCropRect.minY / image.size.height, width: finalCropRect.width / image.size.width, height: finalCropRect.height / image.size.height)
+                BubblesLiveWallpaper.store(asset: liveAsset, resourceId: resource.id.stringRepresentation, crop: crop, completion: {
                     apply()
                 })
             } else {

@@ -12,7 +12,35 @@ import AttachmentUI
 import WallpaperGalleryScreen
 import ThemeAccentColorScreen
 
+/// Bubbles: soft four-colour gradients in the spirit of the Messages app's backgrounds (sky, water, dusk, lavender,
+/// mint, peach), listed first; Telegram's own follow.
+private func bubblesGradients(dark: Bool) -> [[UInt32]] {
+    if dark {
+        return [
+            [0x0f2a4a, 0x1d4775, 0x0b1f38, 0x163a66],
+            [0x0c3a3e, 0x135e66, 0x082a30, 0x0f4d5c],
+            [0x3a1730, 0x5a2a3a, 0x2a1024, 0x4a1f3d],
+            [0x241a4a, 0x3a2b70, 0x1a1338, 0x2e2360],
+            [0x10302a, 0x1d4a3c, 0x0b231e, 0x163d33],
+            [0x3a2618, 0x553a26, 0x2a1b11, 0x4a3020]
+        ]
+    } else {
+        return [
+            [0xbfe3ff, 0x8ec5ff, 0xdcefff, 0xa9d4ff],
+            [0x9ee6e1, 0x6fc9e8, 0xc4f1ea, 0x86d8f0],
+            [0xffc6a8, 0xff9fb0, 0xffe1b8, 0xf7b3d6],
+            [0xd9c9ff, 0xb7c3ff, 0xf0d6ff, 0xc6b5f5],
+            [0xc9f2d6, 0xa6e3c8, 0xe6f8d2, 0xb8ead9],
+            [0xffe3c7, 0xffcfb3, 0xfff0d6, 0xf9d2c0]
+        ]
+    }
+}
+
 private func availableGradients(dark: Bool) -> [[UInt32]] {
+    return bubblesGradients(dark: dark) + telegramGradients(dark: dark)
+}
+
+private func telegramGradients(dark: Bool) -> [[UInt32]] {
     if dark {
         return [
             [0x1e3557, 0x151a36, 0x1c4352, 0x2a4541] as [UInt32],

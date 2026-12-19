@@ -6,6 +6,7 @@ import TelegramPresentationData
 import TelegramUIPreferences
 import MediaResources
 import AccountContext
+import WallpaperBackgroundNode
 
 private extension TelegramWallpaper {
     var mainResource: TelegramMediaResource? {
@@ -94,6 +95,7 @@ final class WallpaperUploadManagerImpl: WallpaperUploadManager {
                         switch result {
                             case let .complete(wallpaper):
                                 if case let .file(file) = wallpaper {
+                                    BubblesLiveWallpaper.move(from: currentResource.id.stringRepresentation, to: file.file.resource.id.stringRepresentation)
                                     sharedContext.accountManager.resources.moveResourceData(from: EngineMediaResource.Id(currentResource.id), to: EngineMediaResource.Id(file.file.resource.id))
                                     TelegramEngine(account: account).resources.moveResourceData(from: EngineMediaResource.Id(currentResource.id), to: EngineMediaResource.Id(file.file.resource.id))
                                 }

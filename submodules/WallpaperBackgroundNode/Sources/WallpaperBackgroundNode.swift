@@ -1078,6 +1078,9 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
     private var validLayout: (CGSize, WallpaperDisplayMode)?
     private var bubbleBackgroundSourceOutsets = UIEdgeInsets()
     private var wallpaper: TelegramWallpaper?
+    /// Bubbles: the Live Photo video of a custom wallpaper, played once over the still.
+    private var bubblesLiveLayer: BubblesLiveWallpaperLayer?
+    private var bubblesLiveURL: URL?
     private var starGift: StarGift?
     private var modelRectIndex: Int32?
     
@@ -1501,12 +1504,48 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
         }
         self.updateBubbles()
         self.updateDimming()
+        self.bubblesUpdateLiveWallpaper()
         
         for edgeEffectNode in self.edgeEffectNodes {
             if let edgeEffectNode = edgeEffectNode.value {
                 edgeEffectNode.updateContents()
             }
         }
+    }
+
+    private func bubblesUpdateLiveWallpaper() {
+        let entry = self.wallpaper.flatMap { BubblesLiveWallpaper.entry(for: $0) }
+        if entry?.videoURL == self.bubblesLiveURL {
+            return
+        }
+        self.bubblesLiveLayer?.removeFromSuperlayer()
+        self.bubblesLiveLayer = nil
+        self.bubblesLiveURL = entry?.videoURL
+        guard let entry else {
+            return
+        }
+        let layer = BubblesLiveWallpaperLayer(entry: entry)
+        layer.frame = self.contentNode.bounds
+        self.contentNode.layer.addSublayer(layer)
+        self.bubblesLiveLayer = layer
+        self.bubblesPlayLiveWallpaperIfNeeded()
+    }
+
+    private func bubblesPlayLiveWallpaperIfNeeded() {
+        guard let layer = self.bubblesLiveLayer, self.isInHierarchy, !self.contentNode.bounds.isEmpty else {
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: { [weak self, weak layer] in
+            guard let self, let layer, self.isInHierarchy else {
+                return
+            }
+            layer.playOnce()
+        })
+    }
+
+    override public func didEnterHierarchy() {
+        super.didEnterHierarchy()
+        self.bubblesPlayLiveWallpaperIfNeeded()
     }
 
     public func _internalUpdateIsSettingUpWallpaper() {
@@ -1891,6 +1930,12 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
 
         transition.updatePosition(node: self.contentNode, position: CGPoint(x: size.width / 2.0, y: size.height / 2.0))
         transition.updateBounds(node: self.contentNode, bounds: CGRect(origin: CGPoint(), size: size))
+        if let bubblesLiveLayer = self.bubblesLiveLayer {
+            transition.updateFrame(layer: bubblesLiveLayer, frame: CGRect(origin: CGPoint(), size: size))
+            if isFirstLayout {
+                self.bubblesPlayLiveWallpaperIfNeeded()
+            }
+        }
 
         if let gradientBackgroundNode = self.gradientBackgroundNode {
             transition.updateFrame(node: gradientBackgroundNode, frame: CGRect(origin: CGPoint(), size: size))
