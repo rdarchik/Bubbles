@@ -149,6 +149,7 @@ final class BubblesLiveWallpaperLayer: CALayer {
     private let player: AVPlayer
     private var videoSize: CGSize?
     private var endObserver: NSObjectProtocol?
+    private var readyObservation: NSKeyValueObservation?
     private var didPlay = false
     /// False for the copies Core Animation makes (`init(layer:)`): they share the player and must not pause it.
     private let ownsPlayer: Bool
@@ -177,6 +178,22 @@ final class BubblesLiveWallpaperLayer: CALayer {
 
         self.endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main, using: { [weak self] _ in
             self?.finish()
+        })
+        // The first frame shows as soon as it is decoded, before the chat is on screen, so the chat comes in on the
+        // video's start rather than cutting from the still (its last frame) to it when playback begins.
+        self.readyObservation = self.playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new], changeHandler: { [weak self] playerLayer, _ in
+            guard playerLayer.isReadyForDisplay else {
+                return
+            }
+            DispatchQueue.main.async {
+                guard let self, !self.didPlay, self.opacity == 0.0 else {
+                    return
+                }
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                self.opacity = 1.0
+                CATransaction.commit()
+            }
         })
     }
 
@@ -234,8 +251,11 @@ final class BubblesLiveWallpaperLayer: CALayer {
         self.didPlay = true
         self.player.seek(to: .zero)
         self.player.play()
-        self.opacity = 1.0
-        self.animate(from: 0.0 as NSNumber, to: 1.0 as NSNumber, keyPath: "opacity", duration: 0.25)
+        if self.opacity == 0.0 {
+            // Not decoded in time to show the first frame early: fade in over the still.
+            self.opacity = 1.0
+            self.animate(from: 0.0 as NSNumber, to: 1.0 as NSNumber, keyPath: "opacity", duration: 0.25)
+        }
     }
 
     private func finish() {
