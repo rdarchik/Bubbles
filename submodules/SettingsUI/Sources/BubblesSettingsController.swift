@@ -9,7 +9,7 @@ import ItemListUI
 import PresentationDataUtils
 import AccountContext
 
-/// Bubbles' own settings (Settings ▸ Bubbles): tabs, chat list, camera options and the developers' links.
+/// Bubbles' own settings (Settings ▸ Bubbles): tabs, chat list, camera options and the About screen.
 private final class BubblesSettingsControllerArguments {
     let updateShowCalls: (Bool) -> Void
     let toggle: (BubblesSettingsToggle, Bool) -> Void
@@ -19,14 +19,16 @@ private final class BubblesSettingsControllerArguments {
     let openBrowser: () -> Void
     let openNotifications: () -> Void
     let openReactions: () -> Void
+    let openAbout: () -> Void
     let setMenuBlur: (Double) -> Void
 
-    init(setMenuBlur: @escaping (Double) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openNotifications: @escaping () -> Void, openReactions: @escaping () -> Void) {
+    init(setMenuBlur: @escaping (Double) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openNotifications: @escaping () -> Void, openReactions: @escaping () -> Void, openAbout: @escaping () -> Void) {
         self.setMenuBlur = setMenuBlur
         self.openHiddenChats = openHiddenChats
         self.openBrowser = openBrowser
         self.openNotifications = openNotifications
         self.openReactions = openReactions
+        self.openAbout = openAbout
         self.updateShowCalls = updateShowCalls
         self.toggle = toggle
         self.setDownloadBoost = setDownloadBoost
@@ -184,8 +186,7 @@ private enum BubblesSettingsSection: Int32 {
     case translation
     case privacy
     case transfers
-    case developers
-    case thanks
+    case about
 }
 
 /// Picks the string for the interface language: Russian, Ukrainian, otherwise English.
@@ -199,9 +200,6 @@ private func bubblesL(_ languageCode: String, _ ru: String, _ uk: String, _ en: 
     }
 }
 
-private let bubblesChannelLink = "https://t.me/cybernbr"
-private let bubblesChatLink = "https://t.me/cyberneighborchat"
-private let bubblesGhostgramLink = "https://t.me/ghostgram"
 
 private enum BubblesSettingsEntry: ItemListNodeEntry {
     case header(Int32, BubblesSettingsSection, String)
@@ -213,6 +211,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
     case hiddenChats(Int32, String, String)
     case notifications(Int32, String, String)
     case browser(Int32, String)
+    case about(Int32, String, String)
     case reactions(Int32, String, String)
     case menuBlur(Int32, String, String, Double, BubblesBlurPreviewTexts)
 
@@ -228,6 +227,8 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return section.rawValue
         case .hiddenChats:
             return BubblesSettingsSection.privacy.rawValue
+        case .about:
+            return BubblesSettingsSection.about.rawValue
         case .notifications:
             return BubblesSettingsSection.notifications.rawValue
         case .browser, .reactions:
@@ -239,7 +240,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
 
     var stableId: Int32 {
         switch self {
-        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .notifications(id, _, _), let .browser(id, _), let .reactions(id, _, _), let .menuBlur(id, _, _, _, _):
+        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .notifications(id, _, _), let .browser(id, _), let .about(id, _, _), let .reactions(id, _, _), let .menuBlur(id, _, _, _, _):
             return id
         }
     }
@@ -282,6 +283,10 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
         case let .browser(_, title):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.openBrowser()
+            })
+        case let .about(_, title, label):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+                arguments.openAbout()
             })
         case let .reactions(_, title, label):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
@@ -413,12 +418,7 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
         "Більше частин файлу одразу і частини більші — як Telegram робить для Premium. Сервер може ненадовго обмежити швидкість (flood wait), тоді завантаження зачекає. Файли менші за 1 МБ не прискорюються.",
         "More parts of a file at once, and larger ones, as Telegram does for Premium. The server may limit the speed for a while (flood wait); the transfer then waits. Files under 1 MB are not boosted.")))
 
-    entries.append(.header(next(), .developers, "DEVELOPER"))
-    entries.append(.link(next(), .developers, bubblesL(lang, "Канал", "Канал", "Channel"), "rdarchik", bubblesChannelLink))
-    entries.append(.link(next(), .developers, bubblesL(lang, "Чат", "Чат", "Chat"), "@cyberneighborchat", bubblesChatLink))
-
-    entries.append(.header(next(), .thanks, bubblesL(lang, "БЛАГОДАРНОСТИ", "ПОДЯКИ", "THANKS")))
-    entries.append(.link(next(), .thanks, "Ghostgram", "@ghostgram", bubblesGhostgramLink))
+    entries.append(.about(next(), bubblesL(lang, "О приложении", "Про застосунок", "About"), bubblesVersionString()))
     return entries
 }
 
@@ -431,6 +431,7 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     var openBrowserImpl: (() -> Void)?
     var openNotificationsImpl: (() -> Void)?
     var openReactionsImpl: (() -> Void)?
+    var openAboutImpl: (() -> Void)?
 
     let arguments = BubblesSettingsControllerArguments(
         setMenuBlur: { value in
@@ -466,6 +467,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         },
         openReactions: {
             openReactionsImpl?()
+        },
+        openAbout: {
+            openAboutImpl?()
         }
     )
 
@@ -513,6 +517,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     }
     openReactionsImpl = { [weak controller] in
         controller?.push(bubblesReactionsController(context: context))
+    }
+    openAboutImpl = { [weak controller] in
+        controller?.push(bubblesAboutController(context: context))
     }
     openHiddenChatsImpl = { [weak controller] in
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
