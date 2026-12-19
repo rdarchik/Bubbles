@@ -1068,6 +1068,13 @@ public final class ChatMessageAvatarHeader: ListViewItemHeader {
     public let stickDirection: ListViewItemHeaderStickDirection
     public let stickOverInsets: Bool = false
 
+    /// Bubbles: with bubbles the avatar stands beside its run's newest bubble, as in Messages, instead of floating along
+    /// the screen's foot while the run scrolls by: floating, it rose past the reply quotes above the bubbles into the
+    /// run before it and covered that run's avatar.
+    public var isSticky: Bool {
+        return !self.presentationData.chatBubbleCorners.bubbleMode
+    }
+
     public let height: CGFloat = avatarHeaderSize()
 
     public func combinesWith(other: ListViewItemHeader) -> Bool {

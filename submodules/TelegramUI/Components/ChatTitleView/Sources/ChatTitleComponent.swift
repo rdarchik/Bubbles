@@ -510,21 +510,47 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         } else if host.subviews.last !== copy.view {
             host.bringSubviewToFront(copy.view)
         }
-        // Where the avatar is on screen, and how visible: the opacities of everything from it up to the window.
-        let avatarLayer = avatarNode.layer.presentation() ?? avatarNode.layer
         let windowLayer = window.layer
-        let frameInWindow = avatarLayer.convert(avatarLayer.bounds, to: windowLayer)
-        let hostLayer = host.layer.presentation() ?? host.layer
-        let frame = windowLayer.convert(frameInWindow, to: hostLayer)
-        // The copy's opacity is the avatar's own and that of everything above it.
-        var opacity: Float = (avatarNode.layer.presentation() ?? avatarNode.layer).opacity
-        var layer: CALayer? = avatarNode.layer.superlayer
-        while let current = layer, current !== windowLayer {
-            opacity *= (current.presentation() ?? current).opacity
-            if current.isHidden {
-                opacity = 0.0
+        var frame: CGRect
+        var opacity: Float
+        if let wrapper = self.bubblesLentWrapper, let relative = self.bubblesAvatarInPill, wrapper.bounds.width > 0.0, wrapper.bounds.height > 0.0, let wrapperLayer = wrapper.layer.presentation(), let hostLayer = host.layer.presentation() {
+            // On the pill itself: the transition moves the pill's content on its own path (keyframes on the render
+            // server), and the bar the avatar sits in goes another way, so an avatar following its own place splits from
+            // the pill. Where the content is this frame, and at its scale, the avatar keeps the place it has over the pill
+            // at rest.
+            let rect = hostLayer.convert(wrapperLayer.bounds, from: wrapperLayer)
+            let scaleX = rect.width / wrapper.bounds.width
+            let scaleY = rect.height / wrapper.bounds.height
+            let scale = sqrt(max(0.0, scaleX * scaleY))
+            let center = CGPoint(x: rect.minX + relative.midX * scaleX, y: rect.minY + relative.midY * scaleY)
+            let size = CGSize(width: relative.width * scale, height: relative.height * scale)
+            frame = CGRect(x: center.x - size.width * 0.5, y: center.y - size.height * 0.5, width: size.width, height: size.height)
+            // As visible as the pill's content: the opacities from it up to the copy's parent.
+            opacity = 1.0
+            var layer: CALayer? = wrapper.layer
+            while let current = layer, current !== host.layer {
+                opacity *= (current.presentation() ?? current).opacity
+                if current.isHidden {
+                    opacity = 0.0
+                }
+                layer = current.superlayer
             }
-            layer = current.superlayer
+        } else {
+            // Where the avatar is on screen, and how visible: the opacities of everything from it up to the window.
+            let avatarLayer = avatarNode.layer.presentation() ?? avatarNode.layer
+            let frameInWindow = avatarLayer.convert(avatarLayer.bounds, to: windowLayer)
+            let hostLayer = host.layer.presentation() ?? host.layer
+            frame = windowLayer.convert(frameInWindow, to: hostLayer)
+            // The copy's opacity is the avatar's own and that of everything above it.
+            opacity = (avatarNode.layer.presentation() ?? avatarNode.layer).opacity
+            var layer: CALayer? = avatarNode.layer.superlayer
+            while let current = layer, current !== windowLayer {
+                opacity *= (current.presentation() ?? current).opacity
+                if current.isHidden {
+                    opacity = 0.0
+                }
+                layer = current.superlayer
+            }
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -547,7 +573,15 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         }
     }
 
+    /// The avatar's frame over the pill at rest, in the pill's own space (its origin at the pill's top left).
+    private var bubblesAvatarInPill: CGRect?
+
     public func lendGlassPillContent() -> UIView? {
+        if let titleView = self.title.view as? ChatTitleComponent.View, let pillFrame = titleView.glassPillFrame, let avatarNode = self.bubblesAvatarNode {
+            // Read before the content is lent, while the layout still has both where they rest.
+            let pillInSelf = pillFrame.offsetBy(dx: titleView.frame.minX, dy: titleView.frame.minY)
+            self.bubblesAvatarInPill = avatarNode.frame.offsetBy(dx: -pillInSelf.minX, dy: -pillInSelf.minY)
+        }
         let wrapper = (self.title.view as? ChatTitleComponent.View)?.lendGlassPillContent()
         if wrapper != nil {
             // The lent content is blurred, faded and scaled by the transition on the pill's own path, so the copy of the

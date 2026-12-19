@@ -10,6 +10,9 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
     struct Item {
         let icon: UIImage
         let title: String
+        /// Items that move the composer (the sticker panel lifts it) fade out in place instead of shrinking back
+        /// into the "+" button, which would chase a button that is still on its way up.
+        var collapsesIntoButton: Bool = true
         let action: () -> Void
     }
 
@@ -82,7 +85,7 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
 
         for (index, item) in items.enumerated() {
             let row = BubblesAttachMenuRow(item: item, iconSize: iconSize, titleSpacing: titleSpacing, titleFont: titleFont, textColor: textColor, action: { [weak self] in
-                self?.dismiss(completion: item.action)
+                self?.dismiss(collapseIntoButton: item.collapsesIntoButton, completion: item.action)
             })
             row.frame = CGRect(x: horizontalInset, y: verticalInset + rowHeight * CGFloat(index), width: panelWidth - horizontalInset - 16.0, height: rowHeight)
             row.tag = index
@@ -173,12 +176,26 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
         self.dismiss(completion: nil)
     }
 
-    func dismiss(completion: (() -> Void)?) {
+    func dismiss(collapseIntoButton: Bool = true, completion: (() -> Void)?) {
         if self.isDismissing {
             return
         }
         self.isDismissing = true
         self.isUserInteractionEnabled = false
+        if !collapseIntoButton {
+            self.displayLink?.invalidate()
+            self.displayLink = nil
+            self.setButtonHidden(false)
+            UIView.animate(withDuration: 0.22, delay: 0.0, options: [.curveEaseOut], animations: {
+                self.trackingView.alpha = 0.0
+                self.panelView.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
+            }, completion: { _ in
+                self.removeFromSuperview()
+                self.onDismiss()
+            })
+            completion?()
+            return
+        }
         // Back into the button: where it is now, in the tracking view's space (which is moved by the vertical offset).
         var buttonFrame = self.initialAnchor ?? self.panelFinalFrame
         if let current = self.anchorProvider?() ?? self.lastAnchor {
@@ -313,7 +330,7 @@ extension ChatControllerImpl {
             BubblesAttachMenuView.Item(icon: bubblesAttachMenuPhotosIcon(size: iconSize), title: strings.Attachment_Gallery, action: open(.gallery))
         ]
         if self.presentationInterfaceState.interfaceState.editMessage == nil {
-            items.append(BubblesAttachMenuView.Item(icon: icon("face.smiling.inverse", 0xc58bff, 0x7b5cff), title: isUkrainian ? "Стікери" : (isRussian ? "Стикеры" : "Stickers"), action: { [weak self] in
+            items.append(BubblesAttachMenuView.Item(icon: icon("face.smiling.inverse", 0xc58bff, 0x7b5cff), title: isUkrainian ? "Стікери" : (isRussian ? "Стикеры" : "Stickers"), collapsesIntoButton: false, action: { [weak self] in
                 self?.chatDisplayNode.openStickers(beginWithEmoji: false)
             }))
         }
@@ -356,8 +373,12 @@ private func bubblesAttachMenuIcon(size: CGFloat, symbol: String, top: UIColor, 
         }
         let configuration = UIImage.SymbolConfiguration(pointSize: floor(size * 0.44), weight: .semibold)
         if let glyph = UIImage(systemName: symbol, withConfiguration: configuration)?.withTintColor(.white, renderingMode: .alwaysOriginal) {
+            // A symbol image carries baseline and side padding, so centring its frame leaves the glyph off centre.
+            // Centre what is actually drawn instead.
             let glyphSize = glyph.size
-            glyph.draw(in: CGRect(x: floor((size - glyphSize.width) * 0.5), y: floor((size - glyphSize.height) * 0.5), width: glyphSize.width, height: glyphSize.height))
+            let inked = bubblesInkedBounds(of: glyph) ?? CGRect(origin: .zero, size: glyphSize)
+            let origin = CGPoint(x: (size - inked.width) * 0.5 - inked.minX, y: (size - inked.height) * 0.5 - inked.minY)
+            glyph.draw(in: CGRect(origin: origin, size: glyphSize))
         }
     }
 }
@@ -386,4 +407,33 @@ private func bubblesAttachMenuPhotosIcon(size: CGFloat) -> UIImage {
             cg.restoreGState()
         }
     }
+}
+
+/// The part of an image that has any ink, in points, found from its alpha channel.
+private func bubblesInkedBounds(of image: UIImage) -> CGRect? {
+    let scale: CGFloat = 4.0
+    let width = Int(ceil(image.size.width * scale))
+    let height = Int(ceil(image.size.height * scale))
+    guard width > 0, height > 0, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else {
+        return nil
+    }
+    UIGraphicsPushContext(context)
+    context.translateBy(x: 0.0, y: CGFloat(height))
+    context.scaleBy(x: scale, y: -scale)
+    image.draw(at: .zero)
+    UIGraphicsPopContext()
+    guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else {
+        return nil
+    }
+    var minX = width, minY = height, maxX = -1, maxY = -1
+    for y in 0 ..< height {
+        for x in 0 ..< width where data[y * width + x] > 24 {
+            minX = min(minX, x); maxX = max(maxX, x)
+            minY = min(minY, y); maxY = max(maxY, y)
+        }
+    }
+    if maxX < minX {
+        return nil
+    }
+    return CGRect(x: CGFloat(minX) / scale, y: CGFloat(minY) / scale, width: CGFloat(maxX - minX + 1) / scale, height: CGFloat(maxY - minY + 1) / scale)
 }

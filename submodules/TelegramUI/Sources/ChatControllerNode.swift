@@ -243,13 +243,23 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         guard let view = self.bubblesTypingView, let rest = self.bubblesTypingRestPosition else {
             return
         }
+        if let position = self.bubblesTypingPosition(rest: rest) {
+            view.layer.removeAnimation(forKey: "position")
+            view.center = position
+            view.isHidden = false
+        } else {
+            view.isHidden = true
+        }
+    }
+
+    /// Where the typing bubble goes with the history scrolled as it is now; nil when the history's foot is off screen.
+    fileprivate func bubblesTypingPosition(rest: CGPoint) -> CGPoint? {
         switch self.historyNode.visibleContentOffset() {
         case let .known(offset):
-            view.center = CGPoint(x: rest.x, y: rest.y + max(0.0, offset))
-            view.isHidden = false
+            return CGPoint(x: rest.x, y: rest.y + max(0.0, offset))
         default:
             // Scrolled far from the bottom: the newest message, and the bubble under it, are off screen.
-            view.isHidden = true
+            return nil
         }
     }
 
@@ -6745,9 +6755,19 @@ extension ChatControllerNode {
             })
         } else {
             view.bounds = CGRect(origin: .zero, size: frame.size)
-            if view.center != position {
-                transition.updatePosition(layer: view.layer, position: position)
+            // Straight to where the scrolled history puts it: animating to the resting place first showed the bubble in
+            // the middle of older messages for the length of the animation whenever the chat laid out while scrolled up
+            // (someone typing, the keyboard, the sticker panel).
+            if let target = self.bubblesTypingPosition(rest: position) {
+                view.isHidden = false
+                if view.center != target {
+                    transition.updatePosition(layer: view.layer, position: target)
+                }
+            } else {
+                view.isHidden = true
+                view.center = position
             }
+            return
         }
         self.bubblesTypingFollowScroll()
     }
