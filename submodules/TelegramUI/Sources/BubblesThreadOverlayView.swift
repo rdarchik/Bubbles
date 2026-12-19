@@ -388,11 +388,46 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
 
     func setReplyTarget(_ id: EngineMessage.Id?) {
         self.replyTargetId = id
+        let blue = self.theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
+        let blueText = self.theme.chat.message.outgoing.primaryTextColor
+        // Messages' grey bubble for the rest of the thread while a reply is written.
+        let gray = self.theme.overallDarkAppearance ? UIColor(rgb: 0x262628) : UIColor(rgb: 0xe9e9eb)
+        let grayText = self.theme.overallDarkAppearance ? UIColor(rgb: 0xffffff, alpha: 0.6) : UIColor(rgb: 0x000000, alpha: 0.45)
         for (index, view) in self.bubbleViews.enumerated() where index < self.entries.count {
-            // The message being answered stands out; the rest of the thread steps back a little.
-            let isTarget = id == nil || self.entries[index].id == id
+            guard let view = view as? EntryView else {
+                continue
+            }
+            let entry = self.entries[index]
+            let fill: UIColor
+            let textColor: UIColor
+            var alpha: CGFloat = 1.0
+            if let id {
+                // The message being answered is blue, the rest of the thread grey and quieter.
+                if entry.id == id {
+                    fill = blue
+                    textColor = blueText
+                } else {
+                    fill = gray
+                    textColor = grayText
+                    alpha = view.hasText ? 1.0 : 0.55
+                }
+            } else if entry.incoming {
+                fill = self.theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0x262628)
+                textColor = self.theme.chat.message.incoming.primaryTextColor
+            } else {
+                fill = blue
+                textColor = blueText
+            }
+            if let text = view.label.attributedText, text.length > 0 {
+                let updated = NSMutableAttributedString(attributedString: text)
+                updated.addAttribute(.foregroundColor, value: textColor, range: NSRange(location: 0, length: updated.length))
+                UIView.transition(with: view.label, duration: 0.2, options: .transitionCrossDissolve, animations: {
+                    view.label.attributedText = updated
+                })
+            }
             UIView.animate(withDuration: 0.2, animations: {
-                view.alpha = isTarget ? 1.0 : 0.55
+                view.bubble.backgroundColor = fill
+                view.alpha = alpha
             })
         }
     }
