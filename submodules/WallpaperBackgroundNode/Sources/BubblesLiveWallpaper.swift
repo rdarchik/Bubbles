@@ -150,6 +150,7 @@ final class BubblesLiveWallpaperLayer: CALayer {
     private var videoSize: CGSize?
     private var endObserver: NSObjectProtocol?
     private var readyObservation: NSKeyValueObservation?
+    private var slowdownObserver: Any?
     private var didPlay = false
     /// False for the copies Core Animation makes (`init(layer:)`): they share the player and must not pause it.
     private let ownsPlayer: Bool
@@ -215,6 +216,9 @@ final class BubblesLiveWallpaperLayer: CALayer {
             NotificationCenter.default.removeObserver(endObserver)
         }
         if self.ownsPlayer {
+            if let slowdownObserver = self.slowdownObserver {
+                self.player.removeTimeObserver(slowdownObserver)
+            }
             self.player.pause()
         }
     }
@@ -251,6 +255,7 @@ final class BubblesLiveWallpaperLayer: CALayer {
         self.didPlay = true
         self.player.seek(to: .zero)
         self.player.play()
+        self.startSlowdown()
         if self.opacity == 0.0 {
             // Not decoded in time to show the first frame early: fade in over the still.
             self.opacity = 1.0
@@ -258,7 +263,40 @@ final class BubblesLiveWallpaperLayer: CALayer {
         }
     }
 
+    /// Over the video's last part the playback rate eases down from normal speed to a crawl, so the motion settles
+    /// onto the still instead of stopping dead on it.
+    private func startSlowdown() {
+        let duration = self.player.currentItem?.asset.duration.seconds ?? 0.0
+        guard duration.isFinite, duration > 0.3 else {
+            return
+        }
+        let slowdownLength = min(0.9, duration * 0.4)
+        let slowdownStart = duration - slowdownLength
+        // Not slower: a Live Photo is 30 fps, so below about a third of the speed its frames visibly step.
+        let minimumRate: Float = 0.35
+        self.slowdownObserver = self.player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 60), queue: .main, using: { [weak self] time in
+            guard let self, self.player.rate > 0.0 else {
+                return
+            }
+            let t = time.seconds
+            guard t > slowdownStart else {
+                return
+            }
+            let p = min(1.0, (t - slowdownStart) / slowdownLength)
+            // Smoothstep: the slowing starts gently and levels out at the end.
+            let eased = p * p * (3.0 - 2.0 * p)
+            let rate = 1.0 - (1.0 - minimumRate) * Float(eased)
+            if abs(self.player.rate - rate) > 0.01 {
+                self.player.rate = rate
+            }
+        })
+    }
+
     private func finish() {
+        if let slowdownObserver = self.slowdownObserver {
+            self.slowdownObserver = nil
+            self.player.removeTimeObserver(slowdownObserver)
+        }
         // The video ends on the still itself, so it can go without a visible change.
         self.opacity = 0.0
         self.animate(from: 1.0 as NSNumber, to: 0.0 as NSNumber, keyPath: "opacity", duration: 0.2)
