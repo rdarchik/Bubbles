@@ -349,7 +349,14 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         }
     }
 
+    /// The pill's content (or the avatar) came back from a transition and no frame has shown it here yet: what was on
+    /// screen last is still in the transition's place, and the copy placed by it drew a piece of a second avatar in the
+    /// pill for a frame. For the next display frames the copy goes by the layout (more than one: a display link's tick
+    /// may come in the same pass as the return, before it is on screen).
+    private var bubblesPillReturnedFrames = 0
+
     fileprivate func bubblesFollowTick() {
+        self.bubblesPillReturnedFrames = max(0, self.bubblesPillReturnedFrames - 1)
         self.bubblesSyncAvatarMirror()
         self.bubblesSyncTransitionAvatar(fromTick: true)
         if self.isGlassPillDetached {
@@ -368,9 +375,10 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         guard let avatarNode = self.bubblesAvatarNode, let mirror = self.bubblesAvatarMirror, !mirror.view.isHidden, let pillView = mirror.view.superview else {
             return
         }
-        let avatarLayer = avatarNode.layer.presentation() ?? avatarNode.layer
-        let pillLayer = pillView.layer.presentation() ?? pillView.layer
-        let selfLayer = self.layer.presentation() ?? self.layer
+        let fromModel = self.bubblesPillReturnedFrames > 0
+        let avatarLayer = (fromModel ? nil : avatarNode.layer.presentation()) ?? avatarNode.layer
+        let pillLayer = (fromModel ? nil : pillView.layer.presentation()) ?? pillView.layer
+        let selfLayer = (fromModel ? nil : self.layer.presentation()) ?? self.layer
         let frameInSelf = selfLayer.convert(avatarLayer.bounds, from: avatarLayer)
         let frame = selfLayer.convert(frameInSelf, to: pillLayer)
         CATransaction.begin()
@@ -447,6 +455,7 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                     self.bubblesFollowAvatar(for: 1.0)
                 } else {
                     self.bubblesLentWrapper = nil
+                    self.bubblesPillReturnedFrames = 4
                     self.bubblesRemoveTransitionAvatar()
                     self.bubblesPlaceAvatarMirror()
                 }
@@ -462,8 +471,9 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
     private var bubblesTransitionAvatar: AvatarNode?
     private var bubblesTransitionOnlineDot: UIView?
     private var bubblesTransitionAvatarTicks = 0
-    private var bubblesTransitionIsPop: Bool?
-    private var bubblesTransitionPopStart: Double?
+    /// The pill's opacity in the transition at the last display frame, and since when it has been going (media time).
+    private var bubblesTransitionPillOpacity: Float?
+    private var bubblesTransitionLeaveStart: Double?
 
     /// The view the transition's glass is in, the copy's parent: the ancestor that holds the transition's capsules.
     private func bubblesTransitionHost() -> (host: UIView, above: UIView)? {
@@ -484,8 +494,8 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         self.bubblesTransitionAvatar?.view.removeFromSuperview()
         self.bubblesTransitionAvatar = nil
         self.bubblesTransitionAvatarTicks = 0
-        self.bubblesTransitionIsPop = nil
-        self.bubblesTransitionPopStart = nil
+        self.bubblesTransitionPillOpacity = nil
+        self.bubblesTransitionLeaveStart = nil
         self.bubblesTransitionOnlineDot = nil
     }
 
@@ -539,9 +549,19 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                 }
                 layer = current.superlayer
             }
-            // The pill turns into the other screen's title as it blurs away, its content barely fading: leaving the
-            // chat, the avatar fades out in the transition's first moments instead of riding the pill onto that title.
-            if self.bubblesTransitionIsPop == true, let start = self.bubblesTransitionPopStart {
+            // Leaving the chat, the pill blurs as it goes while the avatar would stay sharp over the other screen's
+            // title: it fades out quickly once the pill begins to go. Not from the transition's start: under a swipe the
+            // pill stays whole until the finger lets go, and for good if the swipe is cancelled.
+            if fromTick {
+                let previous = self.bubblesTransitionPillOpacity ?? opacity
+                self.bubblesTransitionPillOpacity = opacity
+                if opacity > 0.995 || opacity > previous + 0.001 {
+                    self.bubblesTransitionLeaveStart = nil
+                } else if opacity < previous - 0.001, self.bubblesTransitionLeaveStart == nil {
+                    self.bubblesTransitionLeaveStart = CACurrentMediaTime()
+                }
+            }
+            if let start = self.bubblesTransitionLeaveStart {
                 opacity *= Float(max(0.0, 1.0 - (CACurrentMediaTime() - start) / 0.05))
             }
         } else {
@@ -569,17 +589,19 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         if fromTick {
             // The first display frame still has the bar where it will end, before the transition moves it.
             self.bubblesTransitionAvatarTicks += 1
-            if self.bubblesTransitionAvatarTicks == 2 {
-                // Leaving the chat, the bar is still where it rests (centred) when the transition starts; coming in, it
-                // starts off to the side.
-                let selfLayer = self.layer.presentation() ?? self.layer
-                let center = selfLayer.convert(CGPoint(x: selfLayer.bounds.midX, y: selfLayer.bounds.midY), to: windowLayer)
-                self.bubblesTransitionIsPop = abs(center.x - windowLayer.bounds.midX) < 24.0
-                self.bubblesTransitionPopStart = CACurrentMediaTime()
-            }
             if self.bubblesTransitionAvatarTicks >= 2 {
                 copy.view.isHidden = false
                 // The copy stands in for the avatar: it follows a frame behind, so both at once would show double.
+                avatarNode.view.isHidden = true
+            }
+        }
+        if self.bubblesTransitionAvatarTicks < 2 {
+            // Until the copy shows: coming in, the bar slides in from the side while the pill is already where it will
+            // rest, and the avatar flashed at the screen's edge before the copy showed over the pill.
+            let hostLayer = host.layer.presentation() ?? host.layer
+            let avatarLayer = avatarNode.layer.presentation() ?? avatarNode.layer
+            let own = hostLayer.convert(CGPoint(x: avatarLayer.bounds.midX, y: avatarLayer.bounds.midY), from: avatarLayer)
+            if hypot(own.x - frame.midX, own.y - frame.midY) > 8.0 {
                 avatarNode.view.isHidden = true
             }
         }
@@ -624,8 +646,16 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
         return labels
     }
 
+    /// The bar was laid out while the avatar was away in a flight.
+    private var bubblesNeedsAvatarLayout = false
+
     public func reclaimExpansionLabels() {
         (self.title.view as? ChatTitleComponent.View)?.reclaimExpansionLabels()
+        self.bubblesPillReturnedFrames = 4
+        if self.bubblesNeedsAvatarLayout, self.bubblesAvatarNode?.view.superview === self {
+            self.bubblesNeedsAvatarLayout = false
+            self.update(transition: .immediate)
+        }
         if self.bubblesMirrorSuspended {
             self.bubblesMirrorSuspended = false
             self.bubblesPlaceAvatarMirror()
@@ -768,7 +798,13 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
                     let avatarY: CGFloat = -rowOriginY + ChatNavigationBarTitleView.bubblesAvatarTopGap
                     titleY = avatarY + avatarSize - ChatNavigationBarTitleView.bubblesPillOverlap
                     let avatarFrame = CGRect(origin: CGPoint(x: floorToScreenPixels((titleSize.width - avatarSize) / 2.0), y: avatarY), size: CGSize(width: avatarSize, height: avatarSize))
-                    transition.containedViewLayoutTransition.updateFrame(node: avatarNode, frame: avatarFrame)
+                    if avatarNode.view.superview === self {
+                        transition.containedViewLayoutTransition.updateFrame(node: avatarNode, frame: avatarFrame)
+                    } else {
+                        // Lent to the flight into the profile, which places it in its own space: this frame there drew
+                        // it shifted over the profile's photo, two avatars at once. Laid out once it is back.
+                        self.bubblesNeedsAvatarLayout = true
+                    }
                     // The avatar over the pill: its copy in the pill's glass content, where the pill would cover it.
                     self.bubblesPlaceAvatarMirror()
                     self.bubblesUpdateOnlineDot(isOnline: (titleView as? ChatTitleComponent.View)?.bubblesIsPeerOnline ?? false, theme: contentData.theme, avatarNode: avatarNode)
