@@ -17,9 +17,14 @@ public func uploadCustomWallpaper(context: AccountContext, wallpaper: WallpaperG
     var imageSignal: Signal<UIImage, NoError>
     // Bubbles: a Live Photo keeps its video beside the still (not for a blurred wallpaper, which shows no motion).
     var liveAsset: PHAsset?
-    if case let .asset(asset) = wallpaper, BubblesLiveWallpaper.isLivePhoto(asset), !mode.contains(.blur) {
+    if case let .asset(asset) = wallpaper, BubblesLiveWallpaper.isLivePhoto(asset), !mode.contains(.blur), editedImage == nil {
         liveAsset = asset
     }
+    // The exported video, once the photo has been swapped for its last frame.
+    final class LiveVideoBox {
+        var url: URL?
+    }
+    let liveVideo = LiveVideoBox()
     switch wallpaper {
         case let .wallpaper(wallpaper, _):
             switch wallpaper {
@@ -85,6 +90,35 @@ public func uploadCustomWallpaper(context: AccountContext, wallpaper: WallpaperG
     
     if let editedImage {
         imageSignal = .single(editedImage)
+    }
+
+    if let liveAsset {
+        // The video's last frame stands in for the key photo, at the photo's size so the chosen crop still fits: the
+        // video then ends exactly on the wallpaper.
+        imageSignal = imageSignal
+        |> take(1)
+        |> mapToSignal { photo -> Signal<UIImage, NoError> in
+            return Signal { subscriber in
+                BubblesLiveWallpaper.exportPairedVideo(asset: liveAsset, completion: { url in
+                    if let url, let frame = BubblesLiveWallpaper.lastFrame(of: url) {
+                        liveVideo.url = url
+                        let format = UIGraphicsImageRendererFormat()
+                        format.scale = 1.0
+                        let scaled = UIGraphicsImageRenderer(size: photo.size, format: format).image { _ in
+                            frame.draw(in: CGRect(origin: .zero, size: photo.size))
+                        }
+                        subscriber.putNext(scaled)
+                    } else {
+                        if let url {
+                            BubblesLiveWallpaper.discard(videoAt: url)
+                        }
+                        subscriber.putNext(photo)
+                    }
+                    subscriber.putCompletion()
+                })
+                return EmptyDisposable
+            }
+        }
     }
     
     let _ = (imageSignal
@@ -163,11 +197,10 @@ public func uploadCustomWallpaper(context: AccountContext, wallpaper: WallpaperG
                 let _ = context.sharedContext.accountManager.mediaBox.cachedResourceRepresentation(resource, representation: representation, complete: true, fetch: true).start(completed: {
                     apply()
                 })
-            } else if let liveAsset, image.size.width > 0.0, image.size.height > 0.0 {
+            } else if let videoURL = liveVideo.url, image.size.width > 0.0, image.size.height > 0.0 {
                 let crop = CGRect(x: finalCropRect.minX / image.size.width, y: finalCropRect.minY / image.size.height, width: finalCropRect.width / image.size.width, height: finalCropRect.height / image.size.height)
-                BubblesLiveWallpaper.store(asset: liveAsset, resourceId: resource.id.stringRepresentation, crop: crop, completion: {
-                    apply()
-                })
+                BubblesLiveWallpaper.store(videoAt: videoURL, resourceId: resource.id.stringRepresentation, crop: crop)
+                apply()
             } else {
                 apply()
             }

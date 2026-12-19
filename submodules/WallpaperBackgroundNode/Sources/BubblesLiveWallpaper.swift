@@ -6,8 +6,9 @@ import TelegramCore
 
 /// Bubbles: a custom wallpaper picked from a Live Photo keeps the photo's motion. The wallpaper itself is the
 /// ordinary still image (a local `.image` wallpaper); beside it, keyed by the still's local resource id, we keep the
-/// Live Photo's paired video and the crop the user chose, as a fraction of the photo. A chat's background plays the
-/// video once when it appears and settles on the still, as the Lock Screen does.
+/// Live Photo's paired video and the crop the user chose, as a fraction of the frame. The still is the video's last
+/// frame, not the Live Photo's key photo, so a chat's background plays the video once when it appears and it ends
+/// exactly on the still that then stays, as the Lock Screen does.
 public enum BubblesLiveWallpaper {
     public struct Entry {
         public let videoURL: URL
@@ -80,38 +81,64 @@ public enum BubblesLiveWallpaper {
         return asset.mediaSubtypes.contains(.photoLive)
     }
 
-    /// Stores the asset's paired video for the wallpaper still with `resourceId`. `crop` is the chosen part of the
-    /// photo as fractions of its size. Older Live Photo videos are removed: only the current wallpaper keeps one.
-    public static func store(asset: PHAsset, resourceId: String, crop: CGRect, completion: (() -> Void)? = nil) {
+    /// Writes the asset's paired video to a temporary file beside the stored ones; nil if it has none or it fails.
+    public static func exportPairedVideo(asset: PHAsset, completion: @escaping (URL?) -> Void) {
         guard self.isLivePhoto(asset), let resource = PHAssetResource.assetResources(for: asset).first(where: { $0.type == .pairedVideo || $0.type == .fullSizePairedVideo }) else {
-            completion?()
+            completion(nil)
             return
         }
-        let fileManager = FileManager.default
-        try? fileManager.createDirectory(at: self.directory, withIntermediateDirectories: true)
-        let target = self.videoURL(resourceId)
-        let temporary = self.directory.appendingPathComponent("\(self.key(resourceId))-\(UInt32.random(in: 0 ... .max)).mov")
+        try? FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true)
+        let temporary = self.directory.appendingPathComponent("pending-\(UInt32.random(in: 0 ... .max)).mov")
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
         PHAssetResourceManager.default().writeData(for: resource, toFile: temporary, options: options, completionHandler: { error in
-            if error == nil {
-                if let contents = try? fileManager.contentsOfDirectory(at: self.directory, includingPropertiesForKeys: nil) {
-                    for url in contents where url != temporary {
-                        try? fileManager.removeItem(at: url)
-                    }
-                }
-                try? fileManager.moveItem(at: temporary, to: target)
-                let values = [Double(crop.minX), Double(crop.minY), Double(crop.width), Double(crop.height)]
-                if let data = try? JSONEncoder().encode(values) {
-                    try? data.write(to: self.cropURL(resourceId))
-                }
+            if error != nil {
+                try? FileManager.default.removeItem(at: temporary)
+                completion(nil)
             } else {
-                try? fileManager.removeItem(at: temporary)
-            }
-            DispatchQueue.main.async {
-                completion?()
+                completion(temporary)
             }
         })
+    }
+
+    /// The video's last frame, upright: the wallpaper's still, so the video ends exactly on what then stays.
+    public static func lastFrame(of url: URL) -> UIImage? {
+        let asset = AVURLAsset(url: url)
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        let duration = asset.duration
+        guard duration.isValid, duration.seconds > 0.0 else {
+            return nil
+        }
+        // A hair before the end: the end itself is past the last frame.
+        let time = CMTimeSubtract(duration, CMTime(value: 1, timescale: 60))
+        guard let image = try? generator.copyCGImage(at: time, actualTime: nil) else {
+            return nil
+        }
+        return UIImage(cgImage: image)
+    }
+
+    /// Keeps the exported video for the wallpaper still with `resourceId`. `crop` is the chosen part of the frame as
+    /// fractions of its size. Older Live Photo videos are removed: only the current wallpaper keeps one.
+    public static func store(videoAt temporary: URL, resourceId: String, crop: CGRect) {
+        let fileManager = FileManager.default
+        if let contents = try? fileManager.contentsOfDirectory(at: self.directory, includingPropertiesForKeys: nil) {
+            for url in contents where url != temporary {
+                try? fileManager.removeItem(at: url)
+            }
+        }
+        try? fileManager.moveItem(at: temporary, to: self.videoURL(resourceId))
+        let values = [Double(crop.minX), Double(crop.minY), Double(crop.width), Double(crop.height)]
+        if let data = try? JSONEncoder().encode(values) {
+            try? data.write(to: self.cropURL(resourceId))
+        }
+    }
+
+    /// Removes a video exported for a wallpaper that was not set after all.
+    public static func discard(videoAt temporary: URL) {
+        try? FileManager.default.removeItem(at: temporary)
     }
 }
 
@@ -212,8 +239,9 @@ final class BubblesLiveWallpaperLayer: CALayer {
     }
 
     private func finish() {
+        // The video ends on the still itself, so it can go without a visible change.
         self.opacity = 0.0
-        self.animate(from: 1.0 as NSNumber, to: 0.0 as NSNumber, keyPath: "opacity", duration: 0.45)
+        self.animate(from: 1.0 as NSNumber, to: 0.0 as NSNumber, keyPath: "opacity", duration: 0.2)
     }
 
     private func animate(from: NSNumber, to: NSNumber, keyPath: String, duration: Double) {

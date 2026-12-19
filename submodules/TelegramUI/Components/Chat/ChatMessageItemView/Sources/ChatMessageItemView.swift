@@ -779,12 +779,13 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             // Service messages stay centered and carry no time, like in Messages.
             return
         }
-        // Wider with seconds, so "12:03:45 PM" fits.
-        let revealWidth: CGFloat = UserDefaults.standard.bool(forKey: "bubbles.messageSeconds") ? 84.0 : 64.0
+        // Wider with seconds, so "12:03:45 PM" fits, and room for the checks after the time.
+        let revealWidth: CGFloat = (UserDefaults.standard.bool(forKey: "bubbles.messageSeconds") ? 84.0 : 64.0) + 16.0
         var clamped = offset
         if clamped < -revealWidth {
-            // Rubber-band past the reveal.
-            clamped = -revealWidth - (1.0 - 1.0 / ((-clamped - revealWidth) * 0.4 / 100.0 + 1.0)) * 100.0
+            // A short rubber band past the reveal, as in Messages: a few points however far the finger goes.
+            let limit: CGFloat = 14.0
+            clamped = -revealWidth - (1.0 - 1.0 / ((-clamped - revealWidth) * 0.35 / limit + 1.0)) * limit
         }
         clamped = min(0.0, clamped)
         let progress = min(1.0, -clamped / revealWidth)
@@ -822,7 +823,33 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         let y = floorToScreenPixels((self.bounds.height - size.height) / 2.0)
         transition.updateFrame(node: label, frame: CGRect(origin: CGPoint(x: x, y: y), size: size))
         transition.updateAlpha(node: label, alpha: progress)
+
+        // Telegram's checks after the time of an outgoing message: one once sent, two once read.
+        let checkCount = bubblesTimeRevealCheckCount(item: item, incoming: incoming)
+        if checkCount > 0 {
+            let checks: ASImageNode
+            if let current = self.bubblesTimeChecks {
+                checks = current
+            } else {
+                checks = ASImageNode()
+                checks.displaysAsynchronously = false
+                checks.isUserInteractionEnabled = false
+                checks.alpha = 0.0
+                self.bubblesTimeChecks = checks
+                self.addSubnode(checks)
+            }
+            let image = bubblesTimeRevealChecksImage(count: checkCount, color: item.presentationData.theme.theme.list.itemSecondaryTextColor)
+            checks.image = image
+            let checksSize = image?.size ?? CGSize()
+            transition.updateFrame(node: checks, frame: CGRect(origin: CGPoint(x: x + size.width + 3.0, y: floorToScreenPixels(y + (size.height - checksSize.height) / 2.0)), size: checksSize))
+            transition.updateAlpha(node: checks, alpha: progress)
+        } else if let checks = self.bubblesTimeChecks {
+            self.bubblesTimeChecks = nil
+            checks.removeFromSupernode()
+        }
     }
+
+    private var bubblesTimeChecks: ASImageNode?
 
     private var bubblesTimeLabel: ImmediateTextNode?
 
@@ -1711,4 +1738,43 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             self.playEffectAnimation(effect: messageEffect, force: force)
         }
     }
+}
+
+/// Bubbles: how many checks follow the time of a message when the time is revealed: 0 for incoming, unsent, failed or
+/// channel posts, 1 once sent, 2 once read (always 2 in Saved Messages, which has no reader).
+private func bubblesTimeRevealCheckCount(item: ChatMessageItem, incoming: Bool) -> Int {
+    let message = item.message
+    if incoming || message.flags.contains(.Failed) || message.flags.isSending || message.id.namespace != Namespaces.Message.Cloud {
+        return 0
+    }
+    if let channel = message.peers[message.id.peerId] as? TelegramChannel, case .broadcast = channel.info {
+        return 0
+    }
+    if message.id.peerId == item.context.account.peerId {
+        return 2
+    }
+    return item.read ? 2 : 1
+}
+
+private var bubblesTimeRevealChecksCache: [String: UIImage] = [:]
+
+/// Bubbles: one or two overlapping checkmarks, sized for the 12pt time.
+private func bubblesTimeRevealChecksImage(count: Int, color: UIColor) -> UIImage? {
+    let key = "\(count)-\(color.argb)"
+    if let image = bubblesTimeRevealChecksCache[key] {
+        return image
+    }
+    let configuration = UIImage.SymbolConfiguration(pointSize: 10.0, weight: .semibold)
+    guard let check = UIImage(systemName: "checkmark", withConfiguration: configuration)?.withTintColor(color, renderingMode: .alwaysOriginal) else {
+        return nil
+    }
+    let step: CGFloat = 4.5
+    let size = CGSize(width: ceil(check.size.width + (count > 1 ? step : 0.0)), height: ceil(check.size.height))
+    let image = UIGraphicsImageRenderer(size: size).image { _ in
+        for index in 0 ..< count {
+            check.draw(at: CGPoint(x: CGFloat(index) * step, y: (size.height - check.size.height) / 2.0))
+        }
+    }
+    bubblesTimeRevealChecksCache[key] = image
+    return image
 }
