@@ -113,6 +113,10 @@ private struct BubbleItemAttributes {
     }
 }
 
+/// Bubbles: between a name above its bubble and the bubble, and from the bubble's top to its first line.
+private let bubbleNameAboveGap: CGFloat = 2.0
+private let bubbleNameAboveTextInset: CGFloat = 5.0
+
 private final class ChatMessageBubbleClippingNode: ASDisplayNode {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let result = self.view.hitTest(point, with: event)
@@ -3076,11 +3080,16 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         var hasTitleAvatar = false
         var hasTitleTopicNavigation = false
         
+        // Bubbles, with bubbles: in a group the sender's name stands above the bubble, as in Messages, in its own
+        // colour; the bubble starts under it and is as wide as its content. Media-first bubbles keep the name inside.
+        let namesAboveBubble = item.presentationData.chatBubbleCorners.bubbleMode && !bubbleStyle.isBubbleless && incoming && !isSidePanelOpen && authorNameString != nil && mosaicRange == nil
+        var bubbleNameAboveInset: CGFloat?
+        
         if displayHeader {
             let bubbleWidthInsets: CGFloat = mosaicRange == nil ? layoutConstants.text.bubbleInsets.left + layoutConstants.text.bubbleInsets.right : 0.0
             if authorNameString != nil || inlineBotNameString != nil {
                 if headerSize.height.isZero {
-                    headerSize.height += 7.0
+                    headerSize.height += namesAboveBubble ? 1.0 : 7.0
                 }
                 
                 if isSidePanelOpen && incoming {
@@ -3286,8 +3295,18 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     nameNodeOriginY += 5.0
                 }
                 
-                headerSize.width = max(headerSize.width, nameLine.headerWidth(nameWidth: nameNodeSizeApply.0.width))
-                headerSize.height += nameNodeSizeApply.0.height
+                if namesAboveBubble {
+                    // The name's line is outside the bubble: it does not widen it.
+                    if rankBadgeSizeAndApply.0.size.width > 0.0 {
+                        bubblelessHeaderRankOffset = credibilityIconWidth + 5.0
+                    }
+                    headerSize.height += nameNodeSizeApply.0.height
+                    bubbleNameAboveInset = layoutConstants.bubble.contentInsets.top + headerSize.height + bubbleNameAboveGap
+                    headerSize.height += bubbleNameAboveGap + bubbleNameAboveTextInset
+                } else {
+                    headerSize.width = max(headerSize.width, nameLine.headerWidth(nameWidth: nameNodeSizeApply.0.width))
+                    headerSize.height += nameNodeSizeApply.0.height
+                }
             }
 
             if displayEphemeralBadge, let ephemeralBadgeText {
@@ -4330,6 +4349,17 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         let disablesComments = !hasInstantVideo
         
         let bubblesReceiptBubbleFrame = backgroundFrame.offsetBy(dx: 0.0, dy: layoutInsets.top)
+        // With the name above the bubble the tapback rides the bubble's corner, in the name's place, and the name goes up
+        // into the room kept for the tapback, as in Messages.
+        var bubblesTapbackAnchorFrame = bubblesReceiptBubbleFrame
+        var bubblesTapbackNameLift: CGFloat = 0.0
+        if let bubbleNameAboveInset, !hideBackground {
+            bubblesTapbackAnchorFrame.origin.y += bubbleNameAboveInset
+            bubblesTapbackAnchorFrame.size.height -= bubbleNameAboveInset
+            if !bubblesTapback.isEmpty {
+                bubblesTapbackNameLift = bubblesReply != nil ? bubblesTapbackReplyInset : bubblesTapbackTopInset
+            }
+        }
         // The labels under the bubble go below its inline buttons and reaction buttons, not over them.
         var bubblesBelowBubbleFrame = bubblesReceiptBubbleFrame
         if let reactionButtonsSizeAndApply {
@@ -4352,7 +4382,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     receiptAnchor.size.height += bubblesEditedHeight
                 }
                 selfReference.value?.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: receiptAnchor, item: item)
-                selfReference.value?.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: bubblesReceiptBubbleFrame, item: item, animation: animation)
+                selfReference.value?.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: bubblesTapbackAnchorFrame, item: item, animation: animation)
                 selfReference.value?.bubblesUpdateReply(preview: bubblesReply, anchorFrame: bubblesReceiptBubbleFrame, item: item)
                 // Messages-style avatars (`bubbles.compactGroupAvatars`): the avatar stands on the bubble's bottom, not on the row's (labels under the bubble lengthen it).
                 let bubblesGapUnderBubble = layoutSize.height - bubblesReceiptBubbleFrame.maxY
@@ -4381,6 +4411,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 hideBackground: hideBackground,
                 bubbleFill: bubbleFill,
                 bubblelessCardTopInset: bubblelessCardTopInset,
+                bubbleNameAboveInset: hideBackground ? nil : bubbleNameAboveInset,
                 bubblelessActionButtonsLift: bubblelessActionButtonsLift,
                 bubblelessSideButtonsX: bubblelessSideButtonsX,
                 isUnsupportedMessage: isUnsupportedContent,
@@ -4398,7 +4429,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 hasAvatar: hasAvatar,
                 viaWidth: viaWidth,
                 contentOrigin: contentOrigin.offsetBy(dx: 0.0, dy: layoutInsets.top),
-                nameNodeOriginY: layoutInsets.top + nameNodeOriginY + detachedContentNodesHeight + additionalTopHeight,
+                nameNodeOriginY: layoutInsets.top + nameNodeOriginY + detachedContentNodesHeight + additionalTopHeight - bubblesTapbackNameLift,
                 hasTitleAvatar: hasTitleAvatar,
                 hasTitleTopicNavigation: hasTitleTopicNavigation,
                 authorNameColor: authorNameColor,
@@ -4467,6 +4498,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         hideBackground: Bool,
         bubbleFill: UIColor?,
         bubblelessCardTopInset: CGFloat?,
+        bubbleNameAboveInset: CGFloat?,
         bubblelessActionButtonsLift: CGFloat,
         bubblelessSideButtonsX: CGFloat?,
         isUnsupportedMessage: Bool,
@@ -4620,8 +4652,15 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         
         strongSelf.backgroundType = backgroundType
         
+        // With the name above it the bubble's fill, shadow and highlight start under the name; the clipping node and
+        // every content frame still use the full `backgroundFrame`.
+        var bubbleVisualFrame = backgroundFrame
+        if let bubbleNameAboveInset {
+            bubbleVisualFrame.origin.y += bubbleNameAboveInset
+            bubbleVisualFrame.size.height -= bubbleNameAboveInset
+        }
         let previousBackgroundFrame = strongSelf.backgroundNode.backgroundFrame
-        strongSelf.backgroundNode.backgroundFrame = backgroundFrame
+        strongSelf.backgroundNode.backgroundFrame = bubbleVisualFrame
         
         // Without bubbles a card is its bubble's outline alone, starting below its author header; the clipping node and
         // every content frame still use the full `backgroundFrame`. Two pixels further out than a bubble's, the stroke
@@ -6451,11 +6490,11 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             //
             // `backgroundFrame` is stored above from the value this pass computed, never through a
             // layer, so it compares exactly. Keep it that way.
-            if !previousBackgroundFrame.equalTo(backgroundFrame) {
-                animation.animator.updateFrame(layer: strongSelf.backgroundNode.layer, frame: backgroundFrame, completion: nil)
+            if !previousBackgroundFrame.equalTo(bubbleVisualFrame) {
+                animation.animator.updateFrame(layer: strongSelf.backgroundNode.layer, frame: bubbleVisualFrame, completion: nil)
                 if let backgroundHighlightNode = strongSelf.backgroundHighlightNode {
-                    animation.animator.updateFrame(layer: backgroundHighlightNode.layer, frame: backgroundFrame, completion: nil)
-                    backgroundHighlightNode.updateLayout(size: backgroundFrame.size, transition: animation)
+                    animation.animator.updateFrame(layer: backgroundHighlightNode.layer, frame: bubbleVisualFrame, completion: nil)
+                    backgroundHighlightNode.updateLayout(size: bubbleVisualFrame.size, transition: animation)
                 }
                 animation.animator.updatePosition(layer: strongSelf.clippingNode.layer, position: backgroundFrame.center, completion: nil)
                 strongSelf.clippingNode.clipsToBounds = shouldClipOnTransitions
@@ -6463,10 +6502,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     strongSelf?.clippingNode.clipsToBounds = false
                 })
 
-                strongSelf.backgroundNode.updateLayout(size: backgroundFrame.size, transition: animation)
-                animation.animator.updateFrame(layer: strongSelf.backgroundWallpaperNode.layer, frame: backgroundFrame, completion: nil)
-                strongSelf.shadowNode.updateLayout(backgroundFrame: backgroundFrame, animator: animation.animator)
-                strongSelf.backgroundWallpaperNode.updateFrame(backgroundFrame, animator: animation.animator)
+                strongSelf.backgroundNode.updateLayout(size: bubbleVisualFrame.size, transition: animation)
+                animation.animator.updateFrame(layer: strongSelf.backgroundWallpaperNode.layer, frame: bubbleVisualFrame, completion: nil)
+                strongSelf.shadowNode.updateLayout(backgroundFrame: bubbleVisualFrame, animator: animation.animator)
+                strongSelf.backgroundWallpaperNode.updateFrame(bubbleVisualFrame, animator: animation.animator)
                 
                 if let _ = strongSelf.backgroundNode.type {
                     if !strongSelf.mainContextSourceNode.isExtractedToContextPreview {
@@ -6594,17 +6633,17 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             // unreachable when the `!isExtractedToContextPreview` clause was commented out of the outer
             // test above, which routes the extracted case into the animated branch instead. Deleted
             // rather than left in place, because it read as a live second spelling of this same layout.
-            strongSelf.backgroundNode.frame = backgroundFrame
+            strongSelf.backgroundNode.frame = bubbleVisualFrame
             if let backgroundHighlightNode = strongSelf.backgroundHighlightNode {
-                backgroundHighlightNode.frame = backgroundFrame
-                backgroundHighlightNode.updateLayout(size: backgroundFrame.size, transition: .immediate)
+                backgroundHighlightNode.frame = bubbleVisualFrame
+                backgroundHighlightNode.updateLayout(size: bubbleVisualFrame.size, transition: .immediate)
             }
             
             strongSelf.clippingNode.frame = backgroundFrame
             strongSelf.clippingNode.bounds = CGRect(origin: CGPoint(x: backgroundFrame.minX, y: backgroundFrame.minY), size: backgroundFrame.size)
-            strongSelf.backgroundNode.updateLayout(size: backgroundFrame.size, transition: .immediate)
-            strongSelf.backgroundWallpaperNode.frame = backgroundFrame
-            strongSelf.shadowNode.updateLayout(backgroundFrame: backgroundFrame, transition: .immediate)
+            strongSelf.backgroundNode.updateLayout(size: bubbleVisualFrame.size, transition: .immediate)
+            strongSelf.backgroundWallpaperNode.frame = bubbleVisualFrame
+            strongSelf.shadowNode.updateLayout(backgroundFrame: bubbleVisualFrame, transition: .immediate)
             if let (rect, size) = strongSelf.absoluteRect {
                 strongSelf.updateAbsoluteRect(rect, within: size)
             }
