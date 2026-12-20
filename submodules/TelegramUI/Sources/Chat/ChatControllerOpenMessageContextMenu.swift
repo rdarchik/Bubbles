@@ -554,6 +554,9 @@ extension ChatControllerImpl {
                                             if let itemNode, itemNode.bubblesHasTapback {
                                                 controller.dismiss()
                                                 itemNode.bubblesPopTapback()
+                                                if self.context.sharedContext.currentInAppNotificationSettings.with({ $0 }).playSounds {
+                                                    serviceSoundManager.playTapbackSound(incoming: false)
+                                                }
                                                 return
                                             }
                                             if let itemNode = itemNode, let targetView = itemNode.targetReactionView(value: chosenReaction) {

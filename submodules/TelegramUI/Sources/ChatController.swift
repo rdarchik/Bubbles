@@ -2342,8 +2342,10 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                 }
                                 // Bubbles: a tapback just pops, as in Messages, without Telegram's flight and burst.
                                 if let itemNode, itemNode.bubblesHasTapback {
-                                    let _ = strongSelf
                                     itemNode.bubblesPopTapback()
+                                    if strongSelf.context.sharedContext.currentInAppNotificationSettings.with({ $0 }).playSounds {
+                                        serviceSoundManager.playTapbackSound(incoming: false)
+                                    }
                                     return
                                 }
                                 if let itemNode = itemNode, let item = itemNode.item, let availableReactions = item.associatedData.availableReactions, let targetView = itemNode.targetReactionView(value: chosenReaction) {

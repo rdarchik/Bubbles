@@ -672,6 +672,14 @@ final class CallListControllerNode: ASDisplayNode {
                     strongSelf.previousContentOffset = offset
                 }
             }
+        } else {
+            self.bubblesLargeTitle.font = UIFont.systemFont(ofSize: 34.0, weight: .bold)
+            self.bubblesLargeTitle.accessibilityTraits = .header
+            self.bubblesLargeTitle.isUserInteractionEnabled = false
+            self.view.insertSubview(self.bubblesLargeTitle, aboveSubview: self.listNode.view)
+            self.listNode.visibleContentOffsetChanged = { [weak self] _, _ in
+                self?.bubblesUpdateLargeTitle()
+            }
         }
         
         self.listNode.onEdgeEffectExtensionUpdated = { [weak self] transition in
@@ -710,6 +718,7 @@ final class CallListControllerNode: ASDisplayNode {
             }
             
             self.updateEmptyPlaceholder(theme: presentationData.theme, strings: presentationData.strings, type: self.currentLocationAndType.scope, isHidden: self.emptyTextNode.alpha.isZero)
+            self.bubblesUpdateLargeTitle()
             
             self.updateState {
                 return $0.withUpdatedPresentationData(presentationData: ItemListPresentationData(presentationData), dateTimeFormat: presentationData.dateTimeFormat, disableAnimations: true)
@@ -879,6 +888,31 @@ final class CallListControllerNode: ASDisplayNode {
         }
     }
     
+    /// Bubbles: the tab's large title, as the Phone app's: over the list, scrolling with it and fading as it goes under
+    /// the bar, where the All/Missed switch stays.
+    private let bubblesLargeTitle = UILabel()
+    private static let bubblesLargeTitleHeight: CGFloat = 52.0
+
+    private func bubblesUpdateLargeTitle() {
+        guard case .tab = self.mode, let (layout, navigationBarHeight) = self.containerLayout else {
+            return
+        }
+        var scroll: CGFloat = CallListControllerNode.bubblesLargeTitleHeight
+        switch self.listNode.visibleContentOffset() {
+        case let .known(value):
+            scroll = value
+        case .none:
+            scroll = 0.0
+        case .unknown:
+            break
+        }
+        self.bubblesLargeTitle.text = self.presentationData.strings.Calls_TabTitle
+        self.bubblesLargeTitle.textColor = self.presentationData.theme.list.itemPrimaryTextColor
+        let leftInset = layout.safeInsets.left + 16.0
+        self.bubblesLargeTitle.frame = CGRect(x: leftInset, y: navigationBarHeight - scroll, width: max(0.0, layout.size.width - leftInset - layout.safeInsets.right - 16.0), height: 46.0)
+        self.bubblesLargeTitle.alpha = max(0.0, min(1.0, 1.0 - scroll / CallListControllerNode.bubblesLargeTitleHeight * 1.6))
+    }
+
     func scrollToLatest() {
         if let view = self.callListView?.originalView, !view.hasLater {
             self.listNode.transaction(deleteIndices: [], insertIndicesAndItems: [], updateIndicesAndItems: [], options: [.Synchronous], scrollToItem: ListViewScrollToItem(index: 0, position: .top(0.0), animated: true, curve: .Default(duration: nil), directionHint: .Up), updateSizeAndInsets: nil, stationaryItemRange: nil, updateOpaqueState: nil, completion: { _ in })
@@ -1026,6 +1060,7 @@ final class CallListControllerNode: ASDisplayNode {
         } else {
             insets.left += layout.safeInsets.left
             insets.right += layout.safeInsets.right
+            insets.top += CallListControllerNode.bubblesLargeTitleHeight
         }
         
         self.listNode.bounds = CGRect(x: 0.0, y: 0.0, width: layout.size.width, height: layout.size.height)
@@ -1042,6 +1077,7 @@ final class CallListControllerNode: ASDisplayNode {
                 self.updateLayout(layout, navigationBarHeight: navigationBarHeight, transition: .immediate)
             }
         })
+        self.bubblesUpdateLargeTitle()
         
         if !self.dequeuedInitialTransitionOnLayout {
             self.dequeuedInitialTransitionOnLayout = true

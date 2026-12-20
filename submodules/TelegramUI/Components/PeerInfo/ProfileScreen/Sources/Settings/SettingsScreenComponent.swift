@@ -74,6 +74,12 @@ final class SettingsScreenComponent: Component {
         private var searchEdgeEffectView: EdgeEffectView?
         /// Today's bottom edge over the tab bar's band (PIS:5720-5725).
         private let bottomEdgeEffectView = EdgeEffectView()
+        /// Bubbles: Settings opens as iOS Settings do, with a large title and the account's card (`BubblesAccountCardContent`)
+        /// instead of the header, which is laid out for edit mode only. The large title scrolls with the page; the small one
+        /// and the edge behind the bar's keys come in as it leaves.
+        private let bubblesLargeTitle = UILabel()
+        private let bubblesBarTitle = UILabel()
+        private let bubblesTopEdgeView = EdgeEffectView()
         /// Only the header is coloured, as the profile's (`ProfileColorExtent.header`, the user's call of 2026-11-26): the
         /// middle of the colours' edge while the account's profile is coloured; the latch that turns the header standard
         /// as the colours leave with the scroll (`ProfileHeaderColorLatch`), what it decided, and what the layout shows
@@ -96,6 +102,18 @@ final class SettingsScreenComponent: Component {
             self.searchContentHost.isUserInteractionEnabled = false
             self.bottomEdgeEffectView.isUserInteractionEnabled = false
             self.insertSubview(self.bottomEdgeEffectView, aboveSubview: self.core.pageScroller)
+            self.bubblesTopEdgeView.isUserInteractionEnabled = false
+            self.bubblesTopEdgeView.alpha = 0.0
+            self.insertSubview(self.bubblesTopEdgeView, aboveSubview: self.bottomEdgeEffectView)
+            self.bubblesBarTitle.font = UIFont.systemFont(ofSize: 17.0, weight: .semibold)
+            self.bubblesBarTitle.textAlignment = .center
+            self.bubblesBarTitle.isAccessibilityElement = false
+            self.bubblesBarTitle.alpha = 0.0
+            self.insertSubview(self.bubblesBarTitle, aboveSubview: self.bubblesTopEdgeView)
+            self.bubblesLargeTitle.font = UIFont.systemFont(ofSize: 34.0, weight: .bold)
+            self.bubblesLargeTitle.adjustsFontSizeToFitWidth = true
+            self.bubblesLargeTitle.accessibilityTraits = .header
+            self.core.pageContentView.insertSubview(self.bubblesLargeTitle, belowSubview: self.core.pocketView)
             self.addSubview(self.searchContentHost.view)
             self.addSubview(self.searchBarHost.view)
             self.core.pageContentView.insertSubview(self.sectionStackView, belowSubview: self.core.pocketView)
@@ -228,7 +246,7 @@ final class SettingsScreenComponent: Component {
             // look. The header turns standard once its colours have left as the page scrolled (`updateHeaderColorLook`),
             // and with the photo open, which fades into the standard page (the switch runs as it starts to open or close).
             var look = profileShownLook(core.snapshot?.look ?? .standard, tabsPinned: false, onChatTab: false)
-            if self.shownHeaderColorHasLeft || core.isPhotoExpanded || profilePhotoIsOver(expand: core.motion.value(.expand)) {
+            if !self.isEditing || self.shownHeaderColorHasLeft || core.isPhotoExpanded || profilePhotoIsOver(expand: core.motion.value(.expand)) {
                 look = .standard
             }
             let pageLook = profilePageLook(look, extent: .header)
@@ -279,7 +297,10 @@ final class SettingsScreenComponent: Component {
                 var contents = self.rowContents
                 self.loadBotIcons(data.globalSettings?.bots ?? [], context: component.context)
                 let logoutTitle = component.presentationData.strings.Settings_Context_Logout
-                let rows = SettingsRowBuilder.build(sections: settingsSections(settingsFacts(data: data, context: component.context)), data: data, context: component.context, presentationData: component.presentationData, rowsContext: rowsContext, botIcons: self.botIcons, openFaq: { [weak self] anchor in
+                // Bubbles: the account's card comes first.
+                let sections = settingsSections(settingsFacts(data: data, context: component.context))
+                let orderedSections = sections.filter { $0.section == .myProfile } + sections.filter { $0.section != .myProfile }
+                let rows = SettingsRowBuilder.build(sections: orderedSections, data: data, context: component.context, presentationData: component.presentationData, rowsContext: rowsContext, botIcons: self.botIcons, openFaq: { [weak self] anchor in
                     self?.controller?.openFaq(anchor: anchor)
                 }, accountInteraction: { accountId in
                     // Today's account row's swipe: Log Out, which confirms first.
@@ -297,7 +318,41 @@ final class SettingsScreenComponent: Component {
 
             var contentHeight = availableSize.height
             var hasHeaderColorLayout = false
-            if let snapshot = core.snapshot {
+            let headerWasHidden = core.headerView.isHidden
+            core.headerView.isHidden = !self.isEditing
+            if headerWasHidden && self.isEditing {
+                core.headerView.layer.animateAlpha(from: 0.0, to: 1.0, duration: ProfilePageCore.editSwitchDuration)
+            }
+            self.bubblesLargeTitle.isHidden = self.isEditing
+            if !self.isEditing {
+                core.headerView.restGeometry = nil
+                core.collapsedScroll = 0.0
+                core.hiddenScroll = 0.0
+                core.applyContentShift(0.0)
+                core.pocketView.alpha = 0.0
+                core.musicIslandView?.isHidden = true
+                core.balancePillView?.isHidden = true
+                core.headerPattern?.isHidden = true
+
+                let title = environment.strings.Settings_Title
+                let titleColor = theme.list.itemPrimaryTextColor
+                self.bubblesLargeTitle.text = title
+                self.bubblesLargeTitle.textColor = titleColor
+                self.bubblesLargeTitle.frame = CGRect(x: bandMinX + 16.0, y: environment.statusBarHeight + 60.0, width: max(0.0, bandWidth - 32.0), height: 46.0)
+                self.bubblesBarTitle.text = title
+                self.bubblesBarTitle.textColor = titleColor
+                let titleSize = self.bubblesBarTitle.sizeThatFits(CGSize(width: bandWidth, height: 44.0))
+                transition.setFrame(view: self.bubblesBarTitle, frame: CGRect(x: bandMinX + floor((bandWidth - titleSize.width) * 0.5), y: floor(rowCenterY - titleSize.height * 0.5), width: ceil(titleSize.width), height: ceil(titleSize.height)))
+
+                let stackFrame = CGRect(x: bandMinX + ProfileHeaderMetrics.cardHorizontalInset, y: self.bubblesLargeTitle.frame.maxY + 8.0, width: cardWidth, height: stackHeight)
+                self.sectionStackView.isHidden = stackHeight <= 0.0
+                transition.setFrame(view: self.sectionStackView, frame: stackFrame)
+                self.sectionStackView.update(background: { cardBackground(stackFrame.minY, $0) }, colors: cardColors, transition: transition)
+                contentHeight = max(availableSize.height, stackFrame.maxY + ProfileHeaderMetrics.contentBottomSpacing + environment.safeInsets.bottom)
+                self.removeEditViews()
+            } else if let snapshot = core.snapshot {
+                core.musicIslandView?.isHidden = false
+                core.balancePillView?.isHidden = false
                 core.isOverPhoto = profilePhotoIsOver(expand: core.motion.value(.expand))
                 let hasPhoto = component.data?.peer?.smallProfileImage != nil
                 // The bar's keys in the title's row: QR on the left, Search and Edit on the right (Q §3).
@@ -392,6 +447,10 @@ final class SettingsScreenComponent: Component {
             transition.setFrame(view: self.bottomEdgeEffectView, frame: bottomEdgeFrame)
             self.bottomEdgeEffectView.update(content: pageGradient.flatMap { UIColor($0.bottom) } ?? pageColor, rect: bottomEdgeFrame, edge: .bottom, edgeSize: bottomEdgeFrame.height, transition: transition)
             self.bottomEdgeEffectView.isHidden = self.isEditing || bottomEdgeHeight <= 0.0
+            let topEdgeFrame = CGRect(x: 0.0, y: 0.0, width: availableSize.width, height: environment.navigationHeight + 14.0)
+            transition.setFrame(view: self.bubblesTopEdgeView, frame: topEdgeFrame)
+            self.bubblesTopEdgeView.update(content: pageColor, blur: true, alpha: 0.85, rect: topEdgeFrame, edge: .top, edgeSize: min(40.0, topEdgeFrame.height), transition: transition)
+            self.bubblesUpdateTop()
             if self.isSwitchingLook && !transition.animation.isImmediate {
                 self.controller?.fadeAppearance(to: self.barGlass, duration: SettingsScreenComponent.View.lookSwitchDuration, readaptsGlass: true)
             } else {
@@ -423,6 +482,23 @@ final class SettingsScreenComponent: Component {
                 self.updateSearch(search: search, layout: layout, navigationHeight: environment.navigationHeight, presentationData: component.presentationData, transition: transition)
             }
             return availableSize
+        }
+
+        /// Bubbles: the small title and the edge behind the bar's keys, as far as the page has scrolled. Both are fixed to the
+        /// screen, outside the scroller, so a flight's baked motion does not move them.
+        private func bubblesUpdateTop() {
+            let offset = self.core.pageScroller.offset
+            let isShown = !self.isEditing && !self.pageCoreIsSearching
+            self.bubblesTopEdgeView.alpha = isShown ? max(0.0, min(1.0, offset / 16.0)) : 0.0
+            self.bubblesBarTitle.alpha = isShown ? max(0.0, min(1.0, (offset - 34.0) / 14.0)) : 0.0
+        }
+
+        /// Bubbles: the header's badge while it is laid out, else the account card's name.
+        var bubblesAccountNameView: UIView? {
+            if self.isEditing, let badgeView = self.core.headerView.badgeView {
+                return badgeView
+            }
+            return (self.rowContents["myProfile"] as? BubblesAccountCardContent)?.titleView
         }
 
         /// The search's hosts and the search's own layout (as the profile's `updateSearch`): the field where the bar's row
@@ -645,6 +721,7 @@ final class SettingsScreenComponent: Component {
 
         func pageCoreWillApplyScroll() {
             self.updateHeaderColorLook()
+            self.bubblesUpdateTop()
         }
 
         /// The photo started to open or close: the header turns to the look over it in one switch with the colours' fade.

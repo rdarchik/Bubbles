@@ -79,6 +79,7 @@ swift_library(
         "//submodules/TelegramUI/Components/AgentConnectScreen",
         "//submodules/AsyncDisplayKit",
         "//submodules/AvatarNode",
+        "//submodules/LocalizedPeerData",
         "//submodules/CalendarMessageScreen",
         "//submodules/ChatInterfaceState",
         "//submodules/ChatPresentationInterfaceState",

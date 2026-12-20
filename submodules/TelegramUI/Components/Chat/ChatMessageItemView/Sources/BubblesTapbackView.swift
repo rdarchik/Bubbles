@@ -6,11 +6,18 @@ import ContextUI
 import AccountContext
 import TextFormat
 import EmojiTextAttachmentView
+import AsyncDisplayKit
+import WallpaperBackgroundNode
 
 /// Bubbles: the Messages tapback — a small bubble of reaction emoji riding on a message's top corner, ringed in the
-/// chat's background, with a two-dot tail towards the message.
+/// chat's background, with a two-dot tail towards the message. Over a wallpaper it is frosted like the incoming bubbles
+/// (the wallpaper's own blurred portal, cut to the tapback's shape) and has no ring.
 final class BubblesTapbackView: UIView {
     let containerView: ContextExtractedContentContainingView
+    private let frostedView = UIView()
+    private let frostedMask = CAShapeLayer()
+    private let frostedTintView = UIView()
+    private var frostedBackground: WallpaperBubbleBackgroundNode?
     private let ringView = UIView()
     private let fillView = UIView()
     private let tailRingViews: [UIView] = [UIView(), UIView()]
@@ -40,6 +47,11 @@ final class BubblesTapbackView: UIView {
 
         self.addSubview(self.containerView)
         let content = self.containerView.contentView
+        self.frostedView.isUserInteractionEnabled = false
+        self.frostedView.isHidden = true
+        self.frostedView.layer.mask = self.frostedMask
+        self.frostedView.addSubview(self.frostedTintView)
+        content.addSubview(self.frostedView)
         for view in self.tailRingViews {
             content.addSubview(view)
         }
@@ -98,8 +110,25 @@ final class BubblesTapbackView: UIView {
         }
     }
 
-    /// Lays the tapback out and returns its size, tail included.
-    func update(context: AccountContext, reactions: [MessageReaction], fillColor: UIColor, strokeColor: UIColor, textColor: UIColor, incoming: Bool) -> CGSize {
+    /// Takes or drops the wallpaper's blurred background; false when the wallpaper has none, and the tapback is solid.
+    func updateFrosted(backgroundNode: WallpaperBackgroundNode?) -> Bool {
+        guard let backgroundNode, backgroundNode.hasBubbleBackground(for: .incoming) else {
+            if let frostedBackground = self.frostedBackground {
+                self.frostedBackground = nil
+                frostedBackground.view.removeFromSuperview()
+            }
+            return false
+        }
+        if self.frostedBackground == nil, let frostedBackground = backgroundNode.makeBubbleBackground(for: .incoming) {
+            self.frostedBackground = frostedBackground
+            self.frostedView.insertSubview(frostedBackground.view, at: 0)
+        }
+        return self.frostedBackground != nil
+    }
+
+    /// Lays the tapback out and returns its size, tail included. `frostedTint` colours the frosted background
+    /// (`updateFrosted`), or is nil for a solid tapback in `fillColor`.
+    func update(context: AccountContext, reactions: [MessageReaction], fillColor: UIColor, frostedTint: UIColor?, strokeColor: UIColor, textColor: UIColor, incoming: Bool) -> CGSize {
         let sorted = reactions.sorted(by: { lhs, rhs in
             if lhs.isSelected != rhs.isSelected {
                 return lhs.isSelected
@@ -230,6 +259,33 @@ final class BubblesTapbackView: UIView {
             self.tailRingViews[i].frame = fillFrame.insetBy(dx: -ring, dy: -ring)
             self.tailRingViews[i].layer.cornerRadius = d / 2.0 + ring
             self.tailRingViews[i].backgroundColor = strokeColor
+        }
+
+        let isFrosted = frostedTint != nil
+        self.frostedView.isHidden = !isFrosted
+        self.ringView.isHidden = isFrosted
+        for view in self.tailRingViews + self.tailFillViews {
+            view.isHidden = isFrosted
+        }
+        if let frostedTint {
+            self.fillView.backgroundColor = .clear
+            let frostedFrame = CGRect(origin: .zero, size: size).insetBy(dx: -tailBig, dy: -tailBig)
+            let bounds = CGRect(origin: .zero, size: frostedFrame.size)
+            self.frostedView.frame = frostedFrame
+            self.frostedTintView.frame = bounds
+            self.frostedTintView.backgroundColor = frostedTint
+            self.frostedBackground?.frame = bounds
+            let path = CGMutablePath()
+            path.addPath(UIBezierPath(roundedRect: pillFrame, cornerRadius: height / 2.0).cgPath)
+            for view in self.tailFillViews {
+                path.addEllipse(in: view.frame)
+            }
+            var offset = CGAffineTransform(translationX: -frostedFrame.minX, y: -frostedFrame.minY)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.frostedMask.frame = bounds
+            self.frostedMask.path = path.copy(using: &offset)
+            CATransaction.commit()
         }
         return size
     }

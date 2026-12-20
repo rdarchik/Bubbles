@@ -603,10 +603,11 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
     /// Today's (`invokeDisplayPremiumIntro`): the status picker, anchored at the header's badge (the Settings row's
     /// destination and outside callers).
     public func openEmojiStatusSetup() {
-        guard let pageView = self.pageView, let badgeView = pageView.core.headerView.badgeView else {
+        // Bubbles: the header's badge is there only while editing; else the account card's name.
+        guard let pageView = self.pageView, let sourceView = pageView.bubblesAccountNameView else {
             return
         }
-        self.openEmojiStatusPicker(sourceView: badgeView)
+        self.openEmojiStatusPicker(sourceView: sourceView)
     }
 
     /// Today's: edit mode with the birthday's picker open.

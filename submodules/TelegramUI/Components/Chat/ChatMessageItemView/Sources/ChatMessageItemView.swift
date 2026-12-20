@@ -929,7 +929,16 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             fillColor = theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0xe9e9eb)
             textColor = theme.chat.message.incoming.primaryTextColor
         }
-        let size = view.update(context: item.context, reactions: reactions, fillColor: fillColor, strokeColor: theme.list.plainBackgroundColor, textColor: textColor, incoming: incoming)
+        // Over a wallpaper the tapback is frosted like the bubbles; on a plain coloured background its ring is that colour.
+        var frostedTint: UIColor?
+        if view.updateFrosted(backgroundNode: item.controllerInteraction.presentationContext.backgroundNode) {
+            frostedTint = isSelected ? fillColor.withAlphaComponent(0.75) : .clear
+        }
+        var strokeColor = theme.list.plainBackgroundColor
+        if case let .color(color) = item.presentationData.theme.wallpaper {
+            strokeColor = UIColor(rgb: color)
+        }
+        let size = view.update(context: item.context, reactions: reactions, fillColor: fillColor, frostedTint: frostedTint, strokeColor: strokeColor, textColor: textColor, incoming: incoming)
         var x: CGFloat
         // Off the corner away from the tail, outside the bubble: only the small tail dot touches its edge.
         let edgeOverlap: CGFloat = 0.0

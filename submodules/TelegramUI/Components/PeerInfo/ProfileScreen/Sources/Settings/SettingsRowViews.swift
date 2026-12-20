@@ -14,6 +14,7 @@ import SettingsModel
 import WalletContext
 import NewsFeedSupport
 import DeviceAccess
+import LocalizedPeerData
 
 /// What a Settings row's tap does (today's `PeerInfoInteraction` calls from `PeerInfoSettingsItems.swift`).
 enum SettingsRowAction {
@@ -166,7 +167,17 @@ enum SettingsRowBuilder {
                     let titleBadge = settingsBot.isNew ? ProfileDisclosureRowContent.TitleBadge(text: strings.Settings_New, color: theme.list.itemAccentColor) : nil
                     cardRows.append(ProfileScreenComponent.disclosureRow(id: id, icon: botIcons[bot.peer.id] ?? UIImage(), title: bot.shortName, value: .none, titleBadge: titleBadge, rowsContext: c, contents: &contents))
                 case .myProfile:
-                    cardRows.append(disclosure("myProfile", icon: PresentationResourcesSettings.myProfile, title: strings.Settings_MyProfile, destination: .profile))
+                    // Bubbles: the account's card (the header's and this row's stand-in), opening the profile as the row did.
+                    guard let peer = data.peer else {
+                        continue
+                    }
+                    let id = "myProfile"
+                    let content = (contents[id] as? BubblesAccountCardContent) ?? BubblesAccountCardContent()
+                    contents[id] = content
+                    let statusText = SettingsScreenComponent.View.statusText(context: context, peer: peer)
+                    content.state = BubblesAccountCardContent.State(context: context, presentationData: presentationData, peer: peer, subtitle: statusText.isEmpty ? strings.Settings_MyProfile : statusText)
+                    actions[id] = .open(.profile)
+                    cardRows.append(ProfileInfoCardView.Row(id: id, label: "", value: NSAttributedString(), hasTap: true, hasMenu: false, accessibilityLabel: peer.displayTitle(strings: strings, displayOrder: presentationData.nameDisplayOrder), custom: content))
                 case let .wallet(showsBalance):
                     let value: ProfileDisclosureRowContent.Value
                     if showsBalance, let balance = data.globalSettings?.walletBalance {

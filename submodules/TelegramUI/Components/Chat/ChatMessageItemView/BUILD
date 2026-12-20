@@ -28,6 +28,7 @@ swift_library(
         "//submodules/UrlEscaping",
         "//submodules/TelegramUI/Components/EmojiTextAttachmentView",
         "//submodules/PhotoResources",
+        "//submodules/WallpaperBackgroundNode",
         "//submodules/TelegramUI/Components/TextNodeWithEntities",
     ],
     visibility = [

@@ -4357,6 +4357,12 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 // Messages-style avatars (`bubbles.compactGroupAvatars`): the avatar stands on the bubble's bottom, not on the row's (labels under the bubble lengthen it).
                 let bubblesGapUnderBubble = layoutSize.height - bubblesReceiptBubbleFrame.maxY
                 selfReference.value?.bubblesUpdateAvatarLift(item.presentationData.chatBubbleCorners.bubbleMode && UserDefaults.standard.bool(forKey: "bubbles.compactGroupAvatars") ? bubblesGapUnderBubble : 0.0)
+                // Only now: the callback looks for the tapback, which a message's first reaction has just created above.
+                if let strongSelf = selfReference.value, let (_, f) = strongSelf.awaitingAppliedReaction {
+                    strongSelf.awaitingAppliedReaction = nil
+                    
+                    f()
+                }
             }
             return ChatMessageBubbleItemNode.applyLayout(selfReference: selfReference, animation, synchronousLoads,
                 inputParams: (item, params, mergedTop, mergedBottom, dateHeaderAtBottom),
@@ -6689,12 +6695,6 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         strongSelf.updateSearchTextHighlightState()
         
         strongSelf.updateVisibility(isScroll: false)
-        
-        if let (_, f) = strongSelf.awaitingAppliedReaction {
-            strongSelf.awaitingAppliedReaction = nil
-            
-            f()
-        }
     }
     
     override public func updateAccessibilityData(_ accessibilityData: ChatMessageAccessibilityData) {

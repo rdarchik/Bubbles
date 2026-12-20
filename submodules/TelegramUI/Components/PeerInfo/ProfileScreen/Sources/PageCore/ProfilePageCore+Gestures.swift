@@ -91,7 +91,8 @@ extension ProfilePageCore {
         self.pageScroller.bouncesAtEnd = endsWithItsContent
         // The edit page has no pull: its top overscrolls and bounces as a `UIScrollView`'s (the header rides the page in
         // its rest pose there). Elsewhere the pull's stretch owns the top, and a search or the loan holds it.
-        let topOverscrolls = self.isEditing
+        // Bubbles: so does a page without the header (Settings, whose account card is a row).
+        let topOverscrolls = self.isEditing || (self.headerView.restGeometry == nil && !self.isSearching && !self.isLentToExpansion)
         self.pageScroller.bouncesAtTop = topOverscrolls
         if self.isPullAllowed {
             let offset = self.pageScroller.offset

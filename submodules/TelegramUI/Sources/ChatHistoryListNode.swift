@@ -5309,6 +5309,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             return []
         }
         var visibleNewIncomingReactionMessageIds: [MessageId] = []
+        var bubblesPoppedTapback = false
         self.forEachVisibleItemNode { itemNode in
             guard let itemNode = itemNode as? ChatMessageItemView, let item = itemNode.item, let reactionsAttribute = item.content.firstMessage.reactionsAttribute, messageIds.contains(item.content.firstMessage.id) else {
                 return
@@ -5333,6 +5334,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             if itemNode.bubblesHasTapback {
                 let _ = (updatedReaction, updateReactionPeer, updatedReactionIsLarge, chatDisplayNode)
                 itemNode.bubblesPopTapback()
+                bubblesPoppedTapback = true
                 return
             }
             
@@ -5415,6 +5417,9 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
                     }
                 )
             }
+        }
+        if bubblesPoppedTapback, self.context.sharedContext.currentInAppNotificationSettings.with({ $0 }).playSounds {
+            serviceSoundManager.playTapbackSound(incoming: true)
         }
         return visibleNewIncomingReactionMessageIds
     }
