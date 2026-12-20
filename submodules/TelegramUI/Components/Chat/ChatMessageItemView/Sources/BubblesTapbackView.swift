@@ -9,15 +9,15 @@ import EmojiTextAttachmentView
 import AsyncDisplayKit
 import WallpaperBackgroundNode
 
-/// Bubbles: the Messages tapback — a small bubble of reaction emoji riding on a message's top corner, ringed in the
-/// chat's background, with a two-dot tail towards the message. Over a wallpaper it is frosted like the incoming bubbles
-/// (the wallpaper's own blurred portal, cut to the tapback's shape) and has no ring.
+/// Bubbles: the Messages tapback — a small bubble of reaction emoji riding on a message's top corner, a circle for one
+/// reaction, with a two-dot tail towards the message and no ring. It is solid: your own reaction in your bubbles' colour,
+/// someone else's in Messages' gray.
 final class BubblesTapbackView: UIView {
     let containerView: ContextExtractedContentContainingView
     private let frostedView = UIView()
     private let frostedMask = CAShapeLayer()
     private let frostedTintView = UIView()
-    private var frostedBackground: WallpaperBubbleBackgroundNode?
+    private var frostedBackground: UIVisualEffectView?
     private let ringView = UIView()
     private let fillView = UIView()
     private let tailRingViews: [UIView] = [UIView(), UIView()]
@@ -39,6 +39,8 @@ final class BubblesTapbackView: UIView {
 
     static let height: CGFloat = 32.0
     static let tailWidth: CGFloat = 8.0
+    /// How far the tapback comes down over the bubble's corner, as in Messages.
+    static let bubbleOverlap: CGFloat = 8.0
     private static let ring: CGFloat = 2.5
 
     override init(frame: CGRect) {
@@ -110,20 +112,26 @@ final class BubblesTapbackView: UIView {
         }
     }
 
-    /// Takes or drops the wallpaper's blurred background; false when the wallpaper has none, and the tapback is solid.
-    func updateFrosted(backgroundNode: WallpaperBackgroundNode?) -> Bool {
-        guard let backgroundNode, backgroundNode.hasBubbleBackground(for: .incoming) else {
+    /// Over a wallpaper the tapback is a system material blurring what is behind it (the wallpaper's own portal can come
+    /// up empty, and black, in some chats); false on a plain background, where the tapback is solid.
+    func updateFrosted(hasWallpaper: Bool, isDark: Bool) -> Bool {
+        guard hasWallpaper else {
             if let frostedBackground = self.frostedBackground {
                 self.frostedBackground = nil
-                frostedBackground.view.removeFromSuperview()
+                frostedBackground.removeFromSuperview()
             }
             return false
         }
-        if self.frostedBackground == nil, let frostedBackground = backgroundNode.makeBubbleBackground(for: .incoming) {
+        let effect = UIBlurEffect(style: isDark ? .systemThinMaterialDark : .systemThinMaterialLight)
+        if let frostedBackground = self.frostedBackground {
+            frostedBackground.effect = effect
+        } else {
+            let frostedBackground = UIVisualEffectView(effect: effect)
+            frostedBackground.isUserInteractionEnabled = false
             self.frostedBackground = frostedBackground
-            self.frostedView.insertSubview(frostedBackground.view, at: 0)
+            self.frostedView.insertSubview(frostedBackground, at: 0)
         }
-        return self.frostedBackground != nil
+        return true
     }
 
     /// Lays the tapback out and returns its size, tail included. `frostedTint` colours the frosted background
@@ -224,7 +232,13 @@ final class BubblesTapbackView: UIView {
         let textSize = CGSize(width: rowWidth, height: rowHeight)
 
         let height = BubblesTapbackView.height
-        let pillWidth = max(height + 8.0, ceil(textSize.width) + 20.0)
+        // One reaction is a circle, as in Messages; more, or a count, make a pill.
+        let pillWidth: CGFloat
+        if frames.count == 1 && countSize.width.isZero {
+            pillWidth = height
+        } else {
+            pillWidth = max(height + 8.0, ceil(textSize.width) + 20.0)
+        }
         let ring = BubblesTapbackView.ring
         let tailBig: CGFloat = BubblesTapbackView.tailWidth
         let tailSmall: CGFloat = 4.0
@@ -261,10 +275,14 @@ final class BubblesTapbackView: UIView {
             self.tailRingViews[i].backgroundColor = strokeColor
         }
 
+        // No ring around it: on a plain background it is just its fill.
         let isFrosted = frostedTint != nil
         self.frostedView.isHidden = !isFrosted
-        self.ringView.isHidden = isFrosted
-        for view in self.tailRingViews + self.tailFillViews {
+        self.ringView.isHidden = true
+        for view in self.tailRingViews {
+            view.isHidden = true
+        }
+        for view in self.tailFillViews {
             view.isHidden = isFrosted
         }
         if let frostedTint {

@@ -13,6 +13,7 @@ import UndoUI
 import WallpaperBackgroundNode
 import ChatMessageDateAndStatusNode
 import ChatMessageItemView
+import ChatMessageItem
 
 /// Bubbles: "Snapshot", a picture of selected messages (AyuGram's message shots). The messages are laid out again off
 /// screen, as chat items, the way Telegram renders a message for a story (`DrawingMessageRenderer`), so a snapshot can
@@ -107,8 +108,15 @@ final class BubblesMessageSnapshotRenderer {
         let padding: CGFloat = 10.0
         let params = ListViewItemLayoutParams(width: width, leftInset: 0.0, rightInset: 0.0, availableHeight: 10000.0)
 
+        // The bubbles draw through the wallpaper (an outgoing bubble over a wallpaper is cut out of its image and filled
+        // from it), so the items get the wallpaper even when the snapshot leaves it out: it then stays in, invisible.
+        let wallpaperNode = createWallpaperBackgroundNode(context: self.context, forChatDisplay: true, useSharedAnimationPhase: false)
+        wallpaperNode.displaysAsynchronously = false
+        wallpaperNode.update(wallpaper: wallpaper, animated: false)
+        wallpaperNode.updateBubbleTheme(bubbleTheme: theme, bubbleCorners: presentationData.chatBubbleCorners)
+
         let items: [ListViewItem] = ordered.map { group in
-            return self.context.sharedContext.makeChatMessagePreviewItem(context: self.context, messages: group, theme: theme, strings: presentationData.strings, wallpaper: wallpaper, fontSize: presentationData.chatFontSize, chatBubbleCorners: presentationData.chatBubbleCorners, dateTimeFormat: presentationData.dateTimeFormat, nameOrder: presentationData.nameDisplayOrder, forcedResourceStatus: nil, tapMessage: nil, clickThroughMessage: nil, backgroundNode: nil, availableReactions: nil, accountPeer: nil, isCentered: false, isPreview: false, isStandalone: false, rank: nil, rankRole: nil, isGiftMessageComposerPreview: false, activateGiftMessageInput: nil, requestUpdate: nil)
+            return self.context.sharedContext.makeChatMessagePreviewItem(context: self.context, messages: group, theme: theme, strings: presentationData.strings, wallpaper: wallpaper, fontSize: presentationData.chatFontSize, chatBubbleCorners: presentationData.chatBubbleCorners, dateTimeFormat: presentationData.dateTimeFormat, nameOrder: presentationData.nameDisplayOrder, forcedResourceStatus: nil, tapMessage: nil, clickThroughMessage: nil, backgroundNode: wallpaperNode, availableReactions: nil, accountPeer: nil, isCentered: false, isPreview: false, isStandalone: false, rank: nil, rankRole: nil, isGiftMessageComposerPreview: false, activateGiftMessageInput: nil, requestUpdate: nil)
         }
 
         let containerNode = ASDisplayNode()
@@ -118,6 +126,10 @@ final class BubblesMessageSnapshotRenderer {
 
         var itemNodes: [ListViewItemNode] = []
         var y: CGFloat = padding
+        bubblesSnapshotNamesInPrivateChats = true
+        defer {
+            bubblesSnapshotNamesInPrivateChats = false
+        }
         for i in 0 ..< items.count {
             var itemNode: ListViewItemNode?
             let neighbors = ListViewItemNeighbors(previous: i == 0 ? nil : items[i - 1].neighborDescriptor, next: i == items.count - 1 ? nil : items[i + 1].neighborDescriptor)
@@ -165,17 +177,9 @@ final class BubblesMessageSnapshotRenderer {
         rootView.isUserInteractionEnabled = false
         rootView.backgroundColor = .clear
 
-        var wallpaperNode: WallpaperBackgroundNode?
-        if options.showBackground {
-            let node = createWallpaperBackgroundNode(context: self.context, forChatDisplay: true, useSharedAnimationPhase: false)
-            node.displaysAsynchronously = false
-            node.update(wallpaper: wallpaper, animated: false)
-            node.updateBubbleTheme(bubbleTheme: theme, bubbleCorners: presentationData.chatBubbleCorners)
-            node.frame = CGRect(origin: CGPoint(), size: size)
-            node.updateLayout(size: size, displayMode: .aspectFill, transition: .immediate)
-            rootView.addSubview(node.view)
-            wallpaperNode = node
-        }
+        wallpaperNode.frame = CGRect(origin: CGPoint(), size: size)
+        wallpaperNode.updateLayout(size: size, displayMode: .aspectFill, transition: .immediate)
+        rootView.addSubview(wallpaperNode.view)
         containerNode.frame = CGRect(origin: CGPoint(), size: size)
         rootView.addSubview(containerNode.view)
         for itemNode in itemNodes {
@@ -184,7 +188,10 @@ final class BubblesMessageSnapshotRenderer {
         }
         hostView.addSubview(rootView)
         self.rootView = rootView
-        let _ = wallpaperNode
+        if !options.showBackground {
+            // Out of the picture, but still the source the bubbles draw from.
+            wallpaperNode.view.layer.opacity = 0.0
+        }
 
         if options.showTime {
             // Bubbles shows a message's time on a swipe left (Messages): the snapshot shows every one so.
@@ -212,6 +219,7 @@ final class BubblesMessageSnapshotRenderer {
             guard let self, self.renderId == renderId, let rootView = self.rootView else {
                 return
             }
+            let _ = wallpaperNode
             let format = UIGraphicsImageRendererFormat()
             format.scale = 3.0
             format.opaque = options.showBackground

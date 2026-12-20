@@ -1987,7 +1987,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     // Without bubbles every incoming run is headed by its author, in a chat with a person too.
                     displayAuthorInfo = chatMessageBubblelessHeadsRow(isMergedWithPrevious: mergedTop.merged, isChannelPostWithoutProfiles: isBubblelessChannelPost, chatPeerId: peerId) && allowAuthor && effectiveAuthor != nil
                 } else {
-                    displayAuthorInfo = !mergedTop.merged && allowAuthor && peerId.isGroupOrChannel && effectiveAuthor != nil
+                    displayAuthorInfo = !mergedTop.merged && allowAuthor && (peerId.isGroupOrChannel || bubblesSnapshotNamesInPrivateChats) && effectiveAuthor != nil
                 }
                 if let forwardInfo = firstMessage.forwardInfo, forwardInfo.psaType != nil {
                     displayAuthorInfo = false
@@ -2022,7 +2022,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                         ignoreNameHiding = true
                     }
                     
-                    displayAuthorInfo = !mergedTop.merged && allowAuthor && peerId.isGroupOrChannel && effectiveAuthor != nil
+                    displayAuthorInfo = !mergedTop.merged && allowAuthor && (peerId.isGroupOrChannel || bubblesSnapshotNamesInPrivateChats) && effectiveAuthor != nil
                     if let forwardInfo = firstMessage.forwardInfo, forwardInfo.psaType != nil {
                         displayAuthorInfo = false
                     }

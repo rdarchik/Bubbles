@@ -923,17 +923,17 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         let fillColor: UIColor
         let textColor: UIColor
         if isSelected {
+            // Your own reaction is in your bubbles' colour, as in Messages (a theme's accent can be black).
             fillColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
-            textColor = theme.chat.message.outgoing.primaryTextColor
+            textColor = .white
         } else {
-            fillColor = theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0xe9e9eb)
+            // Messages' tapback gray: a theme's bubble colour over a wallpaper can be a faint tint that turns black when solid.
+            fillColor = theme.overallDarkAppearance ? UIColor(rgb: 0x3a3a3c) : UIColor(rgb: 0xe9e9eb)
             textColor = theme.chat.message.incoming.primaryTextColor
         }
-        // Over a wallpaper the tapback is frosted like the bubbles; on a plain coloured background its ring is that colour.
-        var frostedTint: UIColor?
-        if view.updateFrosted(backgroundNode: item.controllerInteraction.presentationContext.backgroundNode) {
-            frostedTint = isSelected ? fillColor.withAlphaComponent(0.75) : .clear
-        }
+        // Solid, as in Messages: a frosted backdrop cut to the tapback's shape came out black in some chats.
+        let frostedTint: UIColor? = nil
+        let _ = view.updateFrosted(hasWallpaper: false, isDark: theme.overallDarkAppearance)
         var strokeColor = theme.list.plainBackgroundColor
         if case let .color(color) = item.presentationData.theme.wallpaper {
             strokeColor = UIColor(rgb: color)
@@ -952,7 +952,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         if containerWidth > 0.0 {
             x = max(4.0, min(x, containerWidth - size.width - 4.0))
         }
-        let frame = CGRect(origin: CGPoint(x: x, y: anchorFrame.minY - BubblesTapbackView.height + 3.0), size: size)
+        let frame = CGRect(origin: CGPoint(x: x, y: anchorFrame.minY - BubblesTapbackView.height + BubblesTapbackView.bubbleOverlap), size: size)
         if isNew {
             view.frame = frame
         } else {

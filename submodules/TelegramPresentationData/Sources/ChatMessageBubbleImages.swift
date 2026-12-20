@@ -28,6 +28,25 @@ public func messageSingleBubbleLikeImage(fillColor: UIColor, strokeColor: UIColo
 
 private let minRadiusForFullTailCorner: CGFloat = 14.0
 
+/// Bubbles: a bubble with the Messages tail at its bottom right, in the image's coordinates: the body is a `diameter`
+/// square, the tail comes out of its right edge 11 pt above the bottom, sweeps down to a tip 4 pt past it and curls
+/// back into the bottom edge 16 pt in.
+private func bubblesMessagesTailPath(diameter d: CGFloat, topLeftRadius: CGFloat, topRightRadius: CGFloat, bottomLeftRadius: CGFloat) -> CGPath {
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: 0.0, y: topLeftRadius))
+    path.addArc(tangent1End: CGPoint(x: 0.0, y: 0.0), tangent2End: CGPoint(x: topLeftRadius, y: 0.0), radius: topLeftRadius)
+    path.addLine(to: CGPoint(x: d - topRightRadius, y: 0.0))
+    path.addArc(tangent1End: CGPoint(x: d, y: 0.0), tangent2End: CGPoint(x: d, y: topRightRadius), radius: topRightRadius)
+    path.addLine(to: CGPoint(x: d, y: d - 11.0))
+    path.addCurve(to: CGPoint(x: d + 4.0, y: d), control1: CGPoint(x: d, y: d - 1.0), control2: CGPoint(x: d + 4.0, y: d))
+    path.addCurve(to: CGPoint(x: d - 7.0, y: d - 4.0), control1: CGPoint(x: d, y: d + 0.5), control2: CGPoint(x: d - 4.0, y: d - 1.0))
+    path.addCurve(to: CGPoint(x: d - 16.0, y: d), control1: CGPoint(x: d - 12.0, y: d), control2: CGPoint(x: d - 16.0, y: d))
+    path.addLine(to: CGPoint(x: bottomLeftRadius, y: d))
+    path.addArc(tangent1End: CGPoint(x: 0.0, y: d), tangent2End: CGPoint(x: 0.0, y: d - bottomLeftRadius), radius: bottomLeftRadius)
+    path.closeSubpath()
+    return path
+}
+
 func mediaBubbleCornerImage(incoming: Bool, radius: CGFloat, inset: CGFloat) -> UIImage {
     let imageSize = CGSize(width: radius + 7.0, height: 8.0)
     let fixedMainDiameter: CGFloat = 33.0
@@ -150,8 +169,6 @@ public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloa
     let fixedMainDiameter = min(35.0, max(33.0, maxCornerRadius * 2.0, minCornerRadius * 2.0))
     let maxCornerRadius = min(maxCornerRadius, fixedMainDiameter / 2.0)
     let minCornerRadius = min(minCornerRadius, fixedMainDiameter / 2.0)
-    // The tail is laid out for a 33 pt image and keeps its place at the bottom right corner.
-    let tailOffset = fixedMainDiameter - 33.0
     
     let topLeftRadius: CGFloat
     let topRightRadius: CGFloat
@@ -214,8 +231,6 @@ public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloa
     
     let rawSize = imageSize
     
-    let bottomEllipse = CGRect(origin: CGPoint(x: 24.0 + tailOffset, y: 16.0 + tailOffset), size: CGSize(width: 27.0, height: 17.0))
-    let topEllipse = CGRect(origin: CGPoint(x: 33.0 + tailOffset, y: 14.0 + tailOffset), size: CGSize(width: 23.0, height: 21.0))
     
     let formContext = DrawingContext(size: imageSize)!
     formContext.withFlippedContext { context in
@@ -224,30 +239,21 @@ public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloa
         
         context.setFillColor(UIColor.black.cgColor)
         
-        context.move(to: CGPoint(x: 0.0, y: topLeftRadius))
-        context.addArc(tangent1End: CGPoint(x: 0.0, y: 0.0), tangent2End: CGPoint(x: topLeftRadius, y: 0.0), radius: topLeftRadius)
-        context.addLine(to: CGPoint(x: fixedMainDiameter - topRightRadius, y: 0.0))
-        context.addArc(tangent1End: CGPoint(x: fixedMainDiameter, y: 0.0), tangent2End: CGPoint(x: fixedMainDiameter, y: topRightRadius), radius: topRightRadius)
-        context.addLine(to: CGPoint(x: fixedMainDiameter, y: fixedMainDiameter - bottomRightRadius))
-        context.addArc(tangent1End: CGPoint(x: fixedMainDiameter, y: fixedMainDiameter), tangent2End: CGPoint(x: fixedMainDiameter - bottomRightRadius, y: fixedMainDiameter), radius: bottomRightRadius)
-        context.addLine(to: CGPoint(x: bottomLeftRadius, y: fixedMainDiameter))
-        context.addArc(tangent1End: CGPoint(x: 0.0, y: fixedMainDiameter), tangent2End: CGPoint(x: 0.0, y: fixedMainDiameter - bottomLeftRadius), radius: bottomLeftRadius)
-        context.addLine(to: CGPoint(x: 0.0, y: topLeftRadius))
-        context.fillPath()
-        
         if drawTail {
-            if maxCornerRadius >= minRadiusForFullTailCorner {
-                context.move(to: CGPoint(x: bottomEllipse.minX, y: bottomEllipse.midY))
-                context.addQuadCurve(to: CGPoint(x: bottomEllipse.midX, y: bottomEllipse.maxY), control: CGPoint(x: bottomEllipse.minX, y: bottomEllipse.maxY))
-                context.addQuadCurve(to: CGPoint(x: bottomEllipse.maxX, y: bottomEllipse.midY), control: CGPoint(x: bottomEllipse.maxX, y: bottomEllipse.maxY))
-                context.fillPath()
-            } else {
-                context.fill(CGRect(origin: CGPoint(x: bottomEllipse.minX - 2.0, y: bottomEllipse.midY), size: CGSize(width: bottomEllipse.width + 2.0, height: bottomEllipse.height / 2.0)))
-            }
-            context.fill(CGRect(origin: CGPoint(x: fixedMainDiameter / 2.0, y: floor(fixedMainDiameter / 2.0)), size: CGSize(width: fixedMainDiameter / 2.0, height: ceil(bottomEllipse.midY) - floor(fixedMainDiameter / 2.0))))
-            context.setFillColor(UIColor.clear.cgColor)
-            context.setBlendMode(.copy)
-            context.fillEllipse(in: topEllipse)
+            // Bubbles: the Messages tail, one outline with the bubble.
+            context.addPath(bubblesMessagesTailPath(diameter: fixedMainDiameter, topLeftRadius: topLeftRadius, topRightRadius: topRightRadius, bottomLeftRadius: bottomLeftRadius))
+            context.fillPath()
+        } else {
+            context.move(to: CGPoint(x: 0.0, y: topLeftRadius))
+            context.addArc(tangent1End: CGPoint(x: 0.0, y: 0.0), tangent2End: CGPoint(x: topLeftRadius, y: 0.0), radius: topLeftRadius)
+            context.addLine(to: CGPoint(x: fixedMainDiameter - topRightRadius, y: 0.0))
+            context.addArc(tangent1End: CGPoint(x: fixedMainDiameter, y: 0.0), tangent2End: CGPoint(x: fixedMainDiameter, y: topRightRadius), radius: topRightRadius)
+            context.addLine(to: CGPoint(x: fixedMainDiameter, y: fixedMainDiameter - bottomRightRadius))
+            context.addArc(tangent1End: CGPoint(x: fixedMainDiameter, y: fixedMainDiameter), tangent2End: CGPoint(x: fixedMainDiameter - bottomRightRadius, y: fixedMainDiameter), radius: bottomRightRadius)
+            context.addLine(to: CGPoint(x: bottomLeftRadius, y: fixedMainDiameter))
+            context.addArc(tangent1End: CGPoint(x: 0.0, y: fixedMainDiameter), tangent2End: CGPoint(x: 0.0, y: fixedMainDiameter - bottomLeftRadius), radius: bottomLeftRadius)
+            context.addLine(to: CGPoint(x: 0.0, y: topLeftRadius))
+            context.fillPath()
         }
     }
     let formImage = formContext.generateImage()!
@@ -277,91 +283,20 @@ public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloa
         }
         context.setLineWidth(borderWidth)
         
-        context.move(to: CGPoint(x: -borderOffset, y: topLeftRadius + borderOffset))
-        context.addArc(tangent1End: CGPoint(x: -borderOffset, y: -borderOffset), tangent2End: CGPoint(x: topLeftRadius + borderOffset, y: -borderOffset), radius: topLeftRadius + borderOffset * 2.0)
-        context.addLine(to: CGPoint(x: fixedMainDiameter - topRightRadius - borderOffset, y: -borderOffset))
-        context.addArc(tangent1End: CGPoint(x: fixedMainDiameter + borderOffset, y: -borderOffset), tangent2End: CGPoint(x: fixedMainDiameter + borderOffset, y: topRightRadius + borderOffset), radius: topRightRadius + borderOffset * 2.0)
-        context.addLine(to: CGPoint(x: fixedMainDiameter + borderOffset, y: fixedMainDiameter - bottomRightRadius - borderOffset))
-        context.addArc(tangent1End: CGPoint(x: fixedMainDiameter + borderOffset, y: fixedMainDiameter + borderOffset), tangent2End: CGPoint(x: fixedMainDiameter - bottomRightRadius - borderOffset, y: fixedMainDiameter + borderOffset), radius: bottomRightRadius + borderOffset * 2.0)
-        context.addLine(to: CGPoint(x: bottomLeftRadius + borderOffset, y: fixedMainDiameter + borderOffset))
-        context.addArc(tangent1End: CGPoint(x: -borderOffset, y: fixedMainDiameter + borderOffset), tangent2End: CGPoint(x: -borderOffset, y: fixedMainDiameter - bottomLeftRadius - borderOffset), radius: bottomLeftRadius + borderOffset * 2.0)
-        context.closePath()
-        context.strokePath()
-        
         if drawTail {
-            let outlineBottomEllipse = bottomEllipse.insetBy(dx: -borderOffset, dy: -borderOffset)
-            let outlineInnerTopEllipse = topEllipse.insetBy(dx: borderOffset, dy: borderOffset)
-            
-            context.setBlendMode(.copy)
-            context.setFillColor(UIColor.clear.cgColor)
-            
-            if maxCornerRadius >= minRadiusForFullTailCorner {
-                context.move(to: CGPoint(x: bottomEllipse.minX, y: bottomEllipse.midY))
-                context.addQuadCurve(to: CGPoint(x: bottomEllipse.midX, y: bottomEllipse.maxY), control: CGPoint(x: bottomEllipse.minX, y: bottomEllipse.maxY))
-                context.addQuadCurve(to: CGPoint(x: bottomEllipse.maxX, y: bottomEllipse.midY), control: CGPoint(x: bottomEllipse.maxX, y: bottomEllipse.maxY))
-                context.fillPath()
-            } else {
-                context.fill(CGRect(origin: CGPoint(x: bottomEllipse.minX - 2.0, y: floor(bottomEllipse.midY)), size: CGSize(width: bottomEllipse.width + 2.0, height: ceil(bottomEllipse.height / 2.0))))
-            }
-            context.fill(CGRect(origin: CGPoint(x: floor(fixedMainDiameter / 2.0), y: fixedMainDiameter / 2.0), size: CGSize(width: fixedMainDiameter / 2.0 + borderWidth, height: ceil(bottomEllipse.midY) - floor(fixedMainDiameter / 2.0))))
-            
-            context.setBlendMode(.normal)
-            context.move(to: CGPoint(x: fixedMainDiameter + borderOffset, y: fixedMainDiameter / 2.0))
-            context.addLine(to: CGPoint(x: fixedMainDiameter + borderOffset, y: outlineBottomEllipse.midY))
+            context.addPath(bubblesMessagesTailPath(diameter: fixedMainDiameter, topLeftRadius: topLeftRadius, topRightRadius: topRightRadius, bottomLeftRadius: bottomLeftRadius))
             context.strokePath()
-            
-            let bubbleTailContext = DrawingContext(size: imageSize)!
-            bubbleTailContext.withFlippedContext { context in
-                context.clear(CGRect(origin: CGPoint(), size: rawSize))
-                context.translateBy(x: additionalInset + strokeInset, y: additionalInset + strokeInset)
-                
-                context.setStrokeColor(UIColor.black.cgColor)
-                context.setLineWidth(borderWidth)
-                
-                if maxCornerRadius >= minRadiusForFullTailCorner {
-                    context.move(to: CGPoint(x: outlineBottomEllipse.minX, y: outlineBottomEllipse.midY))
-                    context.addQuadCurve(to: CGPoint(x: outlineBottomEllipse.midX, y: outlineBottomEllipse.maxY), control: CGPoint(x: outlineBottomEllipse.minX, y: outlineBottomEllipse.maxY))
-                    context.addQuadCurve(to: CGPoint(x: outlineBottomEllipse.maxX, y: outlineBottomEllipse.midY), control: CGPoint(x: outlineBottomEllipse.maxX, y: outlineBottomEllipse.maxY))
-                } else {
-                    context.move(to: CGPoint(x: outlineBottomEllipse.minX - 2.0, y: outlineBottomEllipse.maxY))
-                    context.addLine(to: CGPoint(x: outlineBottomEllipse.minX, y: outlineBottomEllipse.maxY))
-                    context.addLine(to: CGPoint(x: outlineBottomEllipse.maxX, y: outlineBottomEllipse.maxY))
-                }
-                context.strokePath()
-                context.setFillColor(UIColor.clear.cgColor)
-                context.setBlendMode(.copy)
-                context.fillEllipse(in: outlineInnerTopEllipse)
-                
-                context.move(to: CGPoint(x: 0.0, y: topLeftRadius))
-                context.addArc(tangent1End: CGPoint(x: 0.0, y: 0.0), tangent2End: CGPoint(x: topLeftRadius, y: 0.0), radius: topLeftRadius)
-                context.addLine(to: CGPoint(x: fixedMainDiameter - topRightRadius, y: 0.0))
-                context.addArc(tangent1End: CGPoint(x: fixedMainDiameter, y: 0.0), tangent2End: CGPoint(x: fixedMainDiameter, y: topRightRadius), radius: topRightRadius)
-                context.addLine(to: CGPoint(x: fixedMainDiameter, y: fixedMainDiameter - bottomRightRadius))
-                context.addArc(tangent1End: CGPoint(x: fixedMainDiameter, y: fixedMainDiameter), tangent2End: CGPoint(x: fixedMainDiameter - bottomRightRadius, y: fixedMainDiameter), radius: bottomRightRadius)
-                context.addLine(to: CGPoint(x: bottomLeftRadius, y: fixedMainDiameter))
-                context.addArc(tangent1End: CGPoint(x: 0.0, y: fixedMainDiameter), tangent2End: CGPoint(x: 0.0, y: fixedMainDiameter - bottomLeftRadius), radius: bottomLeftRadius)
-                context.addLine(to: CGPoint(x: 0.0, y: topLeftRadius))
-                context.fillPath()
-                
-                let bottomEllipseMask = generateImage(bottomEllipse.insetBy(dx: -1.0, dy: -1.0).size, contextGenerator: { size, context in
-                    context.clear(CGRect(origin: CGPoint(), size: size))
-                    context.setFillColor(UIColor.black.cgColor)
-                    if maxCornerRadius >= minRadiusForFullTailCorner {
-                        context.fillEllipse(in: CGRect(origin: CGPoint(x: 1.0 - borderOffset, y: 1.0 - borderOffset), size: CGSize(width: outlineBottomEllipse.width, height: outlineBottomEllipse.height)))
-                    } else {
-                        context.fill(CGRect(origin: CGPoint(x: 1.0 - borderOffset, y: 1.0 - borderOffset), size: CGSize(width: outlineBottomEllipse.width, height: outlineBottomEllipse.height)))
-                    }
-                    context.clear(CGRect(origin: CGPoint(), size: CGSize(width: size.width, height: size.height / 2.0)))
-                })!
-                
-                context.clip(to: bottomEllipse.insetBy(dx: -1.0, dy: -1.0), mask: bottomEllipseMask.cgImage!)
-                context.strokeEllipse(in: outlineInnerTopEllipse)
-                context.resetClip()
-            }
-            
-            context.translateBy(x: -(additionalInset + strokeInset), y: -(additionalInset + strokeInset))
-            context.draw(bubbleTailContext.generateImage()!.cgImage!, in: CGRect(origin: CGPoint(), size: rawSize))
-            context.translateBy(x: additionalInset + strokeInset, y: additionalInset + strokeInset)
+        } else {
+            context.move(to: CGPoint(x: -borderOffset, y: topLeftRadius + borderOffset))
+            context.addArc(tangent1End: CGPoint(x: -borderOffset, y: -borderOffset), tangent2End: CGPoint(x: topLeftRadius + borderOffset, y: -borderOffset), radius: topLeftRadius + borderOffset * 2.0)
+            context.addLine(to: CGPoint(x: fixedMainDiameter - topRightRadius - borderOffset, y: -borderOffset))
+            context.addArc(tangent1End: CGPoint(x: fixedMainDiameter + borderOffset, y: -borderOffset), tangent2End: CGPoint(x: fixedMainDiameter + borderOffset, y: topRightRadius + borderOffset), radius: topRightRadius + borderOffset * 2.0)
+            context.addLine(to: CGPoint(x: fixedMainDiameter + borderOffset, y: fixedMainDiameter - bottomRightRadius - borderOffset))
+            context.addArc(tangent1End: CGPoint(x: fixedMainDiameter + borderOffset, y: fixedMainDiameter + borderOffset), tangent2End: CGPoint(x: fixedMainDiameter - bottomRightRadius - borderOffset, y: fixedMainDiameter + borderOffset), radius: bottomRightRadius + borderOffset * 2.0)
+            context.addLine(to: CGPoint(x: bottomLeftRadius + borderOffset, y: fixedMainDiameter + borderOffset))
+            context.addArc(tangent1End: CGPoint(x: -borderOffset, y: fixedMainDiameter + borderOffset), tangent2End: CGPoint(x: -borderOffset, y: fixedMainDiameter - bottomLeftRadius - borderOffset), radius: bottomLeftRadius + borderOffset * 2.0)
+            context.closePath()
+            context.strokePath()
         }
     }
     let outlineImage = generateImage(outlineContext.size, contextGenerator: { size, context in
