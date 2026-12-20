@@ -78,22 +78,16 @@ public class ChatReplyCountItem: ListViewItem, ChatHistoryItemWithHeaders {
 public class ChatReplyCountItemNode: ListViewItemNode {
     public var item: ChatReplyCountItem?
     private let labelNode: TextNode
-    private var backgroundNode: WallpaperBubbleBackgroundNode?
-    private let backgroundColorNode: ASDisplayNode
-    // Bubble mode off: the label sits on a glass capsule (an image of it) instead of the wallpaper's plate.
+    // Bubble mode off: the label sits on a glass capsule (an image of it).
     private var glassPillView: StaticGlassBackgroundView?
     
     private var theme: ChatPresentationThemeData?
     
     private let layoutConstants = ChatMessageItemLayoutConstants.default
 
-    private var absoluteRect: (CGRect, CGSize)?
-    
     public init() {
         self.labelNode = TextNode()
         self.labelNode.isUserInteractionEnabled = false
-
-        self.backgroundColorNode = ASDisplayNode()
         
         super.init(layerBacked: false, rotated: true)
 
@@ -139,7 +133,9 @@ public class ChatReplyCountItemNode: ListViewItemNode {
             }
             
             let isBubbleless = !item.presentationData.chatBubbleCorners.bubbleMode
-            let textColor = isBubbleless ? item.presentationData.theme.theme.list.itemPrimaryTextColor : serviceMessageColorComponents(theme: item.presentationData.theme.theme, wallpaper: item.presentationData.theme.wallpaper).primaryText
+            // Bubbles: with bubbles the label stands on the wallpaper, without a plate.
+            let plainTextStyle = BubblesServiceTextStyle(wallpaper: item.presentationData.theme.wallpaper)
+            let textColor = isBubbleless ? item.presentationData.theme.theme.list.itemPrimaryTextColor : plainTextStyle.color
             
             let attributedString = NSAttributedString(string: text, font: Font.regular(13.0), textColor: textColor)
             
@@ -175,36 +171,13 @@ public class ChatReplyCountItemNode: ListViewItemNode {
                     
                     let _ = apply()
 
-                    if strongSelf.backgroundNode == nil {
-                        if let backgroundNode = item.controllerInteraction.presentationContext.backgroundNode?.makeBubbleBackground(for: .free) {
-                            strongSelf.backgroundNode = backgroundNode
-                            //backgroundNode.addSubnode(strongSelf.backgroundColorNode)
-                            strongSelf.insertSubnode(backgroundNode, at: 0)
-                        }
-                    }
-                    
                     let labelFrame = CGRect(origin: CGPoint(x: floor((params.width - backgroundSize.width) / 2.0) + 8.0, y: floorToScreenPixels((backgroundSize.height - labelLayout.size.height) / 2.0) - 1.0), size: labelLayout.size)
                     strongSelf.labelNode.frame = labelFrame
 
-                    strongSelf.backgroundColorNode.backgroundColor = selectDateFillStaticColor(theme: item.presentationData.theme.theme, wallpaper: item.presentationData.theme.wallpaper)
-
                     let baseBackgroundFrame = CGRect(origin: CGPoint(x: labelFrame.minX - 6.0, y: labelFrame.minY - 2.0), size: CGSize(width: labelFrame.width + 6.0 * 2.0, height: labelFrame.height + 2.0 * 2.0))
 
-                    if let backgroundNode = strongSelf.backgroundNode {
-                        backgroundNode.frame = baseBackgroundFrame
-
-                        backgroundNode.clipsToBounds = true
-                        backgroundNode.cornerRadius = baseBackgroundFrame.height / 2.0
-
-                        if let (rect, size) = strongSelf.absoluteRect {
-                            strongSelf.updateAbsoluteRect(rect, within: size)
-                        }
-                    }
-
-                    strongSelf.backgroundColorNode.frame = CGRect(origin: CGPoint(), size: baseBackgroundFrame.size)
-                    
-                    strongSelf.backgroundNode?.isHidden = isBubbleless
                     if isBubbleless {
+                        BubblesServiceTextStyle.removeShadow(from: strongSelf.labelNode.layer)
                         let glassPillView: StaticGlassBackgroundView
                         if let current = strongSelf.glassPillView {
                             glassPillView = current
@@ -216,21 +189,16 @@ public class ChatReplyCountItemNode: ListViewItemNode {
                         }
                         glassPillView.frame = baseBackgroundFrame
                         glassPillView.update(size: baseBackgroundFrame.size, cornerRadius: baseBackgroundFrame.height * 0.5, isDark: item.presentationData.theme.theme.overallDarkAppearance, tint: .panel)
-                    } else if let glassPillView = strongSelf.glassPillView {
-                        strongSelf.glassPillView = nil
-                        glassPillView.removeFromSuperview()
+                    } else {
+                        plainTextStyle.applyShadow(to: strongSelf.labelNode.layer)
+                        if let glassPillView = strongSelf.glassPillView {
+                            strongSelf.glassPillView = nil
+                            glassPillView.removeFromSuperview()
+                        }
                     }
                 }
             })
         }
-    }
-
-    override public func updateAbsoluteRect(_ rect: CGRect, within containerSize: CGSize) {
-        var rect = rect
-        rect.origin.y = containerSize.height - rect.maxY + self.insets.top
-        
-        self.absoluteRect = (rect, containerSize)
-
     }
 
     override public func headers() -> [ListViewItemHeader]? {

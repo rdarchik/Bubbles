@@ -36,7 +36,7 @@ public class ChatMessageActionBubbleContentNode: ChatMessageBubbleContentNode {
     public let labelNode: TextNodeWithEntities
     private var dustNode: InvisibleInkDustNode?
     public var backgroundNode: WallpaperBubbleBackgroundNode?
-    /// Whether the plate is hidden because the message has no bubble (bubble mode off).
+    /// Whether the plate is hidden: the text stands on the chat's background. Only a suggested post's panel keeps one.
     private var hidesPlateWithoutBubbles = false
     public var backgroundColorNode: ASDisplayNode
     public let backgroundMaskNode: ASImageNode
@@ -110,7 +110,7 @@ public class ChatMessageActionBubbleContentNode: ChatMessageBubbleContentNode {
     
     override public func willUpdateIsExtractedToContextPreview(_ value: Bool) {
         super.willUpdateIsExtractedToContextPreview(value)
-        // Without bubbles its plate is hidden on the page; it comes back while the message is lifted.
+        // Its plate is hidden on the page; it comes back while the message is lifted.
         if self.hidesPlateWithoutBubbles {
             self.backgroundNode?.isHidden = !value
         }
@@ -265,6 +265,16 @@ public class ChatMessageActionBubbleContentNode: ChatMessageBubbleContentNode {
                 var textAlignment: NSTextAlignment = .center
                 
                 let primaryTextColor = serviceMessageColorComponents(theme: item.presentationData.theme.theme, wallpaper: item.presentationData.theme.wallpaper).primaryText
+                
+                // Bubbles: no plate under the text, so its colour follows the wallpaper. The panel of a suggested post keeps
+                // its plate, and without bubbles the text is on the plain page already.
+                var plainTextStyle: BubblesServiceTextStyle?
+                if suggestedPost == nil && item.presentationData.chatBubbleCorners.bubbleMode {
+                    let style = BubblesServiceTextStyle(wallpaper: item.presentationData.theme.wallpaper)
+                    plainTextStyle = style
+                    updatedAttributedString = updatedAttributedString.flatMap { style.applied(to: $0, replacing: primaryTextColor) }
+                    leadingIcon = leadingIcon.flatMap { generateTintedImage(image: $0, color: style.color) }
+                }
                 
                 if let suggestedPost {
                     textAlignment = .left
@@ -736,10 +746,16 @@ public class ChatMessageActionBubbleContentNode: ChatMessageBubbleContentNode {
                             }
                             
                             animation.animator.updateFrame(layer: strongSelf.labelNode.textNode.layer, frame: labelFrame, completion: nil)
+                            if let plainTextStyle {
+                                plainTextStyle.applyShadow(to: strongSelf.labelNode.textNode.layer)
+                            } else {
+                                BubblesServiceTextStyle.removeShadow(from: strongSelf.labelNode.textNode.layer)
+                            }
+                            
                             strongSelf.backgroundColorNode.backgroundColor = selectDateFillStaticColor(theme: item.presentationData.theme.theme, wallpaper: item.presentationData.theme.wallpaper)
 
                             if !labelLayout.spoilers.isEmpty {
-                                let dustColor = serviceMessageColorComponents(theme: item.presentationData.theme.theme, wallpaper: item.presentationData.theme.wallpaper).primaryText
+                                let dustColor = plainTextStyle?.color ?? primaryTextColor
                                 
                                 let dustNode: InvisibleInkDustNode
                                 if let current = strongSelf.dustNode {
@@ -868,8 +884,7 @@ public class ChatMessageActionBubbleContentNode: ChatMessageBubbleContentNode {
 
                                 animation.animator.updateFrame(layer: strongSelf.backgroundColorNode.layer, frame: CGRect(origin: CGPoint(), size: image.size), completion: nil)
                                 
-                                if item.bubbleStyle == .bubblelessService {
-                                    // Without bubbles service text stands on the plain page, without a plate.
+                                if item.bubbleStyle == .bubblelessService || plainTextStyle != nil {
                                     strongSelf.hidesPlateWithoutBubbles = true
                                     strongSelf.backgroundNode?.isHidden = true
                                 } else if strongSelf.hidesPlateWithoutBubbles {

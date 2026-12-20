@@ -6,12 +6,11 @@ import Display
 import SwiftSignalKit
 import TelegramPresentationData
 import AccountContext
-import WallpaperBackgroundNode
 import ChatControllerInteraction
 import ChatMessageItem
 import ChatMessageItemCommon
 
-private let titleFont = UIFont.systemFont(ofSize: 13.0)
+private let titleFont = UIFont.systemFont(ofSize: 13.0, weight: .medium)
 
 public class ChatUnreadItem: ListViewItem, ChatHistoryItemWithHeaders {
     public let index: EngineMessage.Index
@@ -80,28 +79,16 @@ public class ChatUnreadItem: ListViewItem, ChatHistoryItemWithHeaders {
 
 public class ChatUnreadItemNode: ListViewItemNode {
     public var item: ChatUnreadItem?
-    public let backgroundNode: ASImageNode
     public let labelNode: TextNode
     
     public let activateArea: AccessibilityAreaNode
     
-    private var wallpaperBackgroundNode: WallpaperBackgroundNode?
-    private var backgroundContent: WallpaperBubbleBackgroundNode?
-    
     /// Without bubbles (bubble mode off): no strip, just the gray label with a row of down chevrons on each side.
     private var bubblelessDecorations: (leading: UIImageView, trailing: UIImageView)?
-    
-    private var absolutePosition: (CGRect, CGSize)?
-    
-    private var theme: ChatPresentationThemeData?
     
     private let layoutConstants = ChatMessageItemLayoutConstants.default
     
     public init() {
-        self.backgroundNode = ASImageNode()
-        self.backgroundNode.isLayerBacked = true
-        self.backgroundNode.displayWithoutProcessing = true
-        
         self.labelNode = TextNode()
         self.labelNode.isUserInteractionEnabled = false
         
@@ -109,8 +96,6 @@ public class ChatUnreadItemNode: ListViewItemNode {
         self.activateArea.accessibilityTraits = .staticText
         
         super.init(layerBacked: false, rotated: true)
-        
-        self.addSubnode(self.backgroundNode)
         
         self.addSubnode(self.labelNode)
         
@@ -145,16 +130,12 @@ public class ChatUnreadItemNode: ListViewItemNode {
     public func asyncLayout() -> (_ item: ChatUnreadItem, _ params: ListViewItemLayoutParams, _ dateAtBottom: Bool) -> (ListViewItemNodeLayout, (ListViewItemUpdateAnimation) -> Void) {
         let labelLayout = TextNode.asyncLayout(self.labelNode)
         let layoutConstants = self.layoutConstants
-        let currentTheme = self.theme
         
         return { [weak self] item, params, dateAtBottom in
-            var updatedBackgroundImage: UIImage?
-            if currentTheme != item.presentationData.theme {
-                updatedBackgroundImage = PresentationResourcesChat.chatUnreadBarBackgroundImage(item.presentationData.theme.theme)
-            }
-            
             let isBubbleless = !item.presentationData.chatBubbleCorners.bubbleMode
-            let textColor = isBubbleless ? item.presentationData.theme.theme.chat.serviceMessage.dateTextColor.withoutWallpaper : item.presentationData.theme.theme.chat.serviceMessage.unreadBarTextColor
+            // Bubbles: no strip with bubbles either, the label alone in a colour that reads on the wallpaper.
+            let plainTextStyle = BubblesServiceTextStyle(wallpaper: item.presentationData.theme.wallpaper)
+            let textColor = isBubbleless ? item.presentationData.theme.theme.chat.serviceMessage.dateTextColor.withoutWallpaper : plainTextStyle.color
             
             let string = item.presentationData.strings.Conversation_UnreadMessages
             let (size, apply) = labelLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: string, font: titleFont, textColor: textColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: params.width - params.leftInset - params.rightInset, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
@@ -164,48 +145,18 @@ public class ChatUnreadItemNode: ListViewItemNode {
             return (ListViewItemNodeLayout(contentSize: CGSize(width: params.width, height: 25.0), insets: UIEdgeInsets(top: 6.0 + (dateAtBottom ? layoutConstants.timestampHeaderHeight : 0.0), left: 0.0, bottom: 5.0, right: 0.0)), { animation in
                 if let strongSelf = self {
                     strongSelf.item = item
-                    strongSelf.theme = item.presentationData.theme
-                    
-                    if let updatedBackgroundImage = updatedBackgroundImage {
-                        strongSelf.backgroundNode.image = updatedBackgroundImage
-                    }
                     
                     let _ = apply()
                     
                     strongSelf.activateArea.frame = CGRect(origin: CGPoint(x: params.leftInset, y: 0.0), size: backgroundSize)
                     strongSelf.activateArea.accessibilityLabel = string
                     
-                    strongSelf.backgroundNode.frame = CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: backgroundSize)
-                    
                     let labelFrame = CGRect(origin: CGPoint(x: params.leftInset + floorToScreenPixels((backgroundSize.width - params.leftInset - params.rightInset - size.size.width) / 2.0), y: floorToScreenPixels((backgroundSize.height - size.size.height) / 2.0)), size: size.size)
                     animation.animator.updatePosition(layer: strongSelf.labelNode.layer, position: labelFrame.center, completion: nil)
                     strongSelf.labelNode.bounds = CGRect(origin: CGPoint(), size: labelFrame.size)
                     
-                    if item.controllerInteraction.presentationContext.backgroundNode?.hasExtraBubbleBackground() == true {
-                        if strongSelf.backgroundContent == nil, let backgroundContent = item.controllerInteraction.presentationContext.backgroundNode?.makeBubbleBackground(for: .free) {
-                            backgroundContent.clipsToBounds = true
-
-                            strongSelf.backgroundContent = backgroundContent
-                            strongSelf.insertSubnode(backgroundContent, at: 0)
-                        }
-                    } else {
-                        strongSelf.backgroundContent?.removeFromSupernode()
-                        strongSelf.backgroundContent = nil
-                    }
-                    
-                    if let backgroundContent = strongSelf.backgroundContent {
-                        strongSelf.backgroundNode.isHidden = true
-                        backgroundContent.frame = strongSelf.backgroundNode.frame
-                        if let (rect, containerSize) = strongSelf.absolutePosition {
-                            strongSelf.updateAbsoluteRect(rect, within: containerSize)
-                        }
-                    } else {
-                        strongSelf.backgroundNode.isHidden = false
-                    }
-                    
                     if isBubbleless {
-                        strongSelf.backgroundNode.isHidden = true
-                        strongSelf.backgroundContent?.isHidden = true
+                        BubblesServiceTextStyle.removeShadow(from: strongSelf.labelNode.layer)
                         
                         let decorations: (leading: UIImageView, trailing: UIImageView)
                         if let current = strongSelf.bubblelessDecorations {
@@ -224,22 +175,17 @@ public class ChatUnreadItemNode: ListViewItemNode {
                         let decorationY = floorToScreenPixels(labelFrame.midY - decorationSize.height * 0.5)
                         animation.animator.updateFrame(layer: decorations.leading.layer, frame: CGRect(origin: CGPoint(x: labelFrame.minX - chatBubblelessSeparatorSpacing - decorationSize.width, y: decorationY), size: decorationSize), completion: nil)
                         animation.animator.updateFrame(layer: decorations.trailing.layer, frame: CGRect(origin: CGPoint(x: labelFrame.maxX + chatBubblelessSeparatorSpacing, y: decorationY), size: decorationSize), completion: nil)
-                    } else if let decorations = strongSelf.bubblelessDecorations {
-                        // Back in bubbles: undo what the bubble-free layout changed, and nothing else.
-                        strongSelf.bubblelessDecorations = nil
-                        decorations.leading.removeFromSuperview()
-                        decorations.trailing.removeFromSuperview()
-                        strongSelf.backgroundContent?.isHidden = false
+                    } else {
+                        plainTextStyle.applyShadow(to: strongSelf.labelNode.layer)
+                        if let decorations = strongSelf.bubblelessDecorations {
+                            strongSelf.bubblelessDecorations = nil
+                            decorations.leading.removeFromSuperview()
+                            decorations.trailing.removeFromSuperview()
+                        }
                     }
                 }
             })
         }
-    }
-    
-    override public func updateAbsoluteRect(_ rect: CGRect, within containerSize: CGSize) {
-        super.updateAbsoluteRect(rect, within: containerSize)
-        
-        self.absolutePosition = (rect, containerSize)
     }
     
     override public func headers() -> [ListViewItemHeader]? {
