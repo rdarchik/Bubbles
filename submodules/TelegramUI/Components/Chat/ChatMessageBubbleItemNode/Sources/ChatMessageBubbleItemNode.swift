@@ -117,6 +117,17 @@ private struct BubbleItemAttributes {
 private let bubbleNameAboveGap: CGFloat = 2.0
 private let bubbleNameAboveTextInset: CGFloat = 5.0
 
+private func bubblesApplyNameShadow(to layer: CALayer, isOn: Bool) {
+    if isOn {
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOffset = CGSize(width: 0.0, height: 0.5)
+        layer.shadowRadius = 2.5
+        layer.shadowOpacity = 0.55
+    } else if layer.shadowOpacity != 0.0 {
+        layer.shadowOpacity = 0.0
+    }
+}
+
 private final class ChatMessageBubbleClippingNode: ASDisplayNode {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let result = self.view.hitTest(point, with: event)
@@ -2926,8 +2937,27 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             }
         }
         
+        // Bubbles, with bubbles: in a group the sender's name stands above the bubble, as in Messages, in its own
+        // colour; the bubble starts under it and is as wide as its content. When the name is all the header holds the
+        // bubble lays out as one without a header, so media at its top keeps its rounded corners.
+        let namesAboveBubbleBase = BubblesTabSettings.namesAboveBubbles && item.presentationData.chatBubbleCorners.bubbleMode && !bubbleStyle.isBubbleless && incoming && !isSidePanelOpen && authorNameString != nil
+        var bubbleNameAboveAlone = namesAboveBubbleBase && displayHeader && firstMessage.forwardInfo == nil && !isSummarized && !displayEphemeralBadge
+        if firstMessage.media.contains(where: { $0 is TelegramMediaStory }) {
+            bubbleNameAboveAlone = false
+        }
+        if bubblesReply == nil && (replyMessage != nil || replyForward != nil || replyStory != nil || replyIsLoading) {
+            bubbleNameAboveAlone = false
+        }
+        if case .peer = item.chatLocation, let channel = item.message.peers[item.message.id.peerId] as? TelegramChannel, channel.isForumOrMonoForum {
+            bubbleNameAboveAlone = false
+        }
+        let namesAboveBubble = namesAboveBubbleBase && (mosaicRange == nil || bubbleNameAboveAlone)
+        if !namesAboveBubble {
+            bubbleNameAboveAlone = false
+        }
+        
         let firstNodeTopPosition: ChatMessageBubbleRelativePosition
-        if displayHeader {
+        if displayHeader && !bubbleNameAboveAlone {
             firstNodeTopPosition = .Neighbour(false, .header, .default)
         } else {
             firstNodeTopPosition = .None(topNodeMergeStatus)
@@ -3080,10 +3110,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         var hasTitleAvatar = false
         var hasTitleTopicNavigation = false
         
-        // Bubbles, with bubbles: in a group the sender's name stands above the bubble, as in Messages, in its own
-        // colour; the bubble starts under it and is as wide as its content. Media-first bubbles keep the name inside.
-        let namesAboveBubble = item.presentationData.chatBubbleCorners.bubbleMode && !bubbleStyle.isBubbleless && incoming && !isSidePanelOpen && authorNameString != nil && mosaicRange == nil
         var bubbleNameAboveInset: CGFloat?
+        // The room a tapback needs is kept between the name and the bubble, so the tapback rides the bubble's corner
+        // under the name.
+        var bubbleNameAboveHoldsTapback = false
         
         if displayHeader {
             let bubbleWidthInsets: CGFloat = mosaicRange == nil ? layoutConstants.text.bubbleInsets.left + layoutConstants.text.bubbleInsets.right : 0.0
@@ -3301,8 +3331,15 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                         bubblelessHeaderRankOffset = credibilityIconWidth + 5.0
                     }
                     headerSize.height += nameNodeSizeApply.0.height
-                    bubbleNameAboveInset = layoutConstants.bubble.contentInsets.top + headerSize.height + bubbleNameAboveGap
-                    headerSize.height += bubbleNameAboveGap + bubbleNameAboveTextInset
+                    let tapbackRoom: CGFloat = bubbleStyle == .bubble && !bubblesTapbackReactions(item: item).isEmpty ? bubblesTapbackTopInset : 0.0
+                    bubbleNameAboveHoldsTapback = tapbackRoom > 0.0
+                    if bubbleNameAboveAlone {
+                        headerSize.height += bubbleNameAboveGap + tapbackRoom
+                        bubbleNameAboveInset = layoutConstants.bubble.contentInsets.top + headerSize.height
+                    } else {
+                        bubbleNameAboveInset = layoutConstants.bubble.contentInsets.top + headerSize.height + bubbleNameAboveGap + tapbackRoom
+                        headerSize.height += bubbleNameAboveGap + tapbackRoom + bubbleNameAboveTextInset
+                    }
                 } else {
                     headerSize.width = max(headerSize.width, nameLine.headerWidth(nameWidth: nameNodeSizeApply.0.width))
                     headerSize.height += nameNodeSizeApply.0.height
@@ -3449,7 +3486,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     headerSize.height -= 7.0
                 }
             } else {
-                if !headerSize.height.isZero {
+                if !headerSize.height.isZero && !bubbleNameAboveAlone {
                     headerSize.height -= 5.0
                 }
             }
@@ -3992,7 +4029,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 let mosaicIndex = i - mosaicRange.lowerBound
                 
                 if mosaicIndex == 0 && (i == 0 || (i == 1 && detachedContentNodesHeight > 0)) {
-                    if !headerSize.height.isZero {
+                    if !headerSize.height.isZero && !bubbleNameAboveAlone {
                         // Without bubbles an album starts where any media under the name does.
                         let headerSpacing: CGFloat = bubbleStyle.isBubbleless ? chatMessageBubblelessHeaderMediaSpacing : 7.0
                         contentNodesHeight += headerSpacing
@@ -4021,7 +4058,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             } else {
                 let contentProperties = contentPropertiesAndLayouts[i].3
                 
-                if (i == 0 || (i == 1 && detachedContentNodesHeight > 0)) && !headerSize.height.isZero {
+                if (i == 0 || (i == 1 && detachedContentNodesHeight > 0)) && !headerSize.height.isZero && !bubbleNameAboveAlone {
                     var headerSpacing = properties.headerSpacing
                     if bubbleStyle.isBubbleless && headerSpacing > 0.0 {
                         if bubbleStyle == .bubblelessCard {
@@ -4317,7 +4354,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         var bubblesTapback: [MessageReaction] = []
         if bubbleStyle == .bubble {
             bubblesTapback = bubblesTapbackReactions(item: item)
-            if !bubblesTapback.isEmpty {
+            if !bubblesTapback.isEmpty && !bubbleNameAboveHoldsTapback {
                 layoutInsets.top += bubblesReply != nil ? bubblesTapbackReplyInset : bubblesTapbackTopInset
             }
         }
@@ -4338,7 +4375,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             if contentNodePropertiesAndFinalize.first?.0.forceFullCorners ?? false {
                 updatedMergedTop = .semanticallyMerged
             }
-            if headerSize.height.isZero && contentNodePropertiesAndFinalize.first?.0.forceFullCorners ?? false {
+            if (headerSize.height.isZero || bubbleNameAboveAlone) && contentNodePropertiesAndFinalize.first?.0.forceFullCorners ?? false {
                 updatedMergedBottom = .none
             }
             if actionButtonsSizeAndApply != nil || reactionButtonsSizeAndApply != nil {
@@ -4349,16 +4386,11 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         let disablesComments = !hasInstantVideo
         
         let bubblesReceiptBubbleFrame = backgroundFrame.offsetBy(dx: 0.0, dy: layoutInsets.top)
-        // With the name above the bubble the tapback rides the bubble's corner, in the name's place, and the name goes up
-        // into the room kept for the tapback, as in Messages.
+        // With the name above the bubble the tapback rides the bubble's corner, under the name.
         var bubblesTapbackAnchorFrame = bubblesReceiptBubbleFrame
-        var bubblesTapbackNameLift: CGFloat = 0.0
         if let bubbleNameAboveInset, !hideBackground {
             bubblesTapbackAnchorFrame.origin.y += bubbleNameAboveInset
             bubblesTapbackAnchorFrame.size.height -= bubbleNameAboveInset
-            if !bubblesTapback.isEmpty {
-                bubblesTapbackNameLift = bubblesReply != nil ? bubblesTapbackReplyInset : bubblesTapbackTopInset
-            }
         }
         // The labels under the bubble go below its inline buttons and reaction buttons, not over them.
         var bubblesBelowBubbleFrame = bubblesReceiptBubbleFrame
@@ -4429,7 +4461,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 hasAvatar: hasAvatar,
                 viaWidth: viaWidth,
                 contentOrigin: contentOrigin.offsetBy(dx: 0.0, dy: layoutInsets.top),
-                nameNodeOriginY: layoutInsets.top + nameNodeOriginY + detachedContentNodesHeight + additionalTopHeight - bubblesTapbackNameLift,
+                nameNodeOriginY: layoutInsets.top + nameNodeOriginY + detachedContentNodesHeight + additionalTopHeight,
                 hasTitleAvatar: hasTitleAvatar,
                 hasTitleTopicNavigation: hasTitleTopicNavigation,
                 authorNameColor: authorNameColor,
@@ -4957,6 +4989,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             } else {
                 animation.animator.updateFrame(layer: nameNode.layer, frame: nameNodeFrame, completion: nil)
             }
+            // Above the bubble the name stands on the wallpaper: on a photo a soft shadow keeps it apart from it.
+            bubblesApplyNameShadow(to: nameNode.layer, isOn: bubbleNameAboveInset != nil && BubblesServiceTextStyle(wallpaper: item.presentationData.theme.wallpaper).hasShadow)
             
             strongSelf.applyBubblelessHeaderTime(bubblelessHeaderTime, nameNodeFrame: nameNodeFrame, animation: animation)
             if item.bubbleStyle.isBubbleless {
@@ -5232,6 +5266,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             
             if let rankBadgeNode = rankBadgeNodeSizeApply.1() {
                 strongSelf.rankBadgeNode = rankBadgeNode
+                bubblesApplyNameShadow(to: rankBadgeNode.layer, isOn: bubbleNameAboveInset != nil && BubblesServiceTextStyle(wallpaper: item.presentationData.theme.wallpaper).hasShadow)
                 var rankBadgeFrame = CGRect(origin: CGPoint(x: contentUpperRightCorner.x - layoutConstants.text.bubbleInsets.left - rightContentOffset - rankBadgeNodeSizeApply.0.width - 1.0 + UIScreenPixel, y: layoutConstants.bubble.contentInsets.top + nameNodeOriginY + 1.0 - UIScreenPixel), size: rankBadgeNodeSizeApply.0)
                 if let bubblelessHeaderRankOffset {
                     // Without a bubble the badge follows the name rather than standing in the bubble's corner.

@@ -61,6 +61,7 @@ enum BubblesSettingsToggle: Int32 {
     case formattingToolbar
     case compactGroupAvatars
     case springyBubbles
+    case namesAboveBubbles
     case hideBotBar
     case stickerButton
     case settingsHeader
@@ -119,6 +120,8 @@ enum BubblesSettingsToggle: Int32 {
             return BubblesTabSettings.compactGroupAvatars
         case .springyBubbles:
             return BubblesTabSettings.springyBubbles
+        case .namesAboveBubbles:
+            return BubblesTabSettings.namesAboveBubbles
         }
     }
 
@@ -176,6 +179,8 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTabSettings.compactGroupAvatars = value
         case .springyBubbles:
             BubblesTabSettings.springyBubbles = value
+        case .namesAboveBubbles:
+            BubblesTabSettings.namesAboveBubbles = value
         }
     }
 }
@@ -356,6 +361,7 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
     toggle(.chats, .formattingToolbar, bubblesL(lang, "Панель форматирования", "Панель форматування", "Formatting Bar"))
     toggle(.chats, .compactGroupAvatars, bubblesL(lang, "Аватарки как в Сообщениях", "Аватарки як у Повідомленнях", "Messages-Style Avatars"))
     toggle(.chats, .springyBubbles, bubblesL(lang, "Пружинящие пузыри", "Пружні бульбашки", "Springy Bubbles"))
+    toggle(.chats, .namesAboveBubbles, bubblesL(lang, "Имена над пузырями", "Імена над бульбашками", "Names Above Bubbles"))
     toggle(.chats, .hideBotBar, bubblesL(lang, "Плашка бота в чатах", "Плашка бота в чатах", "Bot Bar in Chats"))
     toggle(.chats, .stickerButton, bubblesL(lang, "Кнопка стикеров в поле", "Кнопка стікерів у полі", "Sticker Button in Field"))
     entries.append(.browser(next(), bubblesL(lang, "Открывать ссылки в", "Відкривати посилання в", "Open Links In")))

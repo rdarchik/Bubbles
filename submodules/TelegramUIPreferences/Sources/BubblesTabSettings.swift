@@ -201,6 +201,13 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.showMyCard", newValue) }
     }
 
+    /// In groups, with bubbles, the sender's name stands above the bubble, as in Messages, instead of inside it.
+    /// On by default.
+    public static var namesAboveBubbles: Bool {
+        get { return flag("bubbles.namesAboveBubbles", default: true) }
+        set { setFlag("bubbles.namesAboveBubbles", newValue) }
+    }
+
     /// Settings always open with the profile's header (the large photo with the gifts around it) instead of the account's
     /// card. Off by default: the header opens when the page is pulled down.
     public static var settingsProfileHeader: Bool {
