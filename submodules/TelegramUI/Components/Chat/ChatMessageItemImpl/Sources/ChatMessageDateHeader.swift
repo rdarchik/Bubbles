@@ -255,6 +255,9 @@ private final class ChatMessageDateContentNode: ASDisplayNode {
     private var isFlashing = true
     private var glassView: GlassBackgroundView?
     private var parkedLabelNode: TextNode?
+    /// Bubbles, with bubbles: in the history the date is text on the wallpaper, as in Messages; parked at the top over
+    /// the messages it gets its pill back. Whether the label is laid out for the pill.
+    private var bubbleLabelIsParked: Bool?
     
     init(presentationData: ChatPresentationData, controllerInteraction: ChatControllerInteraction?, localTimestamp: Int32, scheduled: Bool) {
         self.presentationData = presentationData
@@ -364,6 +367,7 @@ private final class ChatMessageDateContentNode: ASDisplayNode {
         if let parkedLabelNode = self.parkedLabelNode {
             self.layoutParkedLabel(parkedLabelNode)
         }
+        self.bubbleLabelIsParked = nil
         self.updateBubblelessIsland(transition: .immediate)
     }
     
@@ -381,6 +385,9 @@ private final class ChatMessageDateContentNode: ASDisplayNode {
     /// breaks) while its label fades. With bubbles this only restores what it changed.
     private func updateBubblelessIsland(transition: ComponentTransition) {
         guard !self.presentationData.chatBubbleCorners.bubbleMode else {
+            defer {
+                self.updateBubbleDateLook(transition: transition)
+            }
             if self.hasBubblelessState {
                 self.hasBubblelessState = false
                 self.backgroundNode.alpha = 1.0
@@ -426,6 +433,32 @@ private final class ChatMessageDateContentNode: ASDisplayNode {
         transition.setAlpha(view: self.labelNode.view, alpha: state.showsHistoryLabel ? 1.0 : 0.0)
         if let parkedLabelNode = self.parkedLabelNode {
             transition.setAlpha(view: parkedLabelNode.view, alpha: state.showsParkedLabel ? 1.0 : 0.0)
+        }
+    }
+    
+    /// With bubbles: the pill only while the date is parked over the messages; in the history the text stands on the
+    /// wallpaper in the service text's colour.
+    private func updateBubbleDateLook(transition: ComponentTransition) {
+        let isParked = chatMessageBubblelessDateIsParked(stickDistanceFactor: self.stickDistanceFactor)
+        let backgroundAlpha: CGFloat = isParked ? 1.0 : 0.0
+        transition.setAlpha(view: self.backgroundNode.view, alpha: backgroundAlpha)
+        if let backgroundContent = self.backgroundContent {
+            transition.setAlpha(view: backgroundContent.view, alpha: backgroundAlpha)
+        }
+        if self.bubbleLabelIsParked == isParked {
+            return
+        }
+        self.bubbleLabelIsParked = isParked
+        let plainStyle = BubblesServiceTextStyle(wallpaper: self.presentationData.theme.wallpaper)
+        let pillColor = bubbleVariableColor(variableColor: self.presentationData.theme.theme.chat.serviceMessage.dateTextColor, wallpaper: self.presentationData.theme.wallpaper)
+        let titleFont = Font.medium(min(18.0, floor(self.presentationData.fontSize.baseDisplaySize * 13.0 / 17.0)))
+        let attributedString = NSAttributedString(string: self.text, font: titleFont, textColor: isParked ? pillColor : plainStyle.color)
+        let (_, apply) = TextNode.asyncLayout(self.labelNode)(TextNodeLayoutArguments(attributedString: attributedString, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: 320.0, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+        let _ = apply()
+        if isParked {
+            BubblesServiceTextStyle.removeShadow(from: self.labelNode.layer)
+        } else {
+            plainStyle.applyShadow(to: self.labelNode.layer)
         }
     }
     
@@ -496,8 +529,12 @@ private final class ChatMessageDateContentNode: ASDisplayNode {
         self.stickBackgroundNode.alpha = factor
         let wasParked = chatMessageBubblelessDateIsParked(stickDistanceFactor: self.stickDistanceFactor)
         self.stickDistanceFactor = factor
-        if self.hasBubblelessState, wasParked != chatMessageBubblelessDateIsParked(stickDistanceFactor: factor) {
-            self.updateBubblelessIsland(transition: transition.isAnimated ? .easeInOut(duration: 0.25) : .immediate)
+        if wasParked != chatMessageBubblelessDateIsParked(stickDistanceFactor: factor) {
+            if self.hasBubblelessState {
+                self.updateBubblelessIsland(transition: transition.isAnimated ? .easeInOut(duration: 0.25) : .immediate)
+            } else if self.presentationData.chatBubbleCorners.bubbleMode {
+                self.updateBubbleDateLook(transition: transition.isAnimated ? .easeInOut(duration: 0.2) : .immediate)
+            }
         }
     }
 }
