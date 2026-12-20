@@ -52,7 +52,7 @@ enum SettingsRowBuilder {
         return balanceText(formatted, fontSize: fontSize, color: color, dateTimeFormat: dateTimeFormat)
     }
 
-    static func build(sections model: [(section: SettingsSection, rows: [SettingsRow])], data: PeerInfoScreenData, context: AccountContext, presentationData: PresentationData, rowsContext c: ProfileBotRowsContext, botIcons: [EnginePeer.Id: UIImage], openFaq: @escaping (String) -> Void, accountInteraction: (AccountRecordId) -> ProfileMemberRowContent.ItemInteraction?, contents: inout [String: ProfileInfoRowCustomContent]) -> SettingsCardRows {
+    static func build(sections model: [(section: SettingsSection, rows: [SettingsRow])], data: PeerInfoScreenData, context: AccountContext, presentationData: PresentationData, rowsContext c: ProfileBotRowsContext, botIcons: [EnginePeer.Id: UIImage], showsAccountCard: Bool, openFaq: @escaping (String) -> Void, accountInteraction: (AccountRecordId) -> ProfileMemberRowContent.ItemInteraction?, contents: inout [String: ProfileInfoRowCustomContent]) -> SettingsCardRows {
         let strings = presentationData.strings
         let theme = c.theme
         let dateTimeFormat = presentationData.dateTimeFormat
@@ -168,6 +168,11 @@ enum SettingsRowBuilder {
                     cardRows.append(ProfileScreenComponent.disclosureRow(id: id, icon: botIcons[bot.peer.id] ?? UIImage(), title: bot.shortName, value: .none, titleBadge: titleBadge, rowsContext: c, contents: &contents))
                 case .myProfile:
                     // Bubbles: the account's card (the header's and this row's stand-in), opening the profile as the row did.
+                    // Under the header the plain row.
+                    guard showsAccountCard else {
+                        cardRows.append(disclosure("myProfileRow", icon: PresentationResourcesSettings.myProfile, title: strings.Settings_MyProfile, destination: .profile))
+                        continue
+                    }
                     guard let peer = data.peer else {
                         continue
                     }

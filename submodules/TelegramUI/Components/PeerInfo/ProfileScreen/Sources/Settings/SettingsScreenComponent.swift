@@ -75,11 +75,22 @@ final class SettingsScreenComponent: Component {
         /// Today's bottom edge over the tab bar's band (PIS:5720-5725).
         private let bottomEdgeEffectView = EdgeEffectView()
         /// Bubbles: Settings opens as iOS Settings do, with a large title and the account's card (`BubblesAccountCardContent`)
-        /// instead of the header, which is laid out for edit mode only. The large title scrolls with the page; the small one
+        /// instead of the header, which is laid out in edit mode, after a pull down, or always with the setting
+        /// (`bubblesShowsHeader`). The large title scrolls with the page; the small one
         /// and the edge behind the bar's keys come in as it leaves.
         private let bubblesLargeTitle = UILabel()
         private let bubblesBarTitle = UILabel()
         private let bubblesTopEdgeView = EdgeEffectView()
+        /// The header opened by a pull down on the card; it gives way to the card once the page has scrolled past it.
+        private var bubblesHeaderIsPulled = false
+        private var bubblesSettingsObserver: NSObjectProtocol?
+        private var bubblesHeaderAlways = BubblesTabSettings.settingsProfileHeader
+        private static let bubblesPullDistance: CGFloat = 56.0
+
+        /// Whether the profile's header is laid out, rather than the large title and the account's card.
+        private var bubblesShowsHeader: Bool {
+            return self.isEditing || self.bubblesHeaderAlways || self.bubblesHeaderIsPulled
+        }
         /// Only the header is coloured, as the profile's (`ProfileColorExtent.header`, the user's call of 2026-11-26): the
         /// middle of the colours' edge while the account's profile is coloured; the latch that turns the header standard
         /// as the colours leave with the scroll (`ProfileHeaderColorLatch`), what it decided, and what the layout shows
@@ -114,6 +125,21 @@ final class SettingsScreenComponent: Component {
             self.bubblesLargeTitle.adjustsFontSizeToFitWidth = true
             self.bubblesLargeTitle.accessibilityTraits = .header
             self.core.pageContentView.insertSubview(self.bubblesLargeTitle, belowSubview: self.core.pocketView)
+            self.bubblesSettingsObserver = NotificationCenter.default.addObserver(forName: BubblesTabSettings.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
+                guard let self, self.bubblesHeaderAlways != BubblesTabSettings.settingsProfileHeader else {
+                    return
+                }
+                self.bubblesHeaderAlways = BubblesTabSettings.settingsProfileHeader
+                self.bubblesHeaderIsPulled = false
+                if !self.isEditing {
+                    if self.core.isPhotoExpanded {
+                        self.core.collapsePhoto(animated: false)
+                    }
+                    self.core.pageScroller.haltMotion()
+                    self.core.pageScroller.setOffset(0.0)
+                }
+                self.state?.updated(transition: .immediate)
+            })
             self.addSubview(self.searchContentHost.view)
             self.addSubview(self.searchBarHost.view)
             self.core.pageContentView.insertSubview(self.sectionStackView, belowSubview: self.core.pocketView)
@@ -144,6 +170,9 @@ final class SettingsScreenComponent: Component {
         }
 
         deinit {
+            if let bubblesSettingsObserver = self.bubblesSettingsObserver {
+                NotificationCenter.default.removeObserver(bubblesSettingsObserver)
+            }
             for disposable in self.botIconDisposables.values {
                 disposable.dispose()
             }
@@ -246,7 +275,7 @@ final class SettingsScreenComponent: Component {
             // look. The header turns standard once its colours have left as the page scrolled (`updateHeaderColorLook`),
             // and with the photo open, which fades into the standard page (the switch runs as it starts to open or close).
             var look = profileShownLook(core.snapshot?.look ?? .standard, tabsPinned: false, onChatTab: false)
-            if !self.isEditing || self.shownHeaderColorHasLeft || core.isPhotoExpanded || profilePhotoIsOver(expand: core.motion.value(.expand)) {
+            if !self.bubblesShowsHeader || self.shownHeaderColorHasLeft || core.isPhotoExpanded || profilePhotoIsOver(expand: core.motion.value(.expand)) {
                 look = .standard
             }
             let pageLook = profilePageLook(look, extent: .header)
@@ -297,10 +326,11 @@ final class SettingsScreenComponent: Component {
                 var contents = self.rowContents
                 self.loadBotIcons(data.globalSettings?.bots ?? [], context: component.context)
                 let logoutTitle = component.presentationData.strings.Settings_Context_Logout
-                // Bubbles: the account's card comes first.
+                // Bubbles: the account's card comes first; so does its row under a pulled header, so the rows below keep
+                // their order as one takes the other's place.
                 let sections = settingsSections(settingsFacts(data: data, context: component.context))
-                let orderedSections = sections.filter { $0.section == .myProfile } + sections.filter { $0.section != .myProfile }
-                let rows = SettingsRowBuilder.build(sections: orderedSections, data: data, context: component.context, presentationData: component.presentationData, rowsContext: rowsContext, botIcons: self.botIcons, openFaq: { [weak self] anchor in
+                let orderedSections = self.bubblesHeaderAlways ? sections : sections.filter { $0.section == .myProfile } + sections.filter { $0.section != .myProfile }
+                let rows = SettingsRowBuilder.build(sections: orderedSections, data: data, context: component.context, presentationData: component.presentationData, rowsContext: rowsContext, botIcons: self.botIcons, showsAccountCard: !self.bubblesHeaderAlways && !self.bubblesHeaderIsPulled, openFaq: { [weak self] anchor in
                     self?.controller?.openFaq(anchor: anchor)
                 }, accountInteraction: { accountId in
                     // Today's account row's swipe: Log Out, which confirms first.
@@ -319,12 +349,23 @@ final class SettingsScreenComponent: Component {
             var contentHeight = availableSize.height
             var hasHeaderColorLayout = false
             let headerWasHidden = core.headerView.isHidden
-            core.headerView.isHidden = !self.isEditing
-            if headerWasHidden && self.isEditing {
+            let showsHeader = self.bubblesShowsHeader
+            core.headerView.isHidden = !showsHeader
+            if headerWasHidden && showsHeader {
                 core.headerView.layer.animateAlpha(from: 0.0, to: 1.0, duration: ProfilePageCore.editSwitchDuration)
             }
+            // The header comes in where it belongs, not from wherever its views last were.
+            let headerTransition: ComponentTransition = headerWasHidden ? .immediate : transition
+            if showsHeader, !self.isEditing, self.bubblesLargeTitle.alpha > 0.0, !self.bubblesLargeTitle.isHidden {
+                self.bubblesLargeTitle.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.15)
+            }
+            self.bubblesLargeTitle.alpha = showsHeader ? 0.0 : 1.0
             self.bubblesLargeTitle.isHidden = self.isEditing
-            if !self.isEditing {
+            // The gifts are fed by the header's pass, which does not run without the header.
+            for container in [core.giftOrbits?.backContainer, core.giftOrbits?.frontContainer] {
+                container?.isHidden = !showsHeader
+            }
+            if !showsHeader {
                 core.headerView.restGeometry = nil
                 core.collapsedScroll = 0.0
                 core.hiddenScroll = 0.0
@@ -377,7 +418,7 @@ final class SettingsScreenComponent: Component {
                     statusBarHeight: environment.statusBarHeight,
                     reachesScreenTop: true,
                     headerPeer: component.data?.peer
-                ), transition: transition) {
+                ), transition: headerTransition) {
                     core.collapsedScroll = header.collapsedScroll
                     core.hiddenScroll = header.hiddenScroll
                     // The header's colours over the standard page, down to a blurred edge behind the first card; from the
@@ -488,15 +529,51 @@ final class SettingsScreenComponent: Component {
         /// screen, outside the scroller, so a flight's baked motion does not move them.
         private func bubblesUpdateTop() {
             let offset = self.core.pageScroller.offset
-            let isShown = !self.isEditing && !self.pageCoreIsSearching
+            let isShown = !self.bubblesShowsHeader && !self.pageCoreIsSearching
             self.bubblesTopEdgeView.alpha = isShown ? max(0.0, min(1.0, offset / 16.0)) : 0.0
             self.bubblesBarTitle.alpha = isShown ? max(0.0, min(1.0, (offset - 34.0) / 14.0)) : 0.0
         }
 
+        /// Bubbles: a pull down on the card opens the header under the finger. On the next main-queue turn: this runs inside
+        /// the page's scroll.
+        private func bubblesOpenHeaderIfPulled() {
+            guard !self.bubblesShowsHeader, !self.pageCoreIsSearching, self.core.snapshot != nil, self.core.pageScroller.isDragging, self.core.pageScroller.offset <= -View.bubblesPullDistance else {
+                return
+            }
+            self.bubblesHeaderIsPulled = true
+            self.hapticFeedback.impact(.medium)
+            Queue.mainQueue().justDispatch { [weak self] in
+                self?.state?.updated(transition: .spring(duration: 0.45))
+            }
+        }
+
+        /// Bubbles: a pulled header that the page has come to rest past gives way to the card, off the screen: the rows on
+        /// screen stay where they are.
+        private func bubblesCloseHeaderIfScrolledPast() {
+            Queue.mainQueue().justDispatch { [weak self] in
+                guard let self, self.bubblesHeaderIsPulled, !self.isEditing, !self.pageCoreIsSearching else {
+                    return
+                }
+                let core = self.core
+                let offset = core.pageScroller.offset
+                guard !core.pageScroller.isDragging, !core.pageScroller.isMoving, !core.isPhotoExpanded, !core.motion.isRunning(.expand), core.collapsedScroll > 1.0, offset >= core.collapsedScroll - 0.5 else {
+                    return
+                }
+                let previousMaxY = self.sectionStackView.frame.maxY
+                self.bubblesHeaderIsPulled = false
+                self.state?.updated(transition: .immediate)
+                core.pageScroller.setOffset(max(0.0, min(core.pageScroller.maxOffset, offset + self.sectionStackView.frame.maxY - previousMaxY)))
+                self.bubblesUpdateTop()
+                if self.bubblesBarTitle.alpha > 0.0 {
+                    self.bubblesBarTitle.layer.animateAlpha(from: 0.0, to: self.bubblesBarTitle.alpha, duration: 0.2)
+                }
+            }
+        }
+
         /// Bubbles: the header's badge while it is laid out, else the account card's name.
         var bubblesAccountNameView: UIView? {
-            if self.isEditing, let badgeView = self.core.headerView.badgeView {
-                return badgeView
+            if self.bubblesShowsHeader {
+                return self.core.headerView.badgeView
             }
             return (self.rowContents["myProfile"] as? BubblesAccountCardContent)?.titleView
         }
@@ -695,6 +772,7 @@ final class SettingsScreenComponent: Component {
         }
 
         func pageCoreMotionLanded(arrivalVelocity: CGFloat?) {
+            self.bubblesCloseHeaderIfScrolledPast()
         }
 
         var pageCoreSearchIsActive: Bool {
@@ -713,6 +791,8 @@ final class SettingsScreenComponent: Component {
         }
 
         func pageCoreReleaseDecided(handsOffAtMotionEnd: Bool) {
+            // A lift that starts no motion lands nowhere else.
+            self.bubblesCloseHeaderIfScrolledPast()
         }
 
         func pageCoreHoldsScroll() -> Bool {
@@ -722,6 +802,7 @@ final class SettingsScreenComponent: Component {
         func pageCoreWillApplyScroll() {
             self.updateHeaderColorLook()
             self.bubblesUpdateTop()
+            self.bubblesOpenHeaderIfPulled()
         }
 
         /// The photo started to open or close: the header turns to the look over it in one switch with the colours' fade.

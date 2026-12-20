@@ -63,6 +63,7 @@ enum BubblesSettingsToggle: Int32 {
     case springyBubbles
     case hideBotBar
     case stickerButton
+    case settingsHeader
 
     var value: Bool {
         switch self {
@@ -100,6 +101,8 @@ enum BubblesSettingsToggle: Int32 {
             return !BubblesTabSettings.hideManagingBotBar
         case .stickerButton:
             return BubblesTabSettings.stickerButtonInField
+        case .settingsHeader:
+            return BubblesTabSettings.settingsProfileHeader
         case .topSearch:
             return BubblesTabSettings.showTopSearch
         case .myCard:
@@ -155,6 +158,8 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTabSettings.hideManagingBotBar = !value
         case .stickerButton:
             BubblesTabSettings.stickerButtonInField = value
+        case .settingsHeader:
+            BubblesTabSettings.settingsProfileHeader = value
         case .topSearch:
             BubblesTabSettings.showTopSearch = value
         case .myCard:
@@ -318,10 +323,11 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
     toggle(.tabs, .contacts, bubblesL(lang, "Контакты", "Контакти", "Contacts"))
     entries.append(.calls(next(), bubblesL(lang, "Звонки", "Дзвінки", "Calls"), showCalls))
     toggle(.tabs, .news, bubblesL(lang, "Новости", "Новини", "News"))
+    toggle(.tabs, .settingsHeader, bubblesL(lang, "Большое фото в Настройках", "Велике фото в Налаштуваннях", "Large Photo in Settings"))
     entries.append(.footer(next(), .tabs, bubblesL(lang,
-        "Чаты и Настройки есть всегда. Остальные вкладки открываются кнопкой справа от поиска. Новости появляются, только если их включил Telegram, и тогда заменяют Контакты.",
-        "Чати та Налаштування є завжди. Інші вкладки відкриваються кнопкою праворуч від пошуку. Новини з'являються, лише якщо їх увімкнув Telegram, і тоді замінюють Контакти.",
-        "Chats and Settings are always there. The other tabs open from the button beside Search. News appears only where Telegram turns it on, and then takes Contacts' place.")))
+        "Чаты и Настройки есть всегда. Остальные вкладки открываются кнопкой справа от поиска. Новости появляются, только если их включил Telegram, и тогда заменяют Контакты. Большое фото: Настройки всегда открываются с фото профиля и подарками вокруг него. Без этого они открываются с карточкой, а фото появляется, если потянуть страницу вниз.",
+        "Чати та Налаштування є завжди. Інші вкладки відкриваються кнопкою праворуч від пошуку. Новини з'являються, лише якщо їх увімкнув Telegram, і тоді замінюють Контакти. Велике фото: Налаштування завжди відкриваються з фото профілю та подарунками навколо нього. Без цього вони відкриваються з карткою, а фото з'являється, якщо потягнути сторінку вниз.",
+        "Chats and Settings are always there. The other tabs open from the button beside Search. News appears only where Telegram turns it on, and then takes Contacts' place. Large Photo: Settings always open with your profile photo and the gifts around it. Without it they open with a card, and the photo shows when you pull the page down.")))
 
     entries.append(.header(next(), .notifications, bubblesL(lang, "УВЕДОМЛЕНИЯ", "СПОВІЩЕННЯ", "NOTIFICATIONS")))
     entries.append(.notifications(next(), bubblesL(lang, "Уведомления через Bark", "Сповіщення через Bark", "Notifications via Bark"), BubblesPushRelay.configuration?.isComplete == true ? bubblesL(lang, "Вкл.", "Увімк.", "On") : bubblesL(lang, "Выкл.", "Вимк.", "Off")))

@@ -201,6 +201,13 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.showMyCard", newValue) }
     }
 
+    /// Settings always open with the profile's header (the large photo with the gifts around it) instead of the account's
+    /// card. Off by default: the header opens when the page is pulled down.
+    public static var settingsProfileHeader: Bool {
+        get { return flag("bubbles.settingsProfileHeader", default: false) }
+        set { setFlag("bubbles.settingsProfileHeader", newValue) }
+    }
+
     /// Whether chats are translated on the device without Premium now: the switch, on a system with Apple's
     /// translator.
     public static var translatesChatsOnDevice: Bool {
