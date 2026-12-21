@@ -187,6 +187,23 @@ private final class ChatTextInputMediaRecordingButtonPresenter : NSObject, TGMod
     }
 }
 
+/// Bubbles: Messages' voice icon, five bars symmetric about the longest one (SF Symbols' "waveform" is uneven).
+/// Sizes are whole pixels at 3x; the canvas is an even number of them, with a margin, so that centring keeps the bars crisp.
+private let bubblesVoiceIcon: UIImage = {
+    let heights: [CGFloat] = [13.0, 27.0, 51.0, 27.0, 13.0].map { $0 / 3.0 }
+    let barWidth: CGFloat = 7.0 / 3.0
+    let step: CGFloat = 13.0 / 3.0
+    let margin: CGFloat = 1.0 / 3.0
+    let size = CGSize(width: 62.0 / 3.0, height: 54.0 / 3.0)
+    return UIGraphicsImageRenderer(size: size).image { _ in
+        UIColor.black.setFill()
+        for (index, height) in heights.enumerated() {
+            let rect = CGRect(x: margin + step * CGFloat(index), y: margin + (51.0 / 3.0 - height) / 2.0, width: barWidth, height: height)
+            UIBezierPath(roundedRect: rect, cornerRadius: barWidth / 2.0).fill()
+        }
+    }.withRenderingMode(.alwaysTemplate)
+}()
+
 public final class ChatTextInputMediaRecordingButton: TGModernConversationInputMicButton, TGModernConversationInputMicButtonDelegate {
     private let context: AccountContext
     private var theme: PresentationTheme
@@ -552,16 +569,20 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
                 if iconView.superview !== view {
                     view.addSubview(iconView)
                 }
-                let symbolName: String
+                let symbolName: String?
                 switch self.mode {
                 case .audio:
-                    symbolName = "waveform"
+                    symbolName = nil
                 case .video:
                     symbolName = "video"
                 case .media:
                     symbolName = "music.note"
                 }
-                iconView.image = UIImage(systemName: symbolName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.0, weight: .medium))?.withRenderingMode(.alwaysTemplate)
+                if let symbolName {
+                    iconView.image = UIImage(systemName: symbolName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.0, weight: .medium))?.withRenderingMode(.alwaysTemplate)
+                } else {
+                    iconView.image = bubblesVoiceIcon
+                }
                 let controlColor = self.theme.chat.inputPanel.inputControlColor
                 iconView.tintColor = controlColor.withAlphaComponent(1.0)
                 iconView.alpha = controlColor.alpha
