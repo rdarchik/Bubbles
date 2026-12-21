@@ -3026,7 +3026,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             //   two were only ever equal to `minimalHeight` while the field was pinned to 17pt, and sizing
             //   the mic from the field stretched it into a pill at every other step.
             // The agent composer's send capsule is 42x36 (the design's), not fitted to the field.
-            self.sendActionButtons.sendButtonWidth = isAgentLayout ? 42.0 : 40.0
+            // Bubbles: Messages' send is a wide blue capsule, not a circle.
+            self.sendActionButtons.sendButtonWidth = isAgentLayout ? 42.0 : (presentationInterfaceState.bubbleCorners.bubbleMode ? 50.0 : 40.0)
             sendActionButtonsSize = self.sendActionButtons.updateLayout(size: CGSize(width: 40.0, height: isAgentLayout ? 36.0 + 3.0 * 2.0 : minimalHeight), isMediaInputExpanded: isMediaInputExpanded, showTitle: showTitle, currentMessageEffectId: presentationInterfaceState.interfaceState.sendMessageEffect, transition: transition, interfaceState: presentationInterfaceState)
             self.mediaActionButtons.hidesMicBackground = isAgentLayout || self.bubblesMicInField
             self.mediaActionButtons.micButton.bubblesSymbolIcon = self.bubblesMicInField
