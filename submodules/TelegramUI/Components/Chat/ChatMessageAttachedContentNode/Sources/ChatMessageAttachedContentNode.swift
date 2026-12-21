@@ -294,6 +294,9 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                 }
             }
             
+            // Bubbles: a plain link drawn as Messages' card (see the webpage node): its title, and the domain in grey.
+            let bubblesLinkCard = presentationData.chatBubbleCorners.bubbleMode && !displayLine && title == nil && subtitle != nil && actionTitle == nil
+            
             let textTopSpacing: CGFloat
             let textBottomSpacing: CGFloat
             
@@ -603,7 +606,7 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                             subtitleString.addAttribute(.foregroundColor, value: messageTheme.primaryTextColor, range: NSMakeRange(0, subtitle.length))
                             subtitleString.addAttribute(.font, value: titleFont, range: NSMakeRange(0, subtitle.length))
                             
-                            let subtitleLayoutAndApplyValue = makeSubtitleLayout(TextNodeLayoutArguments(attributedString: subtitleString, backgroundColor: nil, maximumNumberOfLines: 5, truncationType: .end, constrainedSize: CGSize(width: maxContentsWidth, height: 10000.0), alignment: .natural, lineSpacing: textLineSpacing, cutout: cutout, insets: UIEdgeInsets()))
+                            let subtitleLayoutAndApplyValue = makeSubtitleLayout(TextNodeLayoutArguments(attributedString: subtitleString, backgroundColor: nil, maximumNumberOfLines: bubblesLinkCard ? 2 : 5, truncationType: .end, constrainedSize: CGSize(width: maxContentsWidth, height: 10000.0), alignment: .natural, lineSpacing: textLineSpacing, cutout: cutout, insets: UIEdgeInsets()))
                             subtitleLayoutAndApply = subtitleLayoutAndApplyValue
                             
                             remainingCutoutHeight -= subtitleLayoutAndApplyValue.0.size.height
@@ -614,7 +617,10 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                             if isPreview {
                                 maximumNumberOfLines = mediaAndFlags != nil ? 4 : 6
                             }
-                            let textString = stringWithAppliedEntities(text, entities: entities ?? [], baseColor: messageTheme.primaryTextColor, linkColor: incoming ? mainColor : messageTheme.linkTextColor, baseFont: textFont, linkFont: textFont, boldFont: textBoldFont, italicFont: textItalicFont, boldItalicFont: textBoldItalicFont, fixedFont: textFixedFont, blockQuoteFont: textBlockQuoteFont, message: nil, adjustQuoteFontSize: true)
+                            if bubblesLinkCard {
+                                maximumNumberOfLines = 1
+                            }
+                            let textString = stringWithAppliedEntities(text, entities: entities ?? [], baseColor: bubblesLinkCard ? messageTheme.secondaryTextColor : messageTheme.primaryTextColor, linkColor: incoming ? mainColor : messageTheme.linkTextColor, baseFont: textFont, linkFont: textFont, boldFont: textBoldFont, italicFont: textItalicFont, boldItalicFont: textBoldItalicFont, fixedFont: textFixedFont, blockQuoteFont: textBlockQuoteFont, message: nil, adjustQuoteFontSize: true)
                             let textLayoutAndApplyValue = makeTextLayout(TextNodeLayoutArguments(attributedString: textString, backgroundColor: nil, maximumNumberOfLines: maximumNumberOfLines, truncationType: .end, constrainedSize: CGSize(width: maxContentsWidth, height: 10000.0), alignment: .natural, lineSpacing: textLineSpacing, cutout: cutout, insets: UIEdgeInsets()))
                             textLayoutAndApply = textLayoutAndApplyValue
                             

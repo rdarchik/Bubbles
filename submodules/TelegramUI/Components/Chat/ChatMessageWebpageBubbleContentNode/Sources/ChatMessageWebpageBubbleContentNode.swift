@@ -611,6 +611,25 @@ public final class ChatMessageWebpageBubbleContentNode: ChatMessageBubbleContent
                 displayLine = true
             }
             
+            // Bubbles: a plain link's preview as Messages draws it — the picture, then the page's title and under it the
+            // site's domain, with no coloured bar, site name or description. Links with a button (channels, bots, apps)
+            // and sticker packs keep Telegram's block.
+            if item.presentationData.chatBubbleCorners.bubbleMode, let webpage = webPageContent, actionTitle == nil, actionIcon == nil, !(mediaAndFlags?.1.contains(.stickerPack) ?? false) {
+                let heading = (webpage.title?.isEmpty == false ? webpage.title : webpage.websiteName) ?? ""
+                if !heading.isEmpty {
+                    title = nil
+                    titleBadge = nil
+                    subtitle = NSAttributedString(string: heading, font: titleFont)
+                    var domain = URL(string: webpage.url)?.host ?? webpage.displayUrl
+                    if domain.hasPrefix("www.") {
+                        domain = String(domain.dropFirst(4))
+                    }
+                    text = domain
+                    entities = []
+                    displayLine = false
+                }
+            }
+            
             // A suspicious sender's link preview opens nothing, so it offers no button either, and its
             // text shows links as plain text, as their message does.
             if item.associatedData.isSuspiciousPeer && item.message.effectivelyIncoming(item.context.account.peerId) {

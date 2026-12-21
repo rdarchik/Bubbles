@@ -139,6 +139,36 @@ private final class ChatMessageBubbleClippingNode: ASDisplayNode {
     }
 }
 
+/// Bubbles: whether `text` is nothing but the link its loaded preview is of (not a Telegram link, whose preview has a
+/// button and keeps the text).
+private func bubblesIsLinkOnlyMessage(_ message: Message, text: String) -> Bool {
+    guard let webpage = message.media.first(where: { $0 is TelegramMediaWebpage }) as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content else {
+        return false
+    }
+    if content.displayUrl.hasPrefix("t.me/") || content.displayUrl.hasPrefix("telegram.me/") {
+        return false
+    }
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.isEmpty || trimmed.contains(where: { $0.isWhitespace }) {
+        return false
+    }
+    func normalized(_ value: String) -> String {
+        var value = value.lowercased()
+        for prefix in ["https://", "http://"] where value.hasPrefix(prefix) {
+            value = String(value.dropFirst(prefix.count))
+        }
+        if value.hasPrefix("www.") {
+            value = String(value.dropFirst(4))
+        }
+        while value.hasSuffix("/") {
+            value.removeLast()
+        }
+        return value
+    }
+    let link = normalized(trimmed)
+    return link == normalized(content.url) || link == normalized(content.displayUrl)
+}
+
 private func contentNodeMessagesAndClassesForItem(_ item: ChatMessageItem) -> ([(Message, AnyClass, ChatMessageEntryAttributes, BubbleItemAttributes)], Bool, Bool, Bool) {
     var result: [(Message, AnyClass, ChatMessageEntryAttributes, BubbleItemAttributes)] = []
     var skipText = false
@@ -396,6 +426,11 @@ private func contentNodeMessagesAndClassesForItem(_ item: ChatMessageItem) -> ([
                     break
                 }
             }
+        }
+        
+        // Bubbles: a message that is only a link shows only its preview card, as in Messages.
+        if item.presentationData.chatBubbleCorners.bubbleMode, !skipText, bubblesIsLinkOnlyMessage(message, text: messageText) {
+            skipText = true
         }
         
         if (!messageText.isEmpty || (message.attributes.contains(where: { $0 is TypingDraftMessageAttribute }) && richText == nil) || isStoryWithText) && !isUnsupportedMedia {
