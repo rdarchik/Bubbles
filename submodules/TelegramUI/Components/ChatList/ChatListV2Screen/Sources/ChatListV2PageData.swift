@@ -406,12 +406,12 @@ final class ChatListV2PageData {
             // The folders (their tags) and Premium changing lays every row out again (CLN's `forceAllUpdated`).
             let refreshRevision = rowRefresh.revision(for: ChatListV2RowRefreshInputs(chatListFilters: chatListFilters, isPremium: isPremium))
             let rowListItems = chatListNodeItems(context: context, nodeInteraction: interaction, location: location, isPremium: isPremium, filterData: filterData, chatListFilters: chatListFilters, mode: mode, entries: displayEntries, presentationData: state.presentationData)
-            // Bubbles: the pinned chats of the root list are one grid of large avatars, as Messages shows its pins. The grid
+            // Bubbles: the pinned chats of the root list, and of each folder, are one grid of large avatars, as Messages shows its pins. The grid
             // stands for its first pinned entry, so `entries` and `items` stay index-aligned.
             var listItems: [ListViewItem] = rowListItems
             var pageEntries: [ChatListNodeEntry] = displayEntries
             var pinnedGridRange: Range<Int>?
-            if case .chatList = mode, case .chatList(.root) = location, !isSideList, viewFilter == nil {
+            if case .chatList = mode, case .chatList(.root) = location, !isSideList {
                 var start: Int?
                 var end = 0
                 for i in 0 ..< rowListItems.count {

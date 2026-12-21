@@ -658,7 +658,8 @@ public final class PresentationThemeChatList {
         self.backgroundColor = backgroundColor
         self.itemSeparatorColor = itemSeparatorColor
         self.itemBackgroundColor = itemBackgroundColor
-        self.pinnedItemBackgroundColor = pinnedItemBackgroundColor
+        // Bubbles: a pinned chat stands on the list's own background, as any other, whatever the theme says.
+        self.pinnedItemBackgroundColor = itemBackgroundColor
         self.itemHighlightedBackgroundColor = itemHighlightedBackgroundColor
         self.pinnedItemHighlightedBackgroundColor = pinnedItemHighlightedBackgroundColor
         self.itemSelectedBackgroundColor = itemSelectedBackgroundColor

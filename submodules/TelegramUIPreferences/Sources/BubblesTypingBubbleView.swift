@@ -13,7 +13,7 @@ public final class BubblesTypingBubbleView: UIView {
     private let dots: [UIView] = [UIView(), UIView(), UIView()]
     private let iconView = UIImageView()
 
-    /// What the person is doing, shown by an icon right of the dots (none while they only type).
+    /// What the person is doing, shown by an icon left of the dots (none while they only type).
     public enum Activity: Equatable {
         case typing
         case sticker
@@ -56,8 +56,10 @@ public final class BubblesTypingBubbleView: UIView {
         let spacing: CGFloat = 5.0
         let totalWidth = dotSize * 3.0 + spacing * 2.0
         let dotsWidth = BubblesTypingBubbleView.size.width
+        // The icon stands before the dots and moves them right.
+        let dotsOriginX = size.width - dotsWidth + floor((dotsWidth - totalWidth) / 2.0)
         for (i, dot) in self.dots.enumerated() {
-            dot.frame = CGRect(x: floor((dotsWidth - totalWidth) / 2.0) + CGFloat(i) * (dotSize + spacing), y: floor((size.height - dotSize) / 2.0), width: dotSize, height: dotSize)
+            dot.frame = CGRect(x: dotsOriginX + CGFloat(i) * (dotSize + spacing), y: floor((size.height - dotSize) / 2.0), width: dotSize, height: dotSize)
             dot.backgroundColor = dotColor
         }
         let symbol: String?
@@ -79,7 +81,7 @@ public final class BubblesTypingBubbleView: UIView {
             self.iconView.isHidden = false
             self.iconView.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold))?.withRenderingMode(.alwaysTemplate)
             self.iconView.tintColor = dotColor
-            self.iconView.frame = CGRect(x: dotsWidth - 12.0, y: 0.0, width: 28.0, height: size.height)
+            self.iconView.frame = CGRect(x: 8.0, y: 0.0, width: 28.0, height: size.height)
         } else {
             self.iconView.isHidden = true
         }

@@ -5384,7 +5384,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         compoundHighlightingNode.updateRects([
                             finalTopRect,
                             finalBottomRect
-                        ], color: theme.pinnedItemBackgroundColor.mixedWith(theme.unreadBadgeInactiveBackgroundColor, alpha: 0.1))
+                        ], color: theme.pinnedItemBackgroundColor.mixedWith(theme.unreadBadgeInactiveBackgroundColor, alpha: 0.25))
                         
                         if let compoundHighlightingSnapshotView {
                             if previousCompoundHighlightingRects != compoundHighlightingNode.rects {
@@ -5484,7 +5484,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             strongSelf.trailingTextBadgeBackground = trailingTextBadgeBackground
                             strongSelf.textNode.textNode.view.addSubview(trailingTextBadgeBackground)
                         }
-                        trailingTextBadgeBackground.tintColor = theme.pinnedItemBackgroundColor.mixedWith(theme.unreadBadgeInactiveBackgroundColor, alpha: 0.1)
+                        trailingTextBadgeBackground.tintColor = theme.pinnedItemBackgroundColor.mixedWith(theme.unreadBadgeInactiveBackgroundColor, alpha: 0.25)
                         
                         trailingTextBadgeBackground.frame = badgeFrame
                         
