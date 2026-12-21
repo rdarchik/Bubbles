@@ -611,7 +611,6 @@ public final class ChatMessageWebpageBubbleContentNode: ChatMessageBubbleContent
                 displayLine = true
             }
             
-            var bubblesLinkCardFill: UIColor?
             // Bubbles: a plain link's preview as Messages draws it — the picture, then the page's title and under it the
             // site's domain, with no coloured bar, site name or description. Links with a button (channels, bots, apps)
             // and sticker packs keep Telegram's block.
@@ -628,7 +627,6 @@ public final class ChatMessageWebpageBubbleContentNode: ChatMessageBubbleContent
                     text = domain
                     entities = []
                     displayLine = false
-                    bubblesLinkCardFill = item.presentationData.theme.theme.overallDarkAppearance ? UIColor(rgb: 0x262628) : UIColor(rgb: 0xe9e9eb)
                 }
             }
             
@@ -642,8 +640,7 @@ public final class ChatMessageWebpageBubbleContentNode: ChatMessageBubbleContent
             
             let (initialWidth, continueLayout) = contentNodeLayout(item.presentationData, item.controllerInteraction.automaticMediaDownloadSettings, item.associatedData, item.attributes, item.context, item.controllerInteraction, item.message, item.read, item.chatLocation, title, titleBadge, subtitle, text, entities, mediaAndFlags, badge, actionIcon, actionTitle, displayLine, layoutConstants, preparePosition, constrainedSize, item.controllerInteraction.presentationContext.animationCache, item.controllerInteraction.presentationContext.animationRenderer)
             
-            // Bubbles: a link card is grey on either side, as in Messages.
-            let contentProperties = ChatMessageBubbleContentProperties(hidesSimpleAuthorHeader: false, headerSpacing: 8.0, hidesBackground: .never, forceFullCorners: false, forceAlignment: .none, bubbleFill: bubblesLinkCardFill)
+            let contentProperties = ChatMessageBubbleContentProperties(hidesSimpleAuthorHeader: false, headerSpacing: 8.0, hidesBackground: .never, forceFullCorners: false, forceAlignment: .none)
             
             return (contentProperties, nil, initialWidth, { constrainedSize, position in
                 let (refinedWidth, finalizeLayout) = continueLayout(constrainedSize, position)

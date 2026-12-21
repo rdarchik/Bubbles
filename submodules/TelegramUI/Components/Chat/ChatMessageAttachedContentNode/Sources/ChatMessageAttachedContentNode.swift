@@ -245,10 +245,10 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
             }
             
             // Bubbles: a plain link drawn as Messages' card (see the webpage node): the picture edge to edge, its title, and
-            // the domain in grey, on a grey card whatever side it is on, so in the incoming colours.
+            // the domain in the bubble's secondary colour, on the side's own bubble (blue for yours, grey for theirs).
             let bubblesLinkCard = presentationData.chatBubbleCorners.bubbleMode && !displayLine && title == nil && subtitle != nil && actionTitle == nil
             
-            let messageTheme = (incoming || bubblesLinkCard) ? presentationData.theme.theme.chat.message.incoming : presentationData.theme.theme.chat.message.outgoing
+            let messageTheme = incoming ? presentationData.theme.theme.chat.message.incoming : presentationData.theme.theme.chat.message.outgoing
             
             var author = message.effectiveAuthor
             
@@ -621,7 +621,7 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                             if bubblesLinkCard {
                                 maximumNumberOfLines = 1
                             }
-                            let textString = stringWithAppliedEntities(text, entities: entities ?? [], baseColor: bubblesLinkCard ? messageTheme.secondaryTextColor : messageTheme.primaryTextColor, linkColor: incoming ? mainColor : messageTheme.linkTextColor, baseFont: textFont, linkFont: textFont, boldFont: textBoldFont, italicFont: textItalicFont, boldItalicFont: textBoldItalicFont, fixedFont: textFixedFont, blockQuoteFont: textBlockQuoteFont, message: nil, adjustQuoteFontSize: true)
+                            let textString = stringWithAppliedEntities(text, entities: entities ?? [], baseColor: bubblesLinkCard ? messageTheme.primaryTextColor.withMultipliedAlpha(0.6) : messageTheme.primaryTextColor, linkColor: incoming ? mainColor : messageTheme.linkTextColor, baseFont: textFont, linkFont: textFont, boldFont: textBoldFont, italicFont: textItalicFont, boldItalicFont: textBoldItalicFont, fixedFont: textFixedFont, blockQuoteFont: textBlockQuoteFont, message: nil, adjustQuoteFontSize: true)
                             let textLayoutAndApplyValue = makeTextLayout(TextNodeLayoutArguments(attributedString: textString, backgroundColor: nil, maximumNumberOfLines: maximumNumberOfLines, truncationType: .end, constrainedSize: CGSize(width: maxContentsWidth, height: 10000.0), alignment: .natural, lineSpacing: textLineSpacing, cutout: cutout, insets: UIEdgeInsets()))
                             textLayoutAndApply = textLayoutAndApplyValue
                             
@@ -756,7 +756,7 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                 let dateText = stringForMessageTimestampStatus(context: context, message: EngineMessage(message), dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, strings: presentationData.strings, format: dateFormat, associatedData: associatedData)
                 
                 let statusType: ChatMessageDateAndStatusType
-                if incoming || bubblesLinkCard {
+                if incoming {
                     statusType = .BubbleIncoming
                 } else {
                     if message.flags.contains(.Failed) {
