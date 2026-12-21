@@ -821,6 +821,11 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         let size = label.updateLayout(CGSize(width: 100.0, height: 20.0))
         let x = self.bounds.width + 8.0 + (incoming ? clamped : 0.0)
         defer {
+            // The label and checks were just drawn in the theme's colour: style them again.
+            self.bubblesBareStyles[ObjectIdentifier(label)] = nil
+            if let checks = self.bubblesTimeChecks {
+                self.bubblesBareStyles[ObjectIdentifier(checks)] = nil
+            }
             self.bubblesRestyleBareText()
         }
         let y = floorToScreenPixels((self.bounds.height - size.height) / 2.0)
