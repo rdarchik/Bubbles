@@ -39,6 +39,8 @@ struct BubblesSnapshotOptions: Equatable {
     var theme: Theme = .chat
     var showBackground: Bool = true
     var showTime: Bool = true
+    /// Names above the bubbles in a private chat (a group's are always there).
+    var showNames: Bool = true
 }
 
 // MARK: - Renderer
@@ -126,7 +128,7 @@ final class BubblesMessageSnapshotRenderer {
 
         var itemNodes: [ListViewItemNode] = []
         var y: CGFloat = padding
-        bubblesSnapshotNamesInPrivateChats = true
+        bubblesSnapshotNamesInPrivateChats = options.showNames
         defer {
             bubblesSnapshotNamesInPrivateChats = false
         }
@@ -255,10 +257,13 @@ private final class BubblesSnapshotArguments {
     let save: () -> Void
     let share: () -> Void
 
-    init(selectTheme: @escaping () -> Void, toggleBackground: @escaping (Bool) -> Void, toggleTime: @escaping (Bool) -> Void, copy: @escaping () -> Void, save: @escaping () -> Void, share: @escaping () -> Void) {
+    let toggleNames: (Bool) -> Void
+
+    init(selectTheme: @escaping () -> Void, toggleBackground: @escaping (Bool) -> Void, toggleTime: @escaping (Bool) -> Void, toggleNames: @escaping (Bool) -> Void, copy: @escaping () -> Void, save: @escaping () -> Void, share: @escaping () -> Void) {
         self.selectTheme = selectTheme
         self.toggleBackground = toggleBackground
         self.toggleTime = toggleTime
+        self.toggleNames = toggleNames
         self.copy = copy
         self.save = save
         self.share = share
@@ -278,6 +283,7 @@ private enum BubblesSnapshotEntry: ItemListNodeEntry {
     case theme(String, String)
     case background(String, Bool)
     case time(String, Bool)
+    case names(String, Bool)
     case copy(String)
     case save(String)
     case share(String)
@@ -286,7 +292,7 @@ private enum BubblesSnapshotEntry: ItemListNodeEntry {
         switch self {
         case .previewHeader, .preview:
             return BubblesSnapshotSection.preview.rawValue
-        case .settingsHeader, .theme, .background, .time:
+        case .settingsHeader, .theme, .background, .time, .names:
             return BubblesSnapshotSection.settings.rawValue
         case .copy, .save, .share:
             return BubblesSnapshotSection.actions.rawValue
@@ -301,9 +307,10 @@ private enum BubblesSnapshotEntry: ItemListNodeEntry {
         case .theme: return 3
         case .background: return 4
         case .time: return 5
-        case .copy: return 6
-        case .save: return 7
-        case .share: return 8
+        case .names: return 6
+        case .copy: return 7
+        case .save: return 8
+        case .share: return 9
         }
     }
 
@@ -315,6 +322,7 @@ private enum BubblesSnapshotEntry: ItemListNodeEntry {
         case let (.theme(a, va), .theme(b, vb)): return a == b && va == vb
         case let (.background(a, va), .background(b, vb)): return a == b && va == vb
         case let (.time(a, va), .time(b, vb)): return a == b && va == vb
+        case let (.names(a, va), .names(b, vb)): return a == b && va == vb
         case let (.copy(a), .copy(b)): return a == b
         case let (.save(a), .save(b)): return a == b
         case let (.share(a), .share(b)): return a == b
@@ -344,6 +352,10 @@ private enum BubblesSnapshotEntry: ItemListNodeEntry {
         case let .time(title, value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
                 arguments.toggleTime(value)
+            })
+        case let .names(title, value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
+                arguments.toggleNames(value)
             })
         case let .copy(title):
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
@@ -403,6 +415,9 @@ func bubblesMessageSnapshotController(context: AccountContext, messages: [Engine
         toggleTime: { value in
             updateOptions { $0.showTime = value }
         },
+        toggleNames: { value in
+            updateOptions { $0.showNames = value }
+        },
         copy: {
             copyImpl?()
         },
@@ -413,6 +428,8 @@ func bubblesMessageSnapshotController(context: AccountContext, messages: [Engine
             shareImpl?()
         }
     )
+
+    let isPrivateChat = messages.first.flatMap { $0.id.peerId.namespace == Namespaces.Peer.CloudUser || $0.id.peerId.namespace == Namespaces.Peer.SecretChat } ?? false
 
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, options.get(), image.get())
     |> map { presentationData, options, image -> (ItemListControllerState, (ItemListNodeState, Any)) in
@@ -427,6 +444,9 @@ func bubblesMessageSnapshotController(context: AccountContext, messages: [Engine
         entries.append(.theme(bubblesSnapshotL(lang, "Тема", "Тема", "Theme"), bubblesSnapshotThemeName(options.theme, lang: lang)))
         entries.append(.background(bubblesSnapshotL(lang, "Показывать фон", "Показувати фон", "Show Background"), options.showBackground))
         entries.append(.time(bubblesSnapshotL(lang, "Показывать время", "Показувати час", "Show Time"), options.showTime))
+        if isPrivateChat {
+            entries.append(.names(bubblesSnapshotL(lang, "Показывать имена", "Показувати імена", "Show Names"), options.showNames))
+        }
         entries.append(.copy(bubblesSnapshotL(lang, "Скопировать", "Скопіювати", "Copy")))
         entries.append(.save(bubblesSnapshotL(lang, "Сохранить в Фото", "Зберегти у Фото", "Save to Photos")))
         entries.append(.share(bubblesSnapshotL(lang, "Поделиться", "Поділитися", "Share")))
