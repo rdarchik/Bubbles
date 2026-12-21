@@ -282,6 +282,10 @@ public protocol WallpaperBackgroundNode: ASDisplayNode {
     func makeDimmedNode() -> ASDisplayNode?
     
     func makeEdgeEffectNode() -> WallpaperEdgeEffectNode?
+
+    /// Bubbles: how bright the wallpaper is under `rect` (in this node's coordinates), 0 black to 1 white, or nil when it
+    /// cannot tell. Text drawn straight on the wallpaper picks its colour by it, so it never melts into the picture.
+    func bubblesLuminance(in rect: CGRect) -> CGFloat?
 }
 
 final class EffectImageLayer: SimpleLayer, GradientBackgroundPatternOverlayLayer {
@@ -2149,6 +2153,82 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
         }
     }
     
+    /// Bubbles: the wallpaper shrunk to a small grey grid (as the screen shows it: filled to this node's aspect), made
+    /// again when the picture or the node's size changes.
+    private var bubblesLuminanceGrid: (image: CGImage, size: CGSize, width: Int, height: Int, values: [UInt8])?
+
+    public func bubblesLuminance(in rect: CGRect) -> CGFloat? {
+        let size = self.bounds.size
+        guard size.width > 1.0, size.height > 1.0 else {
+            return nil
+        }
+        let dim = CGFloat(self.dimLayer.opacity)
+        func dimmed(_ value: CGFloat) -> CGFloat {
+            return value * (1.0 - dim)
+        }
+        // A gradient (with or without a pattern) is told only as a whole.
+        if self.gradientBackgroundNode != nil {
+            return self.contentStats.map { dimmed($0.isDark ? 0.2 : 0.8) }
+        }
+        guard let contents = self.contentNode.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID else {
+            if let color = self.contentNode.backgroundColor {
+                var white: CGFloat = 0.0
+                var alpha: CGFloat = 0.0
+                if color.getWhite(&white, alpha: &alpha) {
+                    return dimmed(white)
+                }
+            }
+            return self.contentStats.map { dimmed($0.isDark ? 0.2 : 0.8) }
+        }
+        let image = contents as! CGImage
+        let grid: (image: CGImage, size: CGSize, width: Int, height: Int, values: [UInt8])
+        if let current = self.bubblesLuminanceGrid, current.image === image, current.size == size {
+            grid = current
+        } else {
+            let width = 18
+            let height = max(1, Int((CGFloat(width) * size.height / size.width).rounded()))
+            var values = [UInt8](repeating: 0, count: width * height)
+            let drawn = values.withUnsafeMutableBytes { buffer -> Bool in
+                guard let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
+                    return false
+                }
+                context.interpolationQuality = .low
+                let target = CGSize(width: CGFloat(width), height: CGFloat(height))
+                let imageSize = CGSize(width: CGFloat(image.width), height: CGFloat(image.height))
+                var drawRect = CGRect(origin: .zero, size: target)
+                if self.imageContentMode == .scaleAspectFill, imageSize.width > 0.0, imageSize.height > 0.0 {
+                    let scale = max(target.width / imageSize.width, target.height / imageSize.height)
+                    let fitted = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+                    drawRect = CGRect(x: (target.width - fitted.width) / 2.0, y: (target.height - fitted.height) / 2.0, width: fitted.width, height: fitted.height)
+                }
+                context.draw(image, in: drawRect)
+                return true
+            }
+            guard drawn else {
+                return self.contentStats.map { dimmed($0.isDark ? 0.2 : 0.8) }
+            }
+            grid = (image, size, width, height, values)
+            self.bubblesLuminanceGrid = grid
+        }
+        // The bitmap's first row is the picture's top.
+        let minX = max(0, min(grid.width - 1, Int(rect.minX / size.width * CGFloat(grid.width))))
+        let maxX = max(minX, min(grid.width - 1, Int(rect.maxX / size.width * CGFloat(grid.width))))
+        let minY = max(0, min(grid.height - 1, Int(rect.minY / size.height * CGFloat(grid.height))))
+        let maxY = max(minY, min(grid.height - 1, Int(rect.maxY / size.height * CGFloat(grid.height))))
+        var sum = 0
+        var count = 0
+        for y in minY ... maxY {
+            for x in minX ... maxX {
+                sum += Int(grid.values[y * grid.width + x])
+                count += 1
+            }
+        }
+        guard count > 0 else {
+            return nil
+        }
+        return dimmed(CGFloat(sum) / CGFloat(count) / 255.0)
+    }
+
     public func makeEdgeEffectNode() -> WallpaperEdgeEffectNode? {
         let node = WallpaperEdgeEffectNodeImpl(parentNode: self)
         return node

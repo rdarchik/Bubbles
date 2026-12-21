@@ -364,6 +364,7 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
     private var absoluteRect: (CGRect, CGSize)?
     override public func updateAbsoluteRect(_ rect: CGRect, within containerSize: CGSize) {
         self.absoluteRect = (rect, containerSize)
+        self.bubblesRestyleBareText()
         if !self.contextSourceNode.isExtractedToContextPreview {
             var rect = rect
             rect.origin.y = containerSize.height - rect.maxY + self.insets.top

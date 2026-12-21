@@ -8570,6 +8570,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     
     override public func updateAbsoluteRect(_ rect: CGRect, within containerSize: CGSize) {
         self.absoluteRect = (rect, containerSize)
+        self.bubblesRestyleBareText()
         guard !self.mainContextSourceNode.isExtractedToContextPreview else {
             return
         }

@@ -1535,6 +1535,7 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
     private var absoluteRect: (CGRect, CGSize)?
     override public func updateAbsoluteRect(_ rect: CGRect, within containerSize: CGSize) {
         self.absoluteRect = (rect, containerSize)
+        self.bubblesRestyleBareText()
         
         var rect = rect
         rect.origin.y = containerSize.height - rect.maxY + self.insets.top

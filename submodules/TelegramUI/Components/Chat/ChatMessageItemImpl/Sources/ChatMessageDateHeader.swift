@@ -460,6 +460,41 @@ private final class ChatMessageDateContentNode: ASDisplayNode {
         } else {
             plainStyle.applyShadow(to: self.labelNode.layer)
         }
+        self.bubbleLabelOnLight = nil
+        self.bubblesRestyleForWallpaper()
+    }
+
+    /// Bubbles: over a photo the date in the history takes its colour from the part of the picture under it — dark with
+    /// a light glow on a light part, white with a shadow on a dark one — instead of always white.
+    private var bubbleLabelOnLight: Bool?
+
+    func bubblesRestyleForWallpaper() {
+        guard self.bubbleLabelIsParked == false, BubblesServiceTextStyle(wallpaper: self.presentationData.theme.wallpaper).hasShadow, let backgroundNode = self.controllerInteraction?.presentationContext.backgroundNode, backgroundNode.view.window != nil, self.view.window != nil else {
+            return
+        }
+        let rect = self.labelNode.view.convert(self.labelNode.bounds, to: backgroundNode.view)
+        guard let luminance = backgroundNode.bubblesLuminance(in: rect) else {
+            return
+        }
+        let light: Bool
+        if let previous = self.bubbleLabelOnLight {
+            light = previous ? luminance > 0.42 : luminance > 0.58
+        } else {
+            light = luminance > 0.5
+        }
+        if self.bubbleLabelOnLight == light {
+            return
+        }
+        self.bubbleLabelOnLight = light
+        let titleFont = Font.medium(min(18.0, floor(self.presentationData.fontSize.baseDisplaySize * 13.0 / 17.0)))
+        let attributedString = NSAttributedString(string: self.text, font: titleFont, textColor: light ? UIColor(white: 0.0, alpha: 0.62) : UIColor(white: 1.0, alpha: 0.92))
+        let (_, apply) = TextNode.asyncLayout(self.labelNode)(TextNodeLayoutArguments(attributedString: attributedString, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: 320.0, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+        let _ = apply()
+        let layer = self.labelNode.layer
+        layer.shadowColor = (light ? UIColor.white : UIColor.black).cgColor
+        layer.shadowOffset = .zero
+        layer.shadowRadius = 3.0
+        layer.shadowOpacity = light ? 0.9 : 0.85
     }
     
     /// Without bubbles: whether the chat is scrolling (or the date is in the history), from the header's flashing.
@@ -856,6 +891,7 @@ public final class ChatMessageDateHeaderNodeImpl: ListViewItemHeaderNode, ChatMe
     }
     
     override public func updateAbsoluteRect(_ rect: CGRect, within containerSize: CGSize) {
+        self.dateContentNode?.bubblesRestyleForWallpaper()
         /*self.absolutePosition = (rect, containerSize)
         if let backgroundContent = self.backgroundContent {
             var backgroundFrame = backgroundContent.frame

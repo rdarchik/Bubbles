@@ -86,6 +86,10 @@ final class ChatMessageBackdropContentTests: XCTestCase {
             return nil
         }
 
+        func bubblesLuminance(in rect: CGRect) -> CGFloat? {
+            return nil
+        }
+
         func makeEdgeEffectNode() -> WallpaperEdgeEffectNode? {
             return nil
         }

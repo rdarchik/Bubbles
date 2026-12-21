@@ -820,6 +820,9 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         label.attributedText = NSAttributedString(string: timeString, font: Font.regular(12.0), textColor: item.presentationData.theme.theme.list.itemSecondaryTextColor)
         let size = label.updateLayout(CGSize(width: 100.0, height: 20.0))
         let x = self.bounds.width + 8.0 + (incoming ? clamped : 0.0)
+        defer {
+            self.bubblesRestyleBareText()
+        }
         let y = floorToScreenPixels((self.bounds.height - size.height) / 2.0)
         transition.updateFrame(node: label, frame: CGRect(origin: CGPoint(x: x, y: y), size: size))
         transition.updateAlpha(node: label, alpha: progress)
@@ -1087,6 +1090,8 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         }
         let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
         view.update(text: text, incoming: incoming, anchorFrame: anchorFrame, color: item.presentationData.theme.theme.list.itemSecondaryTextColor, overlay: overlay)
+        self.bubblesBareStyles[ObjectIdentifier(view)] = nil
+        self.bubblesRestyleBareText()
     }
 
     private var bubblesEditedNode: ImmediateTextNode?
@@ -1123,6 +1128,8 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
         let x = incoming ? anchorFrame.minX + 12.0 : anchorFrame.maxX - size.width - 8.0
         node.frame = CGRect(origin: CGPoint(x: x, y: anchorFrame.maxY + 2.0), size: size)
+        self.bubblesBareStyles[ObjectIdentifier(node)] = nil
+        self.bubblesRestyleBareText()
     }
 
     /// Bubbles: shows `text` (Delivered/Read) right-aligned under `anchorFrame`, or removes it when nil.
@@ -1147,6 +1154,85 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         node.attributedText = NSAttributedString(string: text, font: Font.semibold(11.0), textColor: item.presentationData.theme.theme.list.itemSecondaryTextColor)
         let size = node.updateLayout(CGSize(width: 200.0, height: 20.0))
         node.frame = CGRect(origin: CGPoint(x: anchorFrame.maxX - size.width - 8.0, y: anchorFrame.maxY + 3.0), size: size)
+        self.bubblesBareStyles[ObjectIdentifier(node)] = nil
+        self.bubblesRestyleBareText()
+    }
+
+    /// Bubbles: whether each piece of bare text last sat on a light part of the wallpaper (nil: not styled yet).
+    private var bubblesBareStyles: [ObjectIdentifier: Bool] = [:]
+
+    /// Bubbles: text without a bubble or plate (the swiped-in time, Delivered/Read, "Edited", "N Replies") takes its colour
+    /// from the wallpaper right under it — dark on a light part, light on a dark one, each with a shadow of the opposite
+    /// brightness — so it never melts into the picture. Without a wallpaper the theme's colours stay. Called as the
+    /// message moves (scrolling, the time reveal) and whenever one of them is laid out.
+    public func bubblesRestyleBareText() {
+        guard let item = self.item, item.presentationData.chatBubbleCorners.bubbleMode, item.presentationData.theme.wallpaper.hasWallpaper, let backgroundNode = item.controllerInteraction.presentationContext.backgroundNode, backgroundNode.view.window != nil, self.view.window != nil else {
+            return
+        }
+        let bounds = backgroundNode.bounds
+        func isLight(_ view: UIView, key: ObjectIdentifier, revealBand: Bool) -> Bool? {
+            var rect = view.convert(view.bounds, to: backgroundNode.view)
+            if revealBand {
+                // The time comes in from the right edge as the list slides: read the strip it stops in.
+                rect.origin.x = bounds.width - rect.width - 12.0
+            }
+            guard let luminance = backgroundNode.bubblesLuminance(in: rect.intersection(bounds).isNull ? rect : rect.intersection(bounds)) else {
+                return nil
+            }
+            // A little hysteresis, so text over a mid-grey part does not flicker while scrolling.
+            if let previous = self.bubblesBareStyles[key] {
+                return previous ? luminance > 0.42 : luminance > 0.58
+            }
+            return luminance > 0.5
+        }
+        func style(light: Bool) -> (UIColor, UIColor) {
+            return light ? (UIColor(white: 0.0, alpha: 0.62), UIColor(white: 1.0, alpha: 0.9)) : (UIColor(white: 1.0, alpha: 0.88), UIColor(white: 0.0, alpha: 0.75))
+        }
+        func restyle(_ node: ImmediateTextNode, revealBand: Bool = false, keepColor: Bool = false) {
+            let key = ObjectIdentifier(node)
+            guard let light = isLight(node.view, key: key, revealBand: revealBand), self.bubblesBareStyles[key] != light else {
+                return
+            }
+            self.bubblesBareStyles[key] = light
+            let (color, shadow) = style(light: light)
+            if !keepColor, let text = node.attributedText, text.length > 0 {
+                let updated = NSMutableAttributedString(attributedString: text)
+                updated.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: updated.length))
+                node.attributedText = updated
+                let _ = node.updateLayout(CGSize(width: max(node.bounds.width, 200.0), height: 20.0))
+            }
+            bubblesApplyBareShadow(to: node.layer, color: shadow)
+        }
+        if let label = self.bubblesTimeLabel {
+            restyle(label, revealBand: true)
+            if let checks = self.bubblesTimeChecks, let light = self.bubblesBareStyles[ObjectIdentifier(label)], self.bubblesBareStyles[ObjectIdentifier(checks)] != light {
+                self.bubblesBareStyles[ObjectIdentifier(checks)] = light
+                let (color, shadow) = style(light: light)
+                let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
+                checks.image = bubblesTimeRevealChecksImage(count: bubblesTimeRevealCheckCount(item: item, incoming: incoming), color: color)
+                bubblesApplyBareShadow(to: checks.layer, color: shadow)
+            }
+        }
+        if let node = self.bubblesReceiptNode {
+            restyle(node)
+        }
+        if let node = self.bubblesEditedNode {
+            // "Edited" keeps Messages' blue: only its shadow follows the wallpaper.
+            restyle(node, keepColor: true)
+        }
+        if let view = self.bubblesReplyCountView, !view.isOverlay {
+            let key = ObjectIdentifier(view)
+            if let light = isLight(view, key: key, revealBand: false), self.bubblesBareStyles[key] != light {
+                self.bubblesBareStyles[key] = light
+                let (color, shadow) = style(light: light)
+                view.applyBareStyle(color: color, shadow: shadow)
+            }
+        }
+    }
+
+    override open func updateAbsoluteRect(_ rect: CGRect, within containerSize: CGSize) {
+        super.updateAbsoluteRect(rect, within: containerSize)
+        self.bubblesRestyleBareText()
     }
 
     /// Nodes outside this view's subtree (a bubble's shadow) that slide with it during the time reveal.

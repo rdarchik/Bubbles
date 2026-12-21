@@ -157,7 +157,25 @@ final class BubblesReplyCountView: UIView {
     /// Lays the label out under `anchorFrame`, on the left for an incoming message and on the right for one's own. With
     /// `overlay` it sits inside `anchorFrame` instead, at its bottom left, as a white label on a dark blurred capsule: a
     /// photo or video without a caption carries its count on the picture (Messages).
+    private(set) var isOverlay = false
+
+    /// Recolours the count for what lies under it, with a shadow of the opposite brightness (not on a picture, where
+    /// it has its own capsule).
+    func applyBareStyle(color: UIColor, shadow: UIColor?) {
+        guard !self.isOverlay else {
+            return
+        }
+        if let text = self.label.attributedText, text.length > 0 {
+            let updated = NSMutableAttributedString(attributedString: text)
+            updated.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: updated.length))
+            self.label.attributedText = updated
+        }
+        self.chevron.tintColor = color
+        bubblesApplyBareShadow(to: self.layer, color: shadow)
+    }
+
     func update(text: String, incoming: Bool, anchorFrame: CGRect, color: UIColor, overlay: Bool = false) {
+        self.isOverlay = overlay
         let color = overlay ? UIColor.white : color
         self.label.attributedText = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 13.0, weight: overlay ? .semibold : .medium), .foregroundColor: color])
         let config = UIImage.SymbolConfiguration(pointSize: 10.0, weight: .semibold)
@@ -196,5 +214,17 @@ final class BubblesReplyCountView: UIView {
             let x = incoming ? anchorFrame.minX + 12.0 : anchorFrame.maxX - contentSize.width - 8.0
             self.frame = CGRect(origin: CGPoint(x: x, y: anchorFrame.maxY + 3.0), size: contentSize)
         }
+    }
+}
+
+/// Bubbles: the soft shadow under text drawn straight on the wallpaper, or none.
+func bubblesApplyBareShadow(to layer: CALayer, color: UIColor?) {
+    if let color {
+        layer.shadowColor = color.cgColor
+        layer.shadowOffset = .zero
+        layer.shadowRadius = 2.5
+        layer.shadowOpacity = 1.0
+    } else if layer.shadowOpacity != 0.0 {
+        layer.shadowOpacity = 0.0
     }
 }
