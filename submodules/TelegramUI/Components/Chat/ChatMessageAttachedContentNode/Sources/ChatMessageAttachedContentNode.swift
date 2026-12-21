@@ -244,7 +244,11 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                 isReplyThread = true
             }
             
-            let messageTheme = incoming ? presentationData.theme.theme.chat.message.incoming : presentationData.theme.theme.chat.message.outgoing
+            // Bubbles: a plain link drawn as Messages' card (see the webpage node): the picture edge to edge, its title, and
+            // the domain in grey, on a grey card whatever side it is on, so in the incoming colours.
+            let bubblesLinkCard = presentationData.chatBubbleCorners.bubbleMode && !displayLine && title == nil && subtitle != nil && actionTitle == nil
+            
+            let messageTheme = (incoming || bubblesLinkCard) ? presentationData.theme.theme.chat.message.incoming : presentationData.theme.theme.chat.message.outgoing
             
             var author = message.effectiveAuthor
             
@@ -294,9 +298,6 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                 }
             }
             
-            // Bubbles: a plain link drawn as Messages' card (see the webpage node): its title, and the domain in grey.
-            let bubblesLinkCard = presentationData.chatBubbleCorners.bubbleMode && !displayLine && title == nil && subtitle != nil && actionTitle == nil
-            
             let textTopSpacing: CGFloat
             let textBottomSpacing: CGFloat
             
@@ -311,7 +312,7 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
             let textLineSpacing: CGFloat = 0.09
             let titleTextSpacing: CGFloat = 0.0
             let textContentMediaSpacing: CGFloat = 6.0
-            let contentMediaTopSpacing: CGFloat = 6.0
+            var contentMediaTopSpacing: CGFloat = 6.0
             let contentMediaBottomSpacing: CGFloat = 6.0
             let contentMediaButtonSpacing: CGFloat = 7.0
             let textButtonSpacing: CGFloat = 7.0
@@ -700,7 +701,14 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                 
                 let contentMediaFinalizeLayout: ((CGFloat) -> (CGSize, (ListViewItemUpdateAnimation, Bool) -> ChatMessageInteractiveMediaNode))?
                 if let contentMediaContinueLayout {
-                    let (refinedWidth, finalizeImageLayout) = contentMediaContinueLayout(CGSize(width: constrainedSize.width, height: constrainedSize.height), contentMediaAutomaticPlayback, true, ImageCorners(radius: 4.0))
+                    var mediaCorners = ImageCorners(radius: 4.0)
+                    if bubblesLinkCard && !contentMediaInline {
+                        // Edge to edge at the card's top, its top corners the bubble's.
+                        let radius = presentationData.chatBubbleCorners.mainRadius
+                        mediaCorners = ImageCorners(topLeft: .Corner(radius), topRight: .Corner(radius), bottomLeft: .Corner(0.0), bottomRight: .Corner(0.0))
+                        contentMediaTopSpacing = 0.0
+                    }
+                    let (refinedWidth, finalizeImageLayout) = contentMediaContinueLayout(CGSize(width: constrainedSize.width, height: constrainedSize.height), contentMediaAutomaticPlayback, true, mediaCorners)
                     actualWidth = max(actualWidth, refinedWidth)
                     contentMediaFinalizeLayout = finalizeImageLayout
                 } else {
@@ -748,7 +756,7 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                 let dateText = stringForMessageTimestampStatus(context: context, message: EngineMessage(message), dateTimeFormat: presentationData.dateTimeFormat, nameDisplayOrder: presentationData.nameDisplayOrder, strings: presentationData.strings, format: dateFormat, associatedData: associatedData)
                 
                 let statusType: ChatMessageDateAndStatusType
-                if incoming {
+                if incoming || bubblesLinkCard {
                     statusType = .BubbleIncoming
                 } else {
                     if message.flags.contains(.Failed) {
@@ -821,7 +829,8 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                     
                     let contentMediaSizeAndApply: (CGSize, (ListViewItemUpdateAnimation, Bool) -> ChatMessageInteractiveMediaNode)?
                     if let contentMediaFinalizeLayout {
-                        let (size, apply) = contentMediaFinalizeLayout(resultingWidth - insets.left - insets.right)
+                        let bubblesEdgeToEdge = bubblesLinkCard && !contentMediaInline
+                        let (size, apply) = contentMediaFinalizeLayout(bubblesEdgeToEdge ? resultingWidth : (resultingWidth - insets.left - insets.right))
                         contentMediaSizeAndApply = (size, apply)
                     } else {
                         contentMediaSizeAndApply = nil
@@ -852,7 +861,10 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                     if case let .linear(top, _) = position {
                         switch top {
                         case .None:
-                            actualSize.height += 11.0
+                            // Bubbles: a link card's picture starts at the card's very top.
+                            if !(bubblesLinkCard && !contentMediaInline && contentLayoutOrder.first == .media && contentMediaFinalizeLayout != nil) {
+                                actualSize.height += 11.0
+                            }
                             backgroundInsets.top = actualSize.height
                         default:
                             break
@@ -1396,7 +1408,7 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                         }
                         
                         if let item = contentDisplayOrder.first(where: { $0.item == .media }), let (contentMediaSize, contentMediaApply) = contentMediaSizeAndApply {
-                            let contentMediaFrame = CGRect(origin: CGPoint(x: insets.left, y: item.offsetY), size: contentMediaSize)
+                            let contentMediaFrame = CGRect(origin: CGPoint(x: (bubblesLinkCard && !contentMediaInline) ? 0.0 : insets.left, y: item.offsetY), size: contentMediaSize)
                             
                             var offsetPatternForMedia = false
                             if let index = contentLayoutOrder.firstIndex(where: { $0 == .media }), index != contentLayoutOrder.count - 1 {
