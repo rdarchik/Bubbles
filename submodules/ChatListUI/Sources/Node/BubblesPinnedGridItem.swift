@@ -127,8 +127,11 @@ final class BubblesPinnedGridItemNode: ListViewItemNode, UIGestureRecognizerDele
         let rowHeight = BubblesPinnedGridMetrics.rowHeight(avatarDiameter: avatarDiameter)
         let row = index / BubblesPinnedGridMetrics.columns
         let column = index % BubblesPinnedGridMetrics.columns
+        // One or two pins stand centred, as in Messages; from three on the rows fill from the left.
+        let count = self.currentItem?.items.count ?? BubblesPinnedGridMetrics.columns
+        let centeringOffset = floor(CGFloat(max(0, BubblesPinnedGridMetrics.columns - count)) * tileWidth / 2.0)
         return CGRect(
-            x: params.leftInset + BubblesPinnedGridMetrics.sideInset + CGFloat(column) * tileWidth,
+            x: params.leftInset + BubblesPinnedGridMetrics.sideInset + centeringOffset + CGFloat(column) * tileWidth,
             y: BubblesPinnedGridMetrics.topInset + CGFloat(row) * (rowHeight + BubblesPinnedGridMetrics.rowSpacing),
             width: tileWidth,
             height: rowHeight
@@ -258,16 +261,8 @@ final class BubblesPinnedGridItemNode: ListViewItemNode, UIGestureRecognizerDele
 
         let tileWidth = BubblesPinnedGridMetrics.tileWidth(width: params.width, leftInset: params.leftInset, rightInset: params.rightInset)
         let avatarDiameter = BubblesPinnedGridMetrics.avatarDiameter(tileWidth: tileWidth)
-        let rowHeight = BubblesPinnedGridMetrics.rowHeight(avatarDiameter: avatarDiameter)
         for (index, chatItem) in item.items.enumerated() {
-            let row = index / BubblesPinnedGridMetrics.columns
-            let column = index % BubblesPinnedGridMetrics.columns
-            let frame = CGRect(
-                x: params.leftInset + BubblesPinnedGridMetrics.sideInset + CGFloat(column) * tileWidth,
-                y: BubblesPinnedGridMetrics.topInset + CGFloat(row) * (rowHeight + BubblesPinnedGridMetrics.rowSpacing),
-                width: tileWidth,
-                height: rowHeight
-            )
+            let frame = self.slotFrame(index: index, params: params)
             let tile = self.tiles[index]
             tile.frame = frame
             tile.update(item: chatItem, size: frame.size, avatarDiameter: avatarDiameter, synchronousLoads: synchronousLoads)
