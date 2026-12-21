@@ -3100,6 +3100,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let baseWidth = width - leftInset - leftMenuInset - rightInset - rightSlowModeInset
         let (accessoryButtonsWidth, textFieldHeight, isTextFieldOverflow) = self.calculateTextFieldMetrics(width: baseWidth, sendActionControlsWidth: sendActionButtonsSize.width, maxHeight: maxHeight, metrics: metrics, bottomInset: bottomInset, interfaceState: interfaceState)
         var panelHeight = self.panelHeight(textFieldHeight: textFieldHeight, metrics: metrics, bottomInset: bottomInset)
+        // Bubbles: a recorded voice message waits in a capsule as tall as the recording pill it came from (52).
+        let bubblesVoiceDraftExtra: CGFloat = (interfaceState.bubbleCorners.bubbleMode && interfaceState.interfaceState.mediaDraftState != nil) ? 12.0 : 0.0
+        panelHeight += bubblesVoiceDraftExtra
         if displayBotStartButton {
             panelHeight += 27.0
         }
@@ -3649,7 +3652,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         // Undo is giving the voice draft back: the field's emptied text area (its placeholder) is gone at once.
         var isVoiceDraftReturning = false
         if let _ = interfaceState.interfaceState.mediaDraftState {
-            let mediaPreviewPanelFrame = CGRect(origin: CGPoint(x: 0.0, y: contentHeight), size: CGSize(width: chatTextInputMediaPreviewWidth(fieldWidth: textInputWidth, sendButtonWidth: sendActionButtonsSize.width), height: 40.0))
+            let mediaPreviewPanelFrame = CGRect(origin: CGPoint(x: 0.0, y: contentHeight + floor(bubblesVoiceDraftExtra / 2.0)), size: CGSize(width: chatTextInputMediaPreviewWidth(fieldWidth: textInputWidth, sendButtonWidth: sendActionButtonsSize.width), height: 40.0))
             var mediaPreviewPanelTransition = transition
 
             let mediaPreviewPanelNode: ChatRecordingPreviewInputPanelNodeImpl
@@ -4201,6 +4204,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             let sendEdgeInset: CGFloat = 6.0
             sendActionButtonsFrame.origin = CGPoint(x: floorToScreenPixels(textInputContainerBackgroundFrame.maxX - sendEdgeInset + 3.0 - sendActionButtonsSize.width), y: floorToScreenPixels(textInputContainerBackgroundFrame.maxY - sendEdgeInset + 3.0 - sendActionButtonsSize.height))
         }
+        // Bubbles: in the taller voice draft capsule, send sits on its middle, level with Play and "+ 0:10".
+        sendActionButtonsFrame.origin.y -= floor(bubblesVoiceDraftExtra / 2.0)
         
         let sendActionsScale: CGFloat
         if inputHasText || hasMediaDraft || hasForward || isEditingMedia {
@@ -4291,7 +4296,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
         }
 
-        let attachmentButtonFrame = CGRect(origin: CGPoint(x: attachmentButtonX, y: textInputFrame.maxY - attachmentPillHeight), size: CGSize(width: 40.0, height: attachmentPillHeight))
+        // Bubbles: the voice draft's cross sits on the middle of its taller capsule, as send does.
+        let attachmentButtonFrame = CGRect(origin: CGPoint(x: attachmentButtonX, y: textInputFrame.maxY - attachmentPillHeight - floor(bubblesVoiceDraftExtra / 2.0)), size: CGSize(width: 40.0, height: attachmentPillHeight))
         attachmentButtonX += 40.0 + 6.0
         // On the very curve its frame moves on (a custom spring stays that spring), as the field's glass.
         self.attachmentButtonBackground.update(size: attachmentButtonFrame.size, cornerRadius: 40.0 * 0.5, isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: true, transition: chatInputDictationComponentTransition(transition))

@@ -580,12 +580,34 @@ public final class ChatRecordingPreviewInputPanelNodeImpl: ChatInputPanelNode {
                         }))
                     }
                     
-                    let minDuration = max(1.0, 56.0 * audio.duration / waveformBackgroundFrame.size.width)
+                    // Bubbles, as in Messages: Play at the left, "+ 0:10" at the right, and the bars with their trim
+                    // handles between them.
+                    let bubblesMode = interfaceState.bubbleCorners.bubbleMode
+                    let bubblesPlaySize = CGSize(width: 30.0, height: 30.0)
+                    var bubblesPillFrame = CGRect()
+                    var trimFrame = waveformBackgroundFrame
+                    if bubblesMode {
+                        let length = audio.trimRange.map { $0.upperBound - $0.lowerBound } ?? Double(audio.duration)
+                        let seconds = max(0, Int(length.rounded()))
+                        let control = interfaceState.theme.chat.inputPanel.panelControlColor
+                        self.bubblesRecordMoreLabel.attributedText = NSAttributedString(string: String(format: "+ %d:%02d", seconds / 60, seconds % 60), font: Font.with(size: 14.0, weight: .medium, traits: .monospacedNumbers), textColor: control)
+                        let labelSize = self.bubblesRecordMoreLabel.updateLayout(CGSize(width: 120.0, height: 30.0))
+                        let pillSize = CGSize(width: labelSize.width + 20.0, height: 28.0)
+                        bubblesPillFrame = CGRect(origin: CGPoint(x: width - 6.0 - pillSize.width, y: floor((40.0 - pillSize.height) / 2.0)), size: pillSize)
+                        self.bubblesRecordMoreBackground.frame = CGRect(origin: .zero, size: pillSize)
+                        self.bubblesRecordMoreBackground.backgroundColor = control.withMultipliedAlpha(0.12)
+                        self.bubblesRecordMoreBackground.cornerRadius = pillSize.height / 2.0
+                        self.bubblesRecordMoreLabel.frame = CGRect(origin: CGPoint(x: 10.0, y: floor((pillSize.height - labelSize.height) / 2.0)), size: labelSize)
+                        let trimMinX = 5.0 + bubblesPlaySize.width + 4.0
+                        trimFrame = CGRect(x: trimMinX, y: 3.0, width: max(60.0, bubblesPillFrame.minX - 4.0 - trimMinX), height: 40.0 - 3.0 * 2.0)
+                    }
+
+                    let minDuration = max(1.0, 56.0 * audio.duration / trimFrame.size.width)
                     let (leftHandleFrame, rightHandleFrame) = self.trimViewImpl.update(
                         style: .voiceMessage,
                         theme: interfaceState.theme,
                         visualInsets: .zero,
-                        scrubberSize: waveformBackgroundFrame.size,
+                        scrubberSize: trimFrame.size,
                         duration: audio.duration,
                         startPosition: audio.trimRange?.lowerBound ?? 0.0,
                         endPosition: audio.trimRange?.upperBound ?? Double(audio.duration),
@@ -636,27 +658,17 @@ public final class ChatRecordingPreviewInputPanelNodeImpl: ChatInputPanelNode {
                         // Messages: no strip of colour and no trim handles — Play at the left, the bars, then "+ 0:10".
                         self.waveformBackgroundNodeImpl.isHidden = true
                         self.waveformHighlightLayer.isHidden = true
-                        self.trimViewImpl.isHidden = true
-                        let playSize = CGSize(width: 30.0, height: 30.0)
-                        self.playButtonNodeImpl.update(theme: interfaceState.theme, size: playSize, transition: transition)
-                        transition.updateFrame(node: self.playButtonNodeImpl, frame: CGRect(origin: CGPoint(x: 5.0, y: floor((40.0 - playSize.height) / 2.0)), size: playSize))
-
-                        let length = audio.trimRange.map { $0.upperBound - $0.lowerBound } ?? Double(audio.duration)
-                        let seconds = max(0, Int(length.rounded()))
-                        let control = interfaceState.theme.chat.inputPanel.panelControlColor
-                        self.bubblesRecordMoreLabel.attributedText = NSAttributedString(string: String(format: "+ %d:%02d", seconds / 60, seconds % 60), font: Font.with(size: 14.0, weight: .medium, traits: .monospacedNumbers), textColor: control)
-                        let labelSize = self.bubblesRecordMoreLabel.updateLayout(CGSize(width: 120.0, height: 30.0))
-                        let pillSize = CGSize(width: labelSize.width + 20.0, height: 28.0)
-                        let pillFrame = CGRect(origin: CGPoint(x: width - 6.0 - pillSize.width, y: floor((40.0 - pillSize.height) / 2.0)), size: pillSize)
+                        self.trimViewImpl.frame = trimFrame
+                        self.playButtonNodeImpl.update(theme: interfaceState.theme, size: bubblesPlaySize, transition: transition)
+                        transition.updateFrame(node: self.playButtonNodeImpl, frame: CGRect(origin: CGPoint(x: 5.0, y: floor((40.0 - bubblesPlaySize.height) / 2.0)), size: bubblesPlaySize))
                         self.bubblesRecordMoreButton.isHidden = false
                         self.bubblesRecordMoreButton.accessibilityLabel = interfaceState.strings.VoiceOver_Recording_RecordMore
-                        transition.updateFrame(node: self.bubblesRecordMoreButton, frame: pillFrame)
-                        self.bubblesRecordMoreBackground.frame = CGRect(origin: .zero, size: pillSize)
-                        self.bubblesRecordMoreBackground.backgroundColor = control.withMultipliedAlpha(0.12)
-                        self.bubblesRecordMoreBackground.cornerRadius = pillSize.height / 2.0
-                        self.bubblesRecordMoreLabel.frame = CGRect(origin: CGPoint(x: 10.0, y: floor((pillSize.height - labelSize.height) / 2.0)), size: labelSize)
-                        self.bubblesWaveformRange = (5.0 + playSize.width + 12.0, pillFrame.minX - 12.0)
-                        self.waveformNode.updateClipping(minX: 0.0, maxX: max(0.0, pillFrame.minX - 12.0 - (5.0 + playSize.width + 12.0)), transition: transition)
+                        transition.updateFrame(node: self.bubblesRecordMoreButton, frame: bubblesPillFrame)
+                        // The bars fill the space inside the handles; what is trimmed off is clipped away.
+                        let handleWidth: CGFloat = 16.0
+                        self.bubblesWaveformRange = (trimFrame.minX + handleWidth + 2.0, trimFrame.maxX - handleWidth - 2.0)
+                        let offset = handleWidth + 2.0
+                        self.waveformNode.updateClipping(minX: leftHandleFrame.minX - offset, maxX: rightHandleFrame.maxX - offset, transition: transition)
                     } else {
                         self.bubblesRecordMoreButton.isHidden = true
                         self.bubblesWaveformRange = nil

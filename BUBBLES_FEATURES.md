@@ -104,4 +104,4 @@
 - Reply threads open over the message menu's dim and blur.
 - Settings ▸ Bubbles ▸ Checkmarks in Chat List: off leaves only the time beside the last message.
 - Version 1.7.
-- A recorded voice message waits as in Messages: a cross to discard, a round Play, grey bars and "+ 0:10", which records more onto it (no trim handles with bubbles).
+- A recorded voice message waits as in Messages: a cross to discard, a round Play, grey bars and "+ 0:10", which records more onto it; the trim handles stay on the bars, and the capsule is as tall as the recording pill.
