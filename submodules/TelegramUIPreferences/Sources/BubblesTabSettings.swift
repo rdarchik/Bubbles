@@ -222,6 +222,19 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.settingsProfileHeader", newValue) }
     }
 
+    /// The chats offered when the app icon is held on the Home Screen, as in Messages: up to three peer ids, in order.
+    /// Empty (the default) offers the frequent contacts instead.
+    public static var homeScreenPeerIds: [Int64] {
+        get {
+            let values = UserDefaults.standard.array(forKey: "bubbles.homeScreenPeerIds") as? [NSNumber] ?? []
+            return Array(values.map { $0.int64Value }.prefix(3))
+        }
+        set {
+            UserDefaults.standard.set(Array(newValue.prefix(3)).map { NSNumber(value: $0) }, forKey: "bubbles.homeScreenPeerIds")
+            NotificationCenter.default.post(name: didChangeNotification, object: nil)
+        }
+    }
+
     /// Whether chats are translated on the device without Premium now: the switch, on a system with Apple's
     /// translator.
     public static var translatesChatsOnDevice: Bool {

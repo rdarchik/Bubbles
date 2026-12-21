@@ -1662,7 +1662,15 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                         }
                     } |> mapToSignal { otherAccountName -> Signal<[ApplicationShortcutItem], NoError> in
                         let presentationData = context.context.sharedContext.currentPresentationData.with { $0 }
-                        return .single(applicationShortcutItems(strings: presentationData.strings, otherAccountName: otherAccountName))
+                        let items = applicationShortcutItems(strings: presentationData.strings, otherAccountName: otherAccountName)
+                        // Bubbles: as in Messages, the icon offers three people, then New Message.
+                        return bubblesHomeScreenPeerItems(context: context.context)
+                        |> map { peerItems -> [ApplicationShortcutItem] in
+                            if peerItems.isEmpty {
+                                return items
+                            }
+                            return peerItems + items.filter { $0.type == .compose }
+                        }
                     }
                 } else {
                     return .single([])
@@ -3095,6 +3103,10 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                                     context.switchAccount()
                                 case .appIcon:
                                     context.openAppIcon()
+                                case .peer:
+                                    if let value = shortcutItem.userInfo?["peerId"] as? NSNumber {
+                                        self.openChatWhenReady(accountId: nil, peerId: PeerId(value.int64Value), threadId: nil, storyId: nil)
+                                    }
                             }
                         }
                     }

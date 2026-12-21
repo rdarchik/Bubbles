@@ -10,12 +10,16 @@ enum ApplicationShortcutItemType: String {
     case savedMessages
     case account
     case appIcon
+    /// Bubbles: a chat, as Messages offers its people when its icon is held.
+    case peer
 }
 
 struct ApplicationShortcutItem: Equatable {
     let type: ApplicationShortcutItemType
     let title: String
     let subtitle: String?
+    var peerId: Int64? = nil
+    var symbolName: String? = nil
 }
 
 @available(iOS 9.1, *)
@@ -35,8 +39,14 @@ extension ApplicationShortcutItem {
                 icon = UIApplicationShortcutIcon(templateImageName: "Shortcuts/Account")
             case .appIcon:
                 icon = UIApplicationShortcutIcon(templateImageName: "Shortcuts/AppIcon")
+            case .peer:
+                icon = UIApplicationShortcutIcon(systemImageName: self.symbolName ?? "person.crop.circle.fill")
         }
-        return UIApplicationShortcutItem(type: self.type.rawValue, localizedTitle: self.title, localizedSubtitle: self.subtitle, icon: icon, userInfo: nil)
+        var userInfo: [String: NSSecureCoding]?
+        if let peerId = self.peerId {
+            userInfo = ["peerId": NSNumber(value: peerId)]
+        }
+        return UIApplicationShortcutItem(type: self.type.rawValue, localizedTitle: self.title, localizedSubtitle: self.subtitle, icon: icon, userInfo: userInfo)
     }
 }
 

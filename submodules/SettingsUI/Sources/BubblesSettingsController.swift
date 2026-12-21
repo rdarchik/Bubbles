@@ -19,15 +19,17 @@ private final class BubblesSettingsControllerArguments {
     let openBrowser: () -> Void
     let openNotifications: () -> Void
     let openReactions: () -> Void
+    let openHomeScreen: () -> Void
     let openAbout: () -> Void
     let setMenuBlur: (Double) -> Void
 
-    init(setMenuBlur: @escaping (Double) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openNotifications: @escaping () -> Void, openReactions: @escaping () -> Void, openAbout: @escaping () -> Void) {
+    init(setMenuBlur: @escaping (Double) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openNotifications: @escaping () -> Void, openReactions: @escaping () -> Void, openHomeScreen: @escaping () -> Void, openAbout: @escaping () -> Void) {
         self.setMenuBlur = setMenuBlur
         self.openHiddenChats = openHiddenChats
         self.openBrowser = openBrowser
         self.openNotifications = openNotifications
         self.openReactions = openReactions
+        self.openHomeScreen = openHomeScreen
         self.openAbout = openAbout
         self.updateShowCalls = updateShowCalls
         self.toggle = toggle
@@ -228,6 +230,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
     case browser(Int32, String)
     case about(Int32, String, String)
     case reactions(Int32, String, String)
+    case homeScreen(Int32, String, String)
     case menuBlur(Int32, String, String, Double, BubblesBlurPreviewTexts)
 
     var section: ItemListSectionId {
@@ -246,7 +249,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return BubblesSettingsSection.about.rawValue
         case .notifications:
             return BubblesSettingsSection.notifications.rawValue
-        case .browser, .reactions:
+        case .browser, .reactions, .homeScreen:
             return BubblesSettingsSection.chats.rawValue
         case .menuBlur:
             return BubblesSettingsSection.menuBlur.rawValue
@@ -255,7 +258,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
 
     var stableId: Int32 {
         switch self {
-        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .notifications(id, _, _), let .browser(id, _), let .about(id, _, _), let .reactions(id, _, _), let .menuBlur(id, _, _, _, _):
+        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .notifications(id, _, _), let .browser(id, _), let .about(id, _, _), let .reactions(id, _, _), let .homeScreen(id, _, _), let .menuBlur(id, _, _, _, _):
             return id
         }
     }
@@ -294,6 +297,10 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
         case let .notifications(_, title, label):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.openNotifications()
+            })
+        case let .homeScreen(_, title, label):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+                arguments.openHomeScreen()
             })
         case let .browser(_, title):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
@@ -372,6 +379,8 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
     toggle(.chats, .stickerButton, bubblesL(lang, "Кнопка стикеров в поле", "Кнопка стікерів у полі", "Sticker Button in Field"))
     entries.append(.browser(next(), bubblesL(lang, "Открывать ссылки в", "Відкривати посилання в", "Open Links In")))
     entries.append(.reactions(next(), bubblesL(lang, "Реакции", "Реакції", "Reactions"), BubblesTapbackReactions.list.prefix(6).joined()))
+    let homeScreenCount = BubblesTabSettings.homeScreenPeerIds.count
+    entries.append(.homeScreen(next(), bubblesL(lang, "Контакты на иконке", "Контакти на іконці", "Home Screen Contacts"), homeScreenCount == 0 ? bubblesL(lang, "Частые", "Часті", "Frequent") : "\(homeScreenCount)"))
     entries.append(.footer(next(), .chats, bubblesL(lang,
         "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Поиск над списком появляется, если потянуть список вниз; нижний поиск есть всегда. Без галочек в списке чатов рядом с последним сообщением только время, как в Сообщениях. Моя карточка — ваш профиль над чатами, как в Контактах: появляется, если потянуть список вниз. Свайп историй: свайп вправо по списку чатов открывает камеру историй. Сами истории появляются, если потянуть список вниз. Статус («в сети», «был(а)…») виден, пока удерживаете имя или аватарку в чате, или всегда. Значки у имён — часть GCONNECT. Двойной тап по своему сообщению открывает его для изменения вместо реакции. Панель форматирования — кнопки «жирный», «курсив», «ссылка» и другие под полем ввода, пока вы пишете. Аватарки как в Сообщениях: в группах аватарка у пузырей меньше и стоит вровень с низом пузыря. Пружинящие пузыри: при прокрутке чата сообщения слегка отстают и пружинят, как в Сообщениях. Плашка бота — полоса над чатом, которую показывает подключённый к аккаунту бизнес-бот; без неё бот продолжает отвечать. Кнопка стикеров в поле ввода: без неё в пустом поле только микрофон, как в Сообщениях, а стикеры открываются из меню «+».",
         "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Пошук над списком з'являється, якщо потягнути список униз; нижній пошук є завжди. Без галочок у списку чатів біля останнього повідомлення лише час, як у Повідомленнях. Моя картка — ваш профіль над чатами, як у Контактах: з'являється, якщо потягнути список униз. Свайп історій: свайп праворуч по списку чатів відкриває камеру історій. Самі історії з'являються, якщо потягнути список униз. Статус («у мережі», «був(ла)…») видно, поки утримуєте ім'я або аватарку в чаті, або завжди. Значки біля імен — частина GCONNECT. Подвійний тап по своєму повідомленню відкриває його для зміни замість реакції. Панель форматування — кнопки «жирний», «курсив», «посилання» та інші під полем введення, поки ви пишете. Аватарки як у Повідомленнях: у групах аватарка біля бульбашок менша і стоїть урівень із низом бульбашки. Пружні бульбашки: під час прокручування чату повідомлення трохи відстають і пружинять, як у Повідомленнях. Плашка бота — смуга над чатом, яку показує підключений до акаунта бізнес-бот; без неї бот продовжує відповідати. Кнопка стікерів у полі введення: без неї в порожньому полі лише мікрофон, як у Повідомленнях, а стікери відкриваються з меню «+».",
@@ -449,6 +458,7 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     var openBrowserImpl: (() -> Void)?
     var openNotificationsImpl: (() -> Void)?
     var openReactionsImpl: (() -> Void)?
+    var openHomeScreenImpl: (() -> Void)?
     var openAboutImpl: (() -> Void)?
 
     let arguments = BubblesSettingsControllerArguments(
@@ -486,6 +496,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         openReactions: {
             openReactionsImpl?()
         },
+        openHomeScreen: {
+            openHomeScreenImpl?()
+        },
         openAbout: {
             openAboutImpl?()
         }
@@ -508,7 +521,12 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         let pushObserver = NotificationCenter.default.addObserver(forName: BubblesPushRelay.didChangeNotification, object: nil, queue: .main, using: { _ in
             subscriber.putNext(Void())
         })
+        // The Home Screen contacts change on their own screen.
+        let settingsObserver = NotificationCenter.default.addObserver(forName: BubblesTabSettings.didChangeNotification, object: nil, queue: .main, using: { _ in
+            subscriber.putNext(Void())
+        })
         return ActionDisposable {
+            NotificationCenter.default.removeObserver(settingsObserver)
             NotificationCenter.default.removeObserver(observer)
             NotificationCenter.default.removeObserver(reactionsObserver)
             NotificationCenter.default.removeObserver(pushObserver)
@@ -535,6 +553,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     }
     openReactionsImpl = { [weak controller] in
         controller?.push(bubblesReactionsController(context: context))
+    }
+    openHomeScreenImpl = { [weak controller] in
+        controller?.push(bubblesHomeScreenContactsController(context: context))
     }
     openAboutImpl = { [weak controller] in
         controller?.push(bubblesAboutController(context: context))
