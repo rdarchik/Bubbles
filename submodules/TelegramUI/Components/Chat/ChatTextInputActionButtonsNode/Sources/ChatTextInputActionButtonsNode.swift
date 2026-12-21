@@ -519,7 +519,9 @@ public final class ChatTextInputActionButtonsNode: ASDisplayNode, ChatSendMessag
             }
         }
         
-        let sendButtonBackgroundFrame = CGRect(origin: CGPoint(), size: innerSize).insetBy(dx: 3.0, dy: 3.0)
+        // Bubbles: Messages' send is a small flat capsule (40x28) inside the field.
+        let bubblesFlatSend = interfaceState.bubbleCorners.bubbleMode && self.customSendColor == nil && starsAmount == nil
+        let sendButtonBackgroundFrame = CGRect(origin: CGPoint(), size: innerSize).insetBy(dx: 3.0, dy: bubblesFlatSend ? max(3.0, floor((innerSize.height - 28.0) / 2.0)) : 3.0)
         // Corner radius = min(width, height) / 2: a true capsule whatever the frame. The stretchable image
         // must be generated at that diameter — a fixed one (it was 34) reads as a rounded rect the moment
         // the frame's shorter side differs from it.
@@ -590,7 +592,7 @@ public final class ChatTextInputActionButtonsNode: ASDisplayNode, ChatSendMessag
         transition.updateFrame(layer: self.sendButtonHighlightLayer, frame: CGRect(origin: CGPoint(), size: sendButtonBackgroundFrame.size))
         self.sendButtonHighlightLayer.update(size: sendButtonBackgroundFrame.size, transition: transition)
         // A disabled button is a flat grey one, with no light on it.
-        transition.updateAlpha(layer: self.sendButtonHighlightLayer, alpha: self.isSendDisabled ? 0.0 : 1.0)
+        transition.updateAlpha(layer: self.sendButtonHighlightLayer, alpha: (self.isSendDisabled || bubblesFlatSend) ? 0.0 : 1.0)
         var sendButtonBackgroundScale: CGFloat = 1.0
         if sendSlowmodeTimerTimestamp != nil, let image = self.sendButtonBackgroundView.image {
             sendButtonBackgroundScale = (image.size.height - slowmodeInset * 2.0) / image.size.height
