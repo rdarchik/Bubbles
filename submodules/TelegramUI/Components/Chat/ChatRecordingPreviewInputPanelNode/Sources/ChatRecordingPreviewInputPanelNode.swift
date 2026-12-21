@@ -115,6 +115,8 @@ final class PlayButtonNode: ASDisplayNode {
     let durationLabel: MediaPlayerTimeTextNode
     
     private var theme: PresentationTheme
+    /// Bubbles, as in Messages: a round Play button alone at the strip's left, the duration elsewhere.
+    var bubblesCircle = false
     
     var pressed: () -> Void = {}
     
@@ -164,6 +166,20 @@ final class PlayButtonNode: ASDisplayNode {
             self.playPauseIconNode.customColor = bubblesPreviewForeground(theme)
             self.durationLabel.textColor = bubblesPreviewForeground(theme)
         }
+        
+        if self.bubblesCircle {
+            let control = theme.chat.inputPanel.panelControlColor
+            self.playPauseIconNode.customColor = control
+            let diameter = min(size.width, size.height)
+            let backgroundFrame = CGRect(origin: CGPoint(x: 0.0, y: floor((size.height - diameter) / 2.0)), size: CGSize(width: diameter, height: diameter))
+            transition.updateFrame(view: self.backgroundView, frame: backgroundFrame)
+            self.backgroundView.update(size: backgroundFrame.size, color: control.withMultipliedAlpha(0.14), transition: transition)
+            self.playPauseIconNode.frame = CGRect(origin: CGPoint(x: floor((diameter - 21.0) / 2.0) + 1.0, y: floor((diameter - 21.0) / 2.0)), size: CGSize(width: 21.0, height: 21.0))
+            self.durationLabel.alpha = 0.0
+            self.playButton.frame = CGRect(origin: .zero, size: size)
+            return
+        }
+        self.playPauseIconNode.customColor = bubblesPreviewForeground(theme)
         
         var buttonSize = CGSize(width: 63.0, height: 22.0)
         if size.width < 70.0 {
@@ -300,10 +316,17 @@ public final class ChatRecordingPreviewInputPanelNodeImpl: ChatInputPanelNode {
     private var scrubbingDisposable: Disposable?
     
     private var positionTimer: SwiftSignalKit.Timer?
+    /// Bubbles: where the bars go between Play and "+ 0:10" (nil: Telegram's own layout).
+    private var bubblesWaveformRange: (minX: CGFloat, maxX: CGFloat)?
     
     private(set) var gestureRecognizer: ContextGesture?
     
     public let tintMaskView: UIView = UIView()
+
+    /// Bubbles, as in Messages: "+ 0:10" at the strip's right — the length so far, and a tap records more.
+    private let bubblesRecordMoreButton = HighlightableButtonNode()
+    private let bubblesRecordMoreBackground = ASDisplayNode()
+    private let bubblesRecordMoreLabel = ImmediateTextNode()
     
     public init(theme: PresentationTheme) {
         self.waveformBackgroundNodeImpl = ASImageNode()
@@ -355,6 +378,15 @@ public final class ChatRecordingPreviewInputPanelNodeImpl: ChatInputPanelNode {
         
         self.view.addSubview(self.trimViewImpl)
         self.addSubnode(self.playButtonNodeImpl)
+
+        self.bubblesRecordMoreBackground.isUserInteractionEnabled = false
+        self.bubblesRecordMoreLabel.isUserInteractionEnabled = false
+        self.bubblesRecordMoreLabel.displaysAsynchronously = false
+        self.bubblesRecordMoreButton.addSubnode(self.bubblesRecordMoreBackground)
+        self.bubblesRecordMoreButton.addSubnode(self.bubblesRecordMoreLabel)
+        self.bubblesRecordMoreButton.isHidden = true
+        self.addSubnode(self.bubblesRecordMoreButton)
+        self.bubblesRecordMoreButton.addTarget(self, action: #selector(self.recordMorePressed), forControlEvents: .touchUpInside)
         
         self.playButtonNodeImpl.pressed = { [weak self] in
             guard let self else {
@@ -480,10 +512,18 @@ public final class ChatRecordingPreviewInputPanelNodeImpl: ChatInputPanelNode {
                     }
                     
                     if updateWaveform || themeUpdated {
-                        self.waveformNode.waveformNode.setup(color: interfaceState.theme.chat.inputPanel.panelControlColor.withMultipliedAlpha(0.4), gravity: .center, waveform: audio.waveform)
-                        self.waveformNode.foregroundWaveformNode.setup(color: bubblesPreviewForeground(interfaceState.theme).withMultipliedAlpha(0.5), gravity: .center, waveform: audio.waveform)
+                        if interfaceState.bubbleCorners.bubbleMode {
+                            // Messages: grey bars on the field, the played part in the field's own text colour.
+                            let control = interfaceState.theme.chat.inputPanel.panelControlColor
+                            self.waveformNode.waveformNode.setup(color: control.withMultipliedAlpha(0.35), gravity: .center, waveform: audio.waveform)
+                            self.waveformNode.foregroundWaveformNode.setup(color: control.withMultipliedAlpha(0.35), gravity: .center, waveform: audio.waveform)
+                            self.waveformForegroundNode.setup(color: control, gravity: .center, waveform: audio.waveform)
+                        } else {
+                            self.waveformNode.waveformNode.setup(color: interfaceState.theme.chat.inputPanel.panelControlColor.withMultipliedAlpha(0.4), gravity: .center, waveform: audio.waveform)
+                            self.waveformNode.foregroundWaveformNode.setup(color: bubblesPreviewForeground(interfaceState.theme).withMultipliedAlpha(0.5), gravity: .center, waveform: audio.waveform)
+                            self.waveformForegroundNode.setup(color: bubblesPreviewForeground(interfaceState.theme), gravity: .center, waveform: audio.waveform)
+                        }
                         self.tintWaveformNode.setup(color: UIColor(white: 0.0, alpha: 0.5), gravity: .center, waveform: audio.waveform)
-                        self.waveformForegroundNode.setup(color: bubblesPreviewForeground(interfaceState.theme), gravity: .center, waveform: audio.waveform)
                     }
                     if themeUpdated {
                         self.waveformBackgroundNodeImpl.image = generateStretchableFilledCircleImage(diameter: 40.0 - 2.0 * 2.0, color: bubblesPreviewFill(interfaceState.theme))
@@ -591,9 +631,39 @@ public final class ChatRecordingPreviewInputPanelNodeImpl: ChatInputPanelNode {
                     self.trimViewImpl.frame = waveformBackgroundFrame
                     self.trimViewImpl.isHidden = audio.duration < 2.0
                     
-                    let playButtonSize = CGSize(width: max(0.0, rightHandleFrame.minX - leftHandleFrame.maxX), height: waveformBackgroundFrame.height)
-                    self.playButtonNodeImpl.update(theme: interfaceState.theme, size: playButtonSize, transition: transition)
-                    transition.updateFrame(node: self.playButtonNodeImpl, frame: CGRect(origin: CGPoint(x: waveformBackgroundFrame.minX + leftHandleFrame.maxX, y: waveformBackgroundFrame.minY), size: playButtonSize))
+                    self.playButtonNodeImpl.bubblesCircle = interfaceState.bubbleCorners.bubbleMode
+                    if interfaceState.bubbleCorners.bubbleMode {
+                        // Messages: no strip of colour and no trim handles — Play at the left, the bars, then "+ 0:10".
+                        self.waveformBackgroundNodeImpl.isHidden = true
+                        self.waveformHighlightLayer.isHidden = true
+                        self.trimViewImpl.isHidden = true
+                        let playSize = CGSize(width: 30.0, height: 30.0)
+                        self.playButtonNodeImpl.update(theme: interfaceState.theme, size: playSize, transition: transition)
+                        transition.updateFrame(node: self.playButtonNodeImpl, frame: CGRect(origin: CGPoint(x: 5.0, y: floor((40.0 - playSize.height) / 2.0)), size: playSize))
+
+                        let length = audio.trimRange.map { $0.upperBound - $0.lowerBound } ?? Double(audio.duration)
+                        let seconds = max(0, Int(length.rounded()))
+                        let control = interfaceState.theme.chat.inputPanel.panelControlColor
+                        self.bubblesRecordMoreLabel.attributedText = NSAttributedString(string: String(format: "+ %d:%02d", seconds / 60, seconds % 60), font: Font.with(size: 14.0, weight: .medium, traits: .monospacedNumbers), textColor: control)
+                        let labelSize = self.bubblesRecordMoreLabel.updateLayout(CGSize(width: 120.0, height: 30.0))
+                        let pillSize = CGSize(width: labelSize.width + 20.0, height: 28.0)
+                        let pillFrame = CGRect(origin: CGPoint(x: width - 6.0 - pillSize.width, y: floor((40.0 - pillSize.height) / 2.0)), size: pillSize)
+                        self.bubblesRecordMoreButton.isHidden = false
+                        self.bubblesRecordMoreButton.accessibilityLabel = interfaceState.strings.VoiceOver_Recording_RecordMore
+                        transition.updateFrame(node: self.bubblesRecordMoreButton, frame: pillFrame)
+                        self.bubblesRecordMoreBackground.frame = CGRect(origin: .zero, size: pillSize)
+                        self.bubblesRecordMoreBackground.backgroundColor = control.withMultipliedAlpha(0.12)
+                        self.bubblesRecordMoreBackground.cornerRadius = pillSize.height / 2.0
+                        self.bubblesRecordMoreLabel.frame = CGRect(origin: CGPoint(x: 10.0, y: floor((pillSize.height - labelSize.height) / 2.0)), size: labelSize)
+                        self.bubblesWaveformRange = (5.0 + playSize.width + 12.0, pillFrame.minX - 12.0)
+                        self.waveformNode.updateClipping(minX: 0.0, maxX: max(0.0, pillFrame.minX - 12.0 - (5.0 + playSize.width + 12.0)), transition: transition)
+                    } else {
+                        self.bubblesRecordMoreButton.isHidden = true
+                        self.bubblesWaveformRange = nil
+                        let playButtonSize = CGSize(width: max(0.0, rightHandleFrame.minX - leftHandleFrame.maxX), height: waveformBackgroundFrame.height)
+                        self.playButtonNodeImpl.update(theme: interfaceState.theme, size: playButtonSize, transition: transition)
+                        transition.updateFrame(node: self.playButtonNodeImpl, frame: CGRect(origin: CGPoint(x: waveformBackgroundFrame.minX + leftHandleFrame.maxX, y: waveformBackgroundFrame.minY), size: playButtonSize))
+                    }
                 case let .video(video):
                     self.waveformButton.isHidden = true
                     self.waveformBackgroundNodeImpl.isHidden = true
@@ -654,7 +724,10 @@ public final class ChatRecordingPreviewInputPanelNodeImpl: ChatInputPanelNode {
         
         transition.updateFrame(node: self.waveformButton, frame: waveformBackgroundFrame)
         
-        let waveformScrubberFrame = CGRect(origin: CGPoint(x: 21.0, y: floor((40.0 - 13.0) / 2.0)), size: CGSize(width: width - 21.0 * 2.0, height: 13.0))
+        var waveformScrubberFrame = CGRect(origin: CGPoint(x: 21.0, y: floor((40.0 - 13.0) / 2.0)), size: CGSize(width: width - 21.0 * 2.0, height: 13.0))
+        if let range = self.bubblesWaveformRange {
+            waveformScrubberFrame = CGRect(origin: CGPoint(x: range.minX, y: floor((40.0 - 16.0) / 2.0)), size: CGSize(width: max(0.0, range.maxX - range.minX), height: 16.0))
+        }
         transition.updateFrame(node: self.waveformScrubberNodeImpl, frame: waveformScrubberFrame)
         transition.updateFrame(node: self.tintWaveformNode, frame: waveformScrubberFrame)
         

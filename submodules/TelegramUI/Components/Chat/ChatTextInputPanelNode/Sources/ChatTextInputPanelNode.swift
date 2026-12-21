@@ -2528,7 +2528,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                         self.attachmentButtonIcon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
                     }
                 } else if interfaceState.interfaceState.mediaDraftState != nil {
-                    self.attachmentButtonIcon.image = UIImage(bundleImageName: "Chat/Context Menu/Delete")?.withRenderingMode(.alwaysTemplate)
+                    self.attachmentButtonIcon.image = bubblesVoiceDraftDiscardIcon(bubbleMode: interfaceState.bubbleCorners.bubbleMode)
                     self.attachmentButtonIcon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
                 } else if isEditingMedia {
                     self.attachmentButtonIcon.image = PresentationResourcesChat.chatInputPanelEditAttachmentButtonImage(interfaceState.theme)
@@ -2575,7 +2575,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                             self.attachmentButtonIcon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
                         }
                     } else if interfaceState.interfaceState.mediaDraftState != nil {
-                        self.attachmentButtonIcon.image = UIImage(bundleImageName: "Chat/Context Menu/Delete")?.withRenderingMode(.alwaysTemplate)
+                        self.attachmentButtonIcon.image = bubblesVoiceDraftDiscardIcon(bubbleMode: interfaceState.bubbleCorners.bubbleMode)
                         self.attachmentButtonIcon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
                     } else if isEditingMedia {
                         self.attachmentButtonIcon.image = PresentationResourcesChat.chatInputPanelEditAttachmentButtonImage(interfaceState.theme)
@@ -7736,4 +7736,12 @@ private func bubblesEffectiveRecordingMode(_ mode: ChatTextInputMediaRecordingBu
         return .audio
     }
     return mode
+}
+
+/// The left button over a recorded voice message: Messages' cross with bubbles, Telegram's bin without.
+private func bubblesVoiceDraftDiscardIcon(bubbleMode: Bool) -> UIImage? {
+    if bubbleMode {
+        return UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17.0, weight: .medium))?.withRenderingMode(.alwaysTemplate)
+    }
+    return UIImage(bundleImageName: "Chat/Context Menu/Delete")?.withRenderingMode(.alwaysTemplate)
 }
