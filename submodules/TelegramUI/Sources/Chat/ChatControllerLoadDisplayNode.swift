@@ -5215,14 +5215,32 @@ extension ChatControllerImpl {
                                 transition: .spring(duration: 0.4)
                             )
                             strongSelf.chatDisplayNode.overlayTitleActivities = titleActivities
-                            strongSelf.chatDisplayNode.bubblesSetTyping(displayActivities.contains(where: { item in
+                            // Bubbles: the typing bubble, with an icon for what is being made when it isn't text (the first
+                            // such activity wins over plain typing).
+                            var bubblesActivity: BubblesTypingBubbleView.Activity?
+                            for item in displayActivities {
+                                let activity: BubblesTypingBubbleView.Activity?
                                 switch item.1 {
-                                case .typingText, .recordingVoice, .recordingInstantVideo, .choosingSticker:
-                                    return true
+                                case .typingText:
+                                    activity = .typing
+                                case .choosingSticker:
+                                    activity = .sticker
+                                case .recordingVoice:
+                                    activity = .voice
+                                case .recordingInstantVideo, .uploadingInstantVideo:
+                                    activity = .instantVideo
+                                case .uploadingPhoto, .uploadingVideo:
+                                    activity = .media
+                                case .uploadingFile:
+                                    activity = .file
                                 default:
-                                    return false
+                                    activity = nil
                                 }
-                            }))
+                                if let activity, bubblesActivity == nil || bubblesActivity == .typing {
+                                    bubblesActivity = activity
+                                }
+                            }
+                            strongSelf.chatDisplayNode.bubblesSetTyping(bubblesActivity)
                             strongSelf.chatDisplayNode.updateCompanionTypingTargets()
                             
                             strongSelf.peerInputActivitiesPromise.set(.single(activities))

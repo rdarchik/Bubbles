@@ -227,6 +227,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
 
     /// Bubbles: whether someone in the chat is typing, shown as a Messages typing bubble at the foot of the history.
     var bubblesIsTyping = false
+    var bubblesTypingActivity: BubblesTypingBubbleView.Activity = .typing
     private var bubblesTypingView: BubblesTypingBubbleView?
     /// Where the typing bubble sits when the history is scrolled to the bottom (its anchor: bottom-left corner).
     private var bubblesTypingRestPosition: CGPoint?
@@ -343,15 +344,19 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
 
     /// The bubble leaves as soon as typing stops: the message it announced arrives at that moment, in its place, and a
     /// bubble that lingered sat over it.
-    func bubblesSetTyping(_ isTyping: Bool) {
-        self.bubblesApplyTyping(isTyping)
+    func bubblesSetTyping(_ activity: BubblesTypingBubbleView.Activity?) {
+        self.bubblesApplyTyping(activity)
     }
 
-    private func bubblesApplyTyping(_ isTyping: Bool) {
-        if self.bubblesIsTyping == isTyping {
+    private func bubblesApplyTyping(_ activity: BubblesTypingBubbleView.Activity?) {
+        let isTyping = activity != nil
+        if self.bubblesIsTyping == isTyping && (activity == nil || self.bubblesTypingActivity == activity) {
             return
         }
         self.bubblesIsTyping = isTyping
+        if let activity {
+            self.bubblesTypingActivity = activity
+        }
         self.requestLayout(.animated(duration: 0.35, curve: .spring))
     }
 
@@ -6703,8 +6708,20 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
 #if DEBUG
 /// Bubbles: a debug build launched with BUBBLES_FAKE_TYPING=1 shows the typing bubble in every chat, to check its look.
 private let bubblesForcesTypingBubble = ProcessInfo.processInfo.environment["BUBBLES_FAKE_TYPING"] != nil
+/// BUBBLES_FAKE_TYPING=sticker, voice, video, media or file shows that activity's icon.
+private let bubblesForcedTypingActivity: BubblesTypingBubbleView.Activity? = {
+    switch ProcessInfo.processInfo.environment["BUBBLES_FAKE_TYPING"] {
+    case "sticker": return .sticker
+    case "voice": return .voice
+    case "video": return .instantVideo
+    case "media": return .media
+    case "file": return .file
+    default: return nil
+    }
+}()
 #else
 private let bubblesForcesTypingBubble = false
+private let bubblesForcedTypingActivity: BubblesTypingBubbleView.Activity? = nil
 #endif
 
 extension ChatControllerNode {
@@ -6734,8 +6751,8 @@ extension ChatControllerNode {
             isNew = true
         }
         let theme = self.chatPresentationInterfaceState.theme
-        view.update(fillColor: theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0x262628), dotColor: theme.chat.message.incoming.secondaryTextColor)
-        let size = CGSize(width: BubblesTypingBubbleView.size.width + 8.0, height: BubblesTypingBubbleView.size.height + 9.0)
+        view.update(fillColor: theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0x262628), dotColor: theme.chat.message.incoming.secondaryTextColor, activity: bubblesForcedTypingActivity ?? self.bubblesTypingActivity)
+        let size = CGSize(width: BubblesTypingBubbleView.width(for: bubblesForcedTypingActivity ?? self.bubblesTypingActivity) + 8.0, height: BubblesTypingBubbleView.size.height + 9.0)
         let frameInNode = CGRect(x: leftInset + 8.0, y: bottomY - BubblesTypingBubbleView.inset + 2.0, width: size.width, height: size.height)
         let frame = self.view.convert(frameInNode, to: host)
         // Anchored at its bottom-left corner, it grows out of the tail; laid out by bounds and position only, since a

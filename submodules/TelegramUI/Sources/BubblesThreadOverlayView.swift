@@ -9,6 +9,8 @@ import Postbox
 import SwiftSignalKit
 import AccountContext
 import PhotoResources
+import ChatInterfaceState
+import ChatPresentationInterfaceState
 
 /// Bubbles: the Messages reply thread screen — the chat blurred away, and over it only the thread: the message it
 /// started from and every reply to it (and to those replies), in order, with a Reply button under them.
@@ -514,6 +516,16 @@ extension ChatControllerImpl {
     /// loaded — over the blurred chat.
     func bubblesOpenThread(messageId: EngineMessage.Id) {
         guard self.isNodeLoaded, let entries = self.bubblesThreadEntries(messageId: messageId) else {
+            return
+        }
+        // Where you can write, the thread opens over the chat's own composer (+, the field, voice), answering its newest
+        // message, as Messages has it, instead of a Reply button; the keyboard only comes up when the field is tapped.
+        if case .standard(.default) = self.presentationInterfaceState.mode, canSendMessagesToChat(self.presentationInterfaceState), entries.count > 1, let last = entries.last, let message = self.chatDisplayNode.historyNode.messageInCurrentHistoryView(last.id)?._asMessage() {
+            self.view.endEditing(true)
+            self.updateChatPresentationInterfaceState(animated: true, interactive: true, { $0.updatedInterfaceState({
+                $0.withUpdatedReplyMessageSubject(ChatInterfaceState.ReplyMessageSubject(messageId: message.id, quote: nil, innerSubject: nil))
+            }).updatedReplyMessage(message).updatedSearch(nil) })
+            self.bubblesShowReplyThreadIfNeeded(messageId: message.id)
             return
         }
         let isRussian = self.presentationData.strings.baseLanguageCode.hasPrefix("ru") || self.presentationData.strings.baseLanguageCode.hasPrefix("uk")
