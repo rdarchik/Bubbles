@@ -1109,7 +1109,8 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         self.bubblesReceiptNode?.isHidden = hidden
     }
 
-    /// Bubbles: "Edited" under `anchorFrame` on the bubble's own side, in Messages' blue, or nothing when nil.
+    /// Bubbles: "Edited" under `anchorFrame` on the bubble's own side, in Messages' blue (over a wallpaper, in the bare
+    /// text's colour), or nothing when nil.
     public func bubblesUpdateEdited(text: String?, anchorFrame: CGRect, item: ChatMessageItem) {
         guard let text else {
             if let node = self.bubblesEditedNode {
@@ -1177,7 +1178,8 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             return
         }
         let bounds = backgroundNode.bounds
-        func isLight(_ view: UIView, key: ObjectIdentifier, revealBand: Bool) -> Bool? {
+        // Over a mid-tone, light text with a dark shadow reads better than dark text: hence the default above the middle.
+        func isLight(_ view: UIView, key: ObjectIdentifier, revealBand: Bool, threshold: CGFloat = 0.6) -> Bool? {
             if view.bounds.width < 1.0 || view.bounds.height < 1.0 {
                 return nil
             }
@@ -1191,21 +1193,21 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             }
             // A little hysteresis, so text over a mid-grey part does not flicker while scrolling.
             if let previous = self.bubblesBareStyles[key] {
-                return previous ? luminance > 0.42 : luminance > 0.58
+                return luminance > threshold + (previous ? -0.08 : 0.08)
             }
-            return luminance > 0.5
+            return luminance > threshold
         }
         func style(light: Bool) -> (UIColor, UIColor) {
             return light ? (UIColor(white: 0.0, alpha: 0.62), UIColor(white: 1.0, alpha: 0.9)) : (UIColor(white: 1.0, alpha: 0.88), UIColor(white: 0.0, alpha: 0.75))
         }
-        func restyle(_ node: ImmediateTextNode, revealBand: Bool = false, keepColor: Bool = false) {
+        func restyle(_ node: ImmediateTextNode, revealBand: Bool = false) {
             let key = ObjectIdentifier(node)
             guard let light = isLight(node.view, key: key, revealBand: revealBand), self.bubblesBareStyles[key] != light else {
                 return
             }
             self.bubblesBareStyles[key] = light
             let (color, shadow) = style(light: light)
-            if !keepColor, let text = node.attributedText, text.length > 0 {
+            if let text = node.attributedText, text.length > 0 {
                 let updated = NSMutableAttributedString(attributedString: text)
                 updated.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: updated.length))
                 node.attributedText = updated
@@ -1227,8 +1229,8 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             restyle(node)
         }
         if let node = self.bubblesEditedNode {
-            // "Edited" keeps Messages' blue: only its shadow follows the wallpaper.
-            restyle(node, keepColor: true)
+            // Messages' blue only without a wallpaper: it melted into a blue one.
+            restyle(node)
         }
         if let view = self.bubblesReplyCountView, !view.isOverlay {
             let key = ObjectIdentifier(view)
@@ -1240,7 +1242,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         }
         self.bubblesRestyleOwnBareText(isLight: { view in
             let key = ObjectIdentifier(view)
-            let light = isLight(view, key: key, revealBand: false)
+            let light = isLight(view, key: key, revealBand: false, threshold: 0.5)
             if let light {
                 self.bubblesBareStyles[key] = light
             }

@@ -1405,6 +1405,7 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             if let strongSelf = self {
                 strongSelf.contentPositionChanged(offset)
                 strongSelf.bubblesContentMoved?()
+                strongSelf.bubblesRestyleVisibleBareText()
                 strongSelf.updateBubblelessSelectionVisibleTops()
                 
                 if strongSelf.tag == nil {
@@ -6159,6 +6160,16 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
     public func forEachItemNode(_ f: (ASDisplayNode) -> Void) {
         self.listView.forEachItemNode(f)
     }
+    /// Bubbles: text without a bubble follows the wallpaper under it. The CoreList backend does not tell a row that it
+    /// moved (`updateAbsoluteRect`), so it kept the colour of wherever it was laid out.
+    private func bubblesRestyleVisibleBareText() {
+        self.listView.forEachVisibleItemNode { node in
+            if let node = node as? ChatMessageItemView {
+                node.bubblesRestyleBareText()
+            }
+        }
+    }
+
     public func forEachVisibleItemNode(_ f: (ASDisplayNode) -> Void) {
         self.listView.forEachVisibleItemNode(f)
     }
