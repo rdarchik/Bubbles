@@ -11,6 +11,7 @@ import AccountContext
 import PhotoResources
 import ChatInterfaceState
 import ChatPresentationInterfaceState
+import TelegramUIPreferences
 
 /// Bubbles: the Messages reply thread screen — the chat blurred away, and over it only the thread: the message it
 /// started from and every reply to it (and to those replies), in order, with a Reply button under them.
@@ -52,7 +53,7 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    private let blurView: UIVisualEffectView
+    private let blurView: BubblesThreadBlurView
     private let dimView = UIView()
     private let scrollView = UIScrollView()
     private let titleLabel = UILabel()
@@ -86,11 +87,14 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
         self.entries = entries
         self.theme = theme
         self.context = context
-        self.blurView = UIVisualEffectView(effect: nil)
+        // The same backdrop as a message's menu: its dim, and its blur at the strength set in Settings ▸ Bubbles.
+        self.blurView = BubblesThreadBlurView(fraction: CGFloat(BubblesTabSettings.contextMenuBlur), isDark: theme.overallDarkAppearance)
+        self.blurView.isUserInteractionEnabled = false
+        self.blurView.alpha = 0.0
         super.init(frame: .zero)
 
         self.addSubview(self.blurView)
-        self.dimView.backgroundColor = theme.list.plainBackgroundColor.withAlphaComponent(0.35)
+        self.dimView.backgroundColor = UIColor(white: 0.0, alpha: theme.overallDarkAppearance ? 0.55 : 0.25)
         self.dimView.alpha = 0.0
         self.addSubview(self.dimView)
 
@@ -116,7 +120,8 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
         } else {
             title = replies == 1 ? "1 Reply" : "\(replies) Replies"
         }
-        self.titleLabel.attributedText = NSAttributedString(string: title, attributes: [.font: UIFont.systemFont(ofSize: 13.0, weight: .semibold), .foregroundColor: theme.list.itemSecondaryTextColor])
+        self.titleLabel.attributedText = NSAttributedString(string: title, attributes: [.font: UIFont.systemFont(ofSize: 13.0, weight: .semibold), .foregroundColor: UIColor(white: 1.0, alpha: 0.9)])
+        bubblesThreadTextShadow(self.titleLabel.layer)
         self.titleLabel.textAlignment = .center
         self.scrollView.addSubview(self.titleLabel)
 
@@ -184,7 +189,8 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
             // A new speaker: their name over their first message, in the Messages caption style.
             if entry.incoming, showsNames, let name = entry.authorName, (previousIncoming != true || previousAuthor != entry.authorId) {
                 view.showsName = true
-                view.nameLabel.attributedText = NSAttributedString(string: name, attributes: [.font: UIFont.systemFont(ofSize: 12.0), .foregroundColor: theme.list.itemSecondaryTextColor])
+                view.nameLabel.attributedText = NSAttributedString(string: name, attributes: [.font: UIFont.systemFont(ofSize: 12.0), .foregroundColor: UIColor(white: 1.0, alpha: 0.85)])
+                bubblesThreadTextShadow(view.nameLabel.layer)
                 view.addSubview(view.nameLabel)
             }
             previousAuthor = entry.authorId
@@ -435,9 +441,8 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
     }
 
     func animateIn() {
-        let effect = UIBlurEffect(style: self.theme.overallDarkAppearance ? .systemThinMaterialDark : .systemThinMaterialLight)
         UIView.animate(withDuration: 0.3, animations: {
-            self.blurView.effect = effect
+            self.blurView.alpha = 1.0
             self.dimView.alpha = 1.0
         })
         for (index, view) in (self.bubbleViews + [self.titleLabel, self.replyButton]).enumerated() {
@@ -453,7 +458,7 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
     func dismiss(completion: (() -> Void)? = nil) {
         self.isUserInteractionEnabled = false
         UIView.animate(withDuration: 0.22, animations: {
-            self.blurView.effect = nil
+            self.blurView.alpha = 0.0
             self.dimView.alpha = 0.0
             for view in self.bubbleViews + [self.titleLabel, self.replyButton] {
                 view.alpha = 0.0
@@ -670,6 +675,61 @@ final class BubblesThreadController: ViewController {
         if !self.didAnimateIn {
             self.didAnimateIn = true
             self.overlay.animateIn()
+        }
+    }
+}
+
+/// Bubbles: white text over the dimmed chat keeps a soft shadow.
+private func bubblesThreadTextShadow(_ layer: CALayer) {
+    layer.shadowColor = UIColor.black.cgColor
+    layer.shadowOffset = .zero
+    layer.shadowRadius = 2.5
+    layer.shadowOpacity = 0.5
+}
+
+/// Bubbles: a blur at a fraction of a full `UIBlurEffect` (a paused animator), as behind message menus.
+final class BubblesThreadBlurView: UIVisualEffectView {
+    private var animator: UIViewPropertyAnimator?
+    private let fraction: CGFloat
+    private let isDark: Bool
+
+    init(fraction: CGFloat, isDark: Bool) {
+        self.fraction = fraction
+        self.isDark = isDark
+        super.init(effect: nil)
+        self.resetAnimator()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    deinit {
+        self.animator?.stopAnimation(true)
+    }
+
+    private func resetAnimator() {
+        self.animator?.stopAnimation(true)
+        self.animator = nil
+        self.effect = nil
+        guard self.fraction > 0.001 else {
+            return
+        }
+        let style: UIBlurEffect.Style = self.isDark ? .dark : .light
+        let animator = UIViewPropertyAnimator(duration: 1.0, curve: .linear, animations: { [weak self] in
+            self?.effect = UIBlurEffect(style: style)
+        })
+        animator.pausesOnCompletion = true
+        animator.pauseAnimation()
+        animator.fractionComplete = self.fraction
+        self.animator = animator
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // UIKit can finish or drop a paused animator while the view is out of a window.
+        if self.window != nil {
+            self.resetAnimator()
         }
     }
 }
