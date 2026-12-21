@@ -3175,6 +3175,12 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
         }
 
+        if bubblesVoiceDraftExtra > 0.0 {
+            // Bubbles: the voice draft's cross is bigger (48), so its capsule starts further right.
+            textFieldInsets.left += 8.0
+            voiceDraftFieldInsets.left += 8.0
+        }
+
         if isAgentLayout {
             // Collapsed, the field spans what the regular composer's attachment button, field and mic span; expanded,
             // it keeps the design's wider margin.
@@ -4206,6 +4212,10 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         // Bubbles: in the taller voice draft capsule, send sits on its middle, level with Play and "+ 0:10".
         sendActionButtonsFrame.origin.y -= floor(bubblesVoiceDraftExtra / 2.0)
+        if bubblesVoiceDraftExtra > 0.0 {
+            // As far from the capsule's right end as from its top and bottom, so it sits in the round end.
+            sendActionButtonsFrame.origin.x -= 4.0
+        }
         
         let sendActionsScale: CGFloat
         if inputHasText || hasMediaDraft || hasForward || isEditingMedia {
@@ -4297,18 +4307,23 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
 
         // Bubbles: the voice draft's cross sits on the middle of its taller capsule, as send does.
-        let attachmentButtonFrame = CGRect(origin: CGPoint(x: attachmentButtonX, y: textInputFrame.maxY - attachmentPillHeight - floor(bubblesVoiceDraftExtra / 2.0)), size: CGSize(width: 40.0, height: attachmentPillHeight))
-        attachmentButtonX += 40.0 + 6.0
+        // Bubbles: over a voice draft it is a bigger round cross (48), on the middle of the taller capsule.
+        let attachmentSide: CGFloat = bubblesVoiceDraftExtra > 0.0 ? 48.0 : 40.0
+        if bubblesVoiceDraftExtra > 0.0 {
+            attachmentPillHeight = attachmentSide
+        }
+        let attachmentButtonFrame = CGRect(origin: CGPoint(x: attachmentButtonX, y: textInputFrame.maxY - attachmentPillHeight - floor(bubblesVoiceDraftExtra / 2.0) + (bubblesVoiceDraftExtra > 0.0 ? (attachmentSide - 40.0) / 2.0 : 0.0)), size: CGSize(width: attachmentSide, height: attachmentPillHeight))
+        attachmentButtonX += attachmentSide + 6.0
         // On the very curve its frame moves on (a custom spring stays that spring), as the field's glass.
-        self.attachmentButtonBackground.update(size: attachmentButtonFrame.size, cornerRadius: 40.0 * 0.5, isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: true, transition: chatInputDictationComponentTransition(transition))
+        self.attachmentButtonBackground.update(size: attachmentButtonFrame.size, cornerRadius: attachmentSide * 0.5, isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: true, transition: chatInputDictationComponentTransition(transition))
 
         transition.updateFrame(layer: self.attachmentButtonBackground.layer, frame: attachmentButtonFrame)
         // + tap target + disabled overlay + icon are pinned to the BOTTOM 40x40 slot of the capsule.
-        transition.updateFrame(layer: self.attachmentButton.layer, frame: CGRect(origin: CGPoint(x: 0.0, y: attachmentButtonFrame.height - 40.0), size: CGSize(width: 40.0, height: 40.0)))
-        transition.updateFrame(node: self.attachmentButtonDisabledNode, frame: CGRect(origin: CGPoint(x: attachmentButtonFrame.minX, y: attachmentButtonFrame.maxY - 40.0), size: CGSize(width: 40.0, height: 40.0)))
+        transition.updateFrame(layer: self.attachmentButton.layer, frame: CGRect(origin: CGPoint(x: 0.0, y: attachmentButtonFrame.height - attachmentSide), size: CGSize(width: attachmentSide, height: attachmentSide)))
+        transition.updateFrame(node: self.attachmentButtonDisabledNode, frame: CGRect(origin: CGPoint(x: attachmentButtonFrame.minX, y: attachmentButtonFrame.maxY - attachmentSide), size: CGSize(width: attachmentSide, height: attachmentSide)))
 
         if let _ = self.attachmentButtonIcon.image {
-            transition.updateFrame(view: self.attachmentButtonIcon, frame: CGRect(origin: CGPoint(x: 0.0, y: attachmentButtonFrame.height - 40.0), size: CGSize(width: 40, height: 40)))
+            transition.updateFrame(view: self.attachmentButtonIcon, frame: CGRect(origin: CGPoint(x: 0.0, y: attachmentButtonFrame.height - attachmentSide), size: CGSize(width: attachmentSide, height: attachmentSide)))
         }
 
         // AI button in the TOP 40x40 slot of the capsule (fades in with the 3-line rule).
@@ -7747,7 +7762,7 @@ private func bubblesEffectiveRecordingMode(_ mode: ChatTextInputMediaRecordingBu
 /// The left button over a recorded voice message: Messages' cross with bubbles, Telegram's bin without.
 private func bubblesVoiceDraftDiscardIcon(bubbleMode: Bool) -> UIImage? {
     if bubbleMode {
-        return UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17.0, weight: .medium))?.withRenderingMode(.alwaysTemplate)
+        return UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 20.0, weight: .medium))?.withRenderingMode(.alwaysTemplate)
     }
     return UIImage(bundleImageName: "Chat/Context Menu/Delete")?.withRenderingMode(.alwaysTemplate)
 }
