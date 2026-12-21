@@ -615,8 +615,10 @@ public final class ChatMessageSelectionInputPanelNode: ChatInputPanelNode {
         
         // Bubbles: the screenshot button sits before Share (not in a profile's media list).
         var buttons = defaultButtons
-        self.screenshotButton.isHidden = self.peerMedia
-        if !self.peerMedia {
+        // Not in a secret chat: no screenshots of it.
+        let isSecretChat = self.presentationInterfaceState?.renderedPeer?.peer is TelegramSecretChat
+        self.screenshotButton.isHidden = self.peerMedia || isSecretChat
+        if !self.peerMedia && !isSecretChat {
             self.screenshotButton.isEnabled = !self.selectedMessages.isEmpty
             buttons.insert(self.screenshotButton, at: max(0, buttons.count - 2))
         }

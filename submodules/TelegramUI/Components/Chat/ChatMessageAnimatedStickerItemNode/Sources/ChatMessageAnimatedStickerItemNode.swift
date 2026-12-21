@@ -1802,6 +1802,7 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                     animation.animator.updateFrame(layer: strongSelf.imageNode.layer, frame: updatedContentFrame, completion: nil)
                     
                     strongSelf.contextSourceNode.contentRect = contextContentFrame
+                    strongSelf.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: updatedContentFrame, item: item, animation: animation)
                     // A sticker's picture rarely reaches the top of its frame: the mark sits a little lower, near the art.
                     strongSelf.bubblesUpdateReply(preview: bubblesReply, anchorFrame: updatedContentFrame.insetBy(dx: 0.0, dy: updatedContentFrame.height * 0.08), item: item)
                     var bubblesReceiptAnchor = updatedContentFrame
@@ -1810,7 +1811,6 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                         bubblesReceiptAnchor.size.height += bubblesReplyCountHeight
                     }
                     strongSelf.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: bubblesReceiptAnchor, item: item)
-                    strongSelf.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: updatedContentFrame, item: item, animation: animation)
                     strongSelf.containerNode.targetNodeForActivationProgressContentRect = strongSelf.contextSourceNode.contentRect
                     
                     var animationNodeFrame = updatedContentFrame.insetBy(dx: imageInset, dy: imageInset)

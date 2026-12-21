@@ -393,8 +393,8 @@ public var bubblesSnapshotNamesInPrivateChats = false
 /// Bubbles: the room a tapback takes above a message.
 public let bubblesTapbackTopInset: CGFloat = 26.0
 
-/// Bubbles: the same over a reply, whose faded original stands higher by this much, clear of the tapback.
-public let bubblesTapbackReplyInset: CGFloat = 16.0
+/// Bubbles: the same over a reply: the whole room, or the tapback covers the end of the faded original.
+public let bubblesTapbackReplyInset: CGFloat = bubblesTapbackTopInset
 
 /// Bubbles: Telegram's gestures in a chat (Settings ▸ Bubbles): left replies, right goes back, times from the right edge.
 public func bubblesClassicGestures() -> Bool {

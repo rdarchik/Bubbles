@@ -1235,6 +1235,7 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                     strongSelf.contextSourceNode.frame = CGRect(origin: CGPoint(), size: layoutSize)
                     strongSelf.contextSourceNode.contentNode.frame = CGRect(origin: CGPoint(), size: layoutSize)
                     strongSelf.contextSourceNode.contentRect = strongSelf.imageNode.frame
+                    strongSelf.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: strongSelf.imageNode.frame, item: item, animation: animation)
                     // A sticker's picture rarely reaches the top of its frame: the mark sits a little lower, near the art.
                     strongSelf.bubblesUpdateReply(preview: bubblesReply, anchorFrame: strongSelf.imageNode.frame.insetBy(dx: 0.0, dy: strongSelf.imageNode.frame.height * 0.08), item: item)
                     var bubblesReceiptAnchor = strongSelf.imageNode.frame
@@ -1243,7 +1244,6 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                         bubblesReceiptAnchor.size.height += bubblesReplyCountHeight
                     }
                     strongSelf.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: bubblesReceiptAnchor, item: item)
-                    strongSelf.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: strongSelf.imageNode.frame, item: item, animation: animation)
                     strongSelf.containerNode.targetNodeForActivationProgressContentRect = strongSelf.contextSourceNode.contentRect
                     
                     animation.animator.updateFrame(layer: strongSelf.dateAndStatusNode.layer, frame: dateAndStatusFrame, completion: nil)

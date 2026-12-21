@@ -410,6 +410,8 @@ public final class ChatControllerInteraction: ChatControllerInteractionProtocol 
     public var bubblesOpenThread: (_ messageId: EngineMessage.Id) -> Void = { _ in }
     /// Bubbles: one picture of the selected messages over the chat background (AyuGram's message screenshots).
     public var bubblesScreenshotSelectedMessages: () -> Void = {}
+    /// Bubbles: "Snapshot" from a message's menu, of these messages.
+    public var bubblesScreenshotMessages: ([EngineMessage.Id]) -> Void = { _ in }
     /// Bubbles: how many loaded messages answer each message (its whole thread), for "N Replies ›" under it.
     public let bubblesReplyCounts = BubblesReplyCounts()
     /// Bubbles: every reaction on a message and who left each (a held tapback), with a tab per reaction.

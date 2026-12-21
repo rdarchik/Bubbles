@@ -711,6 +711,7 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                         strongSelf.interactiveVideoNode.frame = videoFrame
                         videoApply(videoLayoutData, animation)
                     }
+                    strongSelf.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: videoFrame.insetBy(dx: videoFrame.width * 0.1, dy: 0.0), item: item, animation: animation)
                     strongSelf.bubblesUpdateReply(preview: bubblesReply, anchorFrame: videoFrame, item: item)
                     var bubblesReceiptAnchor = videoFrame
                     strongSelf.bubblesUpdateReplyCount(text: bubblesReplyCountText, anchorFrame: bubblesReceiptAnchor, item: item)
@@ -718,7 +719,6 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                         bubblesReceiptAnchor.size.height += bubblesReplyCountHeight
                     }
                     strongSelf.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: bubblesReceiptAnchor, item: item)
-                    strongSelf.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: videoFrame.insetBy(dx: videoFrame.width * 0.1, dy: 0.0), item: item, animation: animation)
                     
                     if currentPlaying != isPlaying {
                         if isPlaying {

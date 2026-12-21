@@ -995,16 +995,13 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         let replyIncoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
         let width = self.bounds.width > 0.0 ? self.bounds.width : anchorFrame.maxX + 8.0
         let sideInset: CGFloat = 12.0
-        var minX = sideInset
-        var maxX = width - sideInset
-        // A tapback hangs off the bubble's other top corner, in the faded original's row: the original stops short of
-        // it instead of running under it.
-        if let tapback = self.bubblesTapbackView?.frame, tapback.width > 0.0 {
-            if replyIncoming {
-                maxX = min(maxX, tapback.minX - 6.0)
-            } else {
-                minX = max(minX, tapback.maxX + 6.0)
-            }
+        let minX = sideInset
+        let maxX = width - sideInset
+        // A tapback hangs off the bubble's top corner: the faded original stands above it, at full width, instead of
+        // sharing its row (benzyl: the tapback covered the original).
+        var gap = bubblesReplyGap
+        if let tapback = self.bubblesTapbackView, !tapback.isHidden {
+            gap = max(gap, BubblesTapbackView.height - BubblesTapbackView.bubbleOverlap + 2.0)
         }
         let bubbleColor: UIColor
         if preview.incoming {
@@ -1046,7 +1043,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             attributedText = NSAttributedString(string: preview.text, font: textFont, textColor: textColor)
         }
         let textArguments = TextNodeWithEntities.Arguments(context: item.context, cache: item.controllerInteraction.presentationContext.animationCache, renderer: item.controllerInteraction.presentationContext.animationRenderer, placeholderColor: textColor.withAlphaComponent(0.2), attemptSynchronous: false)
-        view.update(text: attributedText, textArguments: textArguments, thumbnailDimensions: thumbnailDimensions, originalIncoming: preview.incoming, replyIncoming: replyIncoming, bubbleFrame: anchorFrame, gap: bubblesReplyGap, minX: minX, maxX: maxX, fillColor: bubbleColor.withAlphaComponent(0.5), textColor: textColor, lineColor: lineColor)
+        view.update(text: attributedText, textArguments: textArguments, thumbnailDimensions: thumbnailDimensions, originalIncoming: preview.incoming, replyIncoming: replyIncoming, bubbleFrame: anchorFrame, gap: gap, minX: minX, maxX: maxX, fillColor: bubbleColor.withAlphaComponent(0.5), textColor: textColor, lineColor: lineColor)
     }
 
     private var bubblesReplyCountView: BubblesReplyCountView?

@@ -2183,6 +2183,25 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 })))
             }
 
+            // Bubbles: "Snapshot" of the message (or the whole group), never where a screenshot of it isn't allowed:
+            // a secret chat, or a chat or message with copying turned off.
+            let bubblesSnapshotMessages = selectAll ? messages : [message]
+            let bubblesSnapshotAllowed = message.id.peerId.namespace != Namespaces.Peer.SecretChat && !chatPresentationInterfaceState.copyProtectionEnabled && !bubblesSnapshotMessages.contains(where: { $0.isCopyProtected() || $0.containsSecretMedia })
+            if bubblesSnapshotAllowed {
+                if !actions.isEmpty && !didAddSeparator {
+                    didAddSeparator = true
+                    actions.append(.separator)
+                }
+                let lang = chatPresentationInterfaceState.strings.baseLanguageCode
+                let title = lang.hasPrefix("ru") ? "Снимок" : (lang.hasPrefix("uk") ? "Знімок" : "Snapshot")
+                actions.append(.action(ContextMenuActionItem(text: title, icon: { theme in
+                    return generateTintedImage(image: UIImage(systemName: "camera.viewfinder"), color: theme.actionSheet.primaryTextColor)
+                }, action: { _, f in
+                    f(.default)
+                    controllerInteraction.bubblesScreenshotMessages(bubblesSnapshotMessages.map { $0.id })
+                })))
+            }
+
             if messages.count > 1 {
                 if !actions.isEmpty && !didAddSeparator {
                     didAddSeparator = true

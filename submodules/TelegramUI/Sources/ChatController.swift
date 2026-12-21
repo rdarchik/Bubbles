@@ -6079,6 +6079,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         controllerInteraction.requestWalletTransferArrival = { [weak self] message in
             self?.walletTransferAnimationCoordinator().requestArrival(message)
         }
+        controllerInteraction.bubblesScreenshotMessages = { [weak self] ids in
+            self?.bubblesScreenshotMessages(ids: ids)
+        }
         controllerInteraction.bubblesScreenshotSelectedMessages = { [weak self] in
             self?.bubblesScreenshotSelectedMessages()
         }
