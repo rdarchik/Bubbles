@@ -8579,6 +8579,21 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         self.updateAbsoluteRectInternal(rect, within: containerSize)
     }
 
+    override public func bubblesRestyleOwnBareText(isLight: (UIView) -> Bool?) {
+        // A name above the bubble on a photo: its shadow follows the part of the picture under it.
+        for node in [self.nameNode, self.rankBadgeNode] {
+            guard let node, node.layer.shadowOpacity != 0.0, let light = isLight(node.view) else {
+                continue
+            }
+            bubblesApplyBareHalo(to: node.layer, onLight: light)
+        }
+        for contentNode in self.contentNodes {
+            if let actionNode = contentNode as? ChatMessageActionBubbleContentNode {
+                actionNode.bubblesUpdateBareContrast(isLight: isLight)
+            }
+        }
+    }
+
     /// Cuts a full-width band out of the bubble background wherever a content node reports content
     /// it cannot render, so the "please update" pill sits in a gap rather than on top of the
     /// bubble.

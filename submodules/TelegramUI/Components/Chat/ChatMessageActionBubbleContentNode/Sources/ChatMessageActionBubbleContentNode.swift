@@ -34,6 +34,23 @@ public class ChatMessageActionBubbleContentNode: ChatMessageBubbleContentNode {
     
     public var titleNode: TextNode?
     public let labelNode: TextNodeWithEntities
+
+    /// Bubbles: white text with a shadow straight on a photo wallpaper (no plate).
+    private var bubblesHasPhotoTextStyle = false
+    private var bubblesTextOnLight: Bool?
+
+    /// Bubbles: over a light part of the photo the white text gets a dense dark halo, over a dark part a light shadow.
+    public func bubblesUpdateBareContrast(isLight: (UIView) -> Bool?) {
+        guard self.bubblesHasPhotoTextStyle, let light = isLight(self.labelNode.textNode.view), self.bubblesTextOnLight != light else {
+            return
+        }
+        self.bubblesTextOnLight = light
+        let layer = self.labelNode.textNode.layer
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOffset = .zero
+        layer.shadowRadius = light ? 3.5 : 2.5
+        layer.shadowOpacity = light ? 1.0 : 0.55
+    }
     private var dustNode: InvisibleInkDustNode?
     public var backgroundNode: WallpaperBubbleBackgroundNode?
     /// Whether the plate is hidden: the text stands on the chat's background. Only a suggested post's panel keeps one.
@@ -746,6 +763,8 @@ public class ChatMessageActionBubbleContentNode: ChatMessageBubbleContentNode {
                             }
                             
                             animation.animator.updateFrame(layer: strongSelf.labelNode.textNode.layer, frame: labelFrame, completion: nil)
+                            strongSelf.bubblesHasPhotoTextStyle = plainTextStyle?.hasShadow == true
+                            strongSelf.bubblesTextOnLight = nil
                             if let plainTextStyle {
                                 plainTextStyle.applyShadow(to: strongSelf.labelNode.textNode.layer)
                             } else {

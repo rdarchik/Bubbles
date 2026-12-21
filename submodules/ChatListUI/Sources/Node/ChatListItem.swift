@@ -3819,6 +3819,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 } else if message.id.peerId != account.peerId {
                     if hasFailedMessages {
                         statusState = .failed(item.presentationData.theme.chatList.failedFillColor, item.presentationData.theme.chatList.failedForegroundColor)
+                    } else if !BubblesTabSettings.chatListChecks {
+                        // Bubbles: only the time, as in Messages.
                     } else {
                         // `tintsText`: the checkmark states are drawn white and tinted in the apply (`statusIsChecks`,
                         // which must name the same states).

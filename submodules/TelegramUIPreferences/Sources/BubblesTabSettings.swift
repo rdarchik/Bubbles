@@ -208,6 +208,13 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.namesAboveBubbles", newValue) }
     }
 
+    /// The sent/read checkmarks beside the time in the chat list. On by default; off leaves only the time, as in
+    /// Messages (a message still sending or failed keeps its clock or warning).
+    public static var chatListChecks: Bool {
+        get { return flag("bubbles.chatListChecks", default: true) }
+        set { setFlag("bubbles.chatListChecks", newValue) }
+    }
+
     /// Settings always open with the profile's header (the large photo with the gifts around it) instead of the account's
     /// card. Off by default: the header opens when the page is pulled down.
     public static var settingsProfileHeader: Bool {

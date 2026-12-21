@@ -8,7 +8,7 @@ import PresentationDataUtils
 import AccountContext
 
 /// Bubbles' own release number; the Telegram release it is built on comes from the bundle.
-public let bubblesAppVersion = "1.6.1"
+public let bubblesAppVersion = "1.7"
 
 /// "1.7 (13.5)": Bubbles' release, then the Telegram release under it.
 public func bubblesVersionString() -> String {

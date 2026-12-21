@@ -472,6 +472,9 @@ private final class ChatMessageDateContentNode: ASDisplayNode {
         guard self.bubbleLabelIsParked == false, BubblesServiceTextStyle(wallpaper: self.presentationData.theme.wallpaper).hasShadow, let backgroundNode = self.controllerInteraction?.presentationContext.backgroundNode, backgroundNode.view.window != nil, self.view.window != nil else {
             return
         }
+        guard self.labelNode.bounds.width >= 1.0, self.labelNode.bounds.height >= 1.0 else {
+            return
+        }
         let rect = self.labelNode.view.convert(self.labelNode.bounds, to: backgroundNode.view)
         guard let luminance = backgroundNode.bubblesLuminance(in: rect) else {
             return

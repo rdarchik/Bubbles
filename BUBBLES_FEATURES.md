@@ -100,3 +100,7 @@
 - Экспорт чата (HTML/JSON) — отложен.
 - Расширения (уведомления, виджеты, «Поделиться») в IPA не входят: для них нужны отдельные профили подписи.
 - Профиль подписи для iPhone 16 Pro действует до 11 декабря 2026 — потом пересобрать.
+- Text without a plate (swiped-in time, Read/Delivered, N Replies, dates) takes its colour from the wallpaper right under it; names above bubbles and service messages get a denser halo over light parts.
+- Reply threads open over the message menu's dim and blur.
+- Settings ▸ Bubbles ▸ Checkmarks in Chat List: off leaves only the time beside the last message.
+- Version 1.7.

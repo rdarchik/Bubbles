@@ -1176,6 +1176,9 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         }
         let bounds = backgroundNode.bounds
         func isLight(_ view: UIView, key: ObjectIdentifier, revealBand: Bool) -> Bool? {
+            if view.bounds.width < 1.0 || view.bounds.height < 1.0 {
+                return nil
+            }
             var rect = view.convert(view.bounds, to: backgroundNode.view)
             if revealBand {
                 // The time comes in from the right edge as the list slides: read the strip it stops in.
@@ -1233,6 +1236,19 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
                 view.applyBareStyle(color: color, shadow: shadow)
             }
         }
+        self.bubblesRestyleOwnBareText(isLight: { view in
+            let key = ObjectIdentifier(view)
+            let light = isLight(view, key: key, revealBand: false)
+            if let light {
+                self.bubblesBareStyles[key] = light
+            }
+            return light
+        })
+    }
+
+    /// Bubbles: a message's own text on the wallpaper (a name above the bubble, a service message) restyled for what
+    /// lies under it; `isLight` tells whether a view sits on a light part of the wallpaper (nil: cannot tell).
+    open func bubblesRestyleOwnBareText(isLight: (UIView) -> Bool?) {
     }
 
     override open func updateAbsoluteRect(_ rect: CGRect, within containerSize: CGSize) {
