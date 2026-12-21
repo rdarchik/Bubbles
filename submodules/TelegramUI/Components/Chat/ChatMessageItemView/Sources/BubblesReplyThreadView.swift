@@ -231,8 +231,11 @@ func bubblesApplyBareShadow(to layer: CALayer, color: UIColor?) {
 
 /// Bubbles: the shadow under white (or coloured) text on a photo: dense and dark over a light part, so the text keeps
 /// its edge, and a soft one over a dark part.
-public func bubblesApplyBareHalo(to layer: CALayer, onLight: Bool) {
-    layer.shadowColor = UIColor.black.cgColor
+///
+/// Dark text on a light part (a name in the light theme) glows light instead: a dark halo only smudges it.
+public func bubblesApplyBareHalo(to layer: CALayer, onLight: Bool, textColor: UIColor? = nil) {
+    let glows = onLight && (textColor.map { $0.lightness < 0.55 } ?? false)
+    layer.shadowColor = (glows ? UIColor.white : UIColor.black).cgColor
     layer.shadowOffset = .zero
     layer.shadowRadius = onLight ? 3.5 : 2.5
     layer.shadowOpacity = onLight ? 1.0 : 0.55

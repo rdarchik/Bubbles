@@ -4485,6 +4485,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 selfReference.value?.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: receiptAnchor, item: item)
                 selfReference.value?.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: bubblesTapbackAnchorFrame, item: item, animation: animation)
                 selfReference.value?.bubblesUpdateReply(preview: bubblesReply, anchorFrame: bubblesReceiptBubbleFrame, item: item, nameGap: bubblesReplyNameGap)
+                // The layout has just put the names back in the theme's colours.
+                selfReference.value?.bubblesRestyleBareText()
                 // Messages-style avatars (`bubbles.compactGroupAvatars`): the avatar stands on the bubble's bottom, not on the row's (labels under the bubble lengthen it).
                 let bubblesGapUnderBubble = layoutSize.height - bubblesReceiptBubbleFrame.maxY
                 selfReference.value?.bubblesUpdateAvatarLift(item.presentationData.chatBubbleCorners.bubbleMode && UserDefaults.standard.bool(forKey: "bubbles.compactGroupAvatars") ? bubblesGapUnderBubble : 0.0)
@@ -8613,13 +8615,48 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         self.updateAbsoluteRectInternal(rect, within: containerSize)
     }
 
+    /// The names as laid out in the theme's colours, beside what was drawn over a dark part of a photo instead.
+    private var bubblesRecoloredNames: [ObjectIdentifier: (base: NSAttributedString, drawn: NSAttributedString)] = [:]
+
+    /// A dark name colour (the light theme's) turns pale over a dark part of a photo and comes back over a light one.
+    /// Returns the colour now drawn.
+    private func bubblesRecolorName(_ node: TextNode, onLight: Bool) -> UIColor? {
+        guard let layout = node.cachedLayout, let current = layout.attributedString, current.length > 0 else {
+            return nil
+        }
+        let key = ObjectIdentifier(node)
+        var base = current
+        if let recolored = self.bubblesRecoloredNames[key], recolored.drawn.isEqual(to: current) {
+            base = recolored.base
+        }
+        let target: NSAttributedString
+        if onLight {
+            target = base
+        } else {
+            let result = NSMutableAttributedString(attributedString: base)
+            base.enumerateAttribute(.foregroundColor, in: NSRange(location: 0, length: base.length), options: []) { value, range, _ in
+                if let color = value as? UIColor, color.lightness < 0.55 {
+                    result.addAttribute(.foregroundColor, value: color.mixedWith(.white, alpha: 0.45), range: range)
+                }
+            }
+            target = NSAttributedString(attributedString: result)
+        }
+        if !target.isEqual(to: current) {
+            let (_, apply) = TextNode.asyncLayout(node)(TextNodeLayoutArguments(attributedString: target, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: layout.size.width + 1.0, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+            let _ = apply()
+            self.bubblesRecoloredNames[key] = (base, target)
+        }
+        return target.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor
+    }
+
     override public func bubblesRestyleOwnBareText(isLight: (UIView) -> Bool?) {
         // A name above the bubble on a photo: its shadow follows the part of the picture under it.
         for node in [self.nameNode, self.rankBadgeNode] {
             guard let node, node.layer.shadowOpacity != 0.0, let light = isLight(node.view) else {
                 continue
             }
-            bubblesApplyBareHalo(to: node.layer, onLight: light)
+            let textColor = self.bubblesRecolorName(node, onLight: light)
+            bubblesApplyBareHalo(to: node.layer, onLight: light, textColor: textColor)
         }
         for contentNode in self.contentNodes {
             if let actionNode = contentNode as? ChatMessageActionBubbleContentNode {
