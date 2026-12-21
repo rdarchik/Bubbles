@@ -976,7 +976,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
 
     /// Bubbles: the message `preview` answers, faded above `anchorFrame` (the reply's bubble) and joined to it by the
     /// Messages thread line, or nothing when nil. Tapping it opens the thread.
-    public func bubblesUpdateReply(preview: BubblesReplyPreview?, anchorFrame: CGRect, item: ChatMessageItem) {
+    public func bubblesUpdateReply(preview: BubblesReplyPreview?, anchorFrame: CGRect, item: ChatMessageItem, nameGap: CGFloat? = nil) {
         guard let preview else {
             if let view = self.bubblesReplyView {
                 self.bubblesReplyView = nil
@@ -1008,7 +1008,9 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         // A tapback hangs off the bubble's top corner: the faded original stands above it, at full width, instead of
         // sharing its row (benzyl: the tapback covered the original).
         var gap = bubblesReplyGap
-        if let tapback = self.bubblesTapbackView, !tapback.isHidden {
+        if let nameGap {
+            gap = nameGap
+        } else if let tapback = self.bubblesTapbackView, !tapback.isHidden {
             gap = max(gap, BubblesTapbackView.height - BubblesTapbackView.bubbleOverlap + 2.0)
         }
         let bubbleColor: UIColor

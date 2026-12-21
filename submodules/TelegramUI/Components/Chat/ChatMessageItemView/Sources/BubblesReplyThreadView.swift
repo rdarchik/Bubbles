@@ -124,7 +124,7 @@ final class BubblesReplyThreadView: UIView {
 }
 
 /// The space between the faded original and the reply under it.
-let bubblesReplyGap: CGFloat = 8.0
+public let bubblesReplyGap: CGFloat = 8.0
 
 /// Bubbles: "1 Reply ›" under a message others answered, on its own side; tapping it opens the thread.
 final class BubblesReplyCountView: UIView {

@@ -3146,9 +3146,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         var hasTitleTopicNavigation = false
         
         var bubbleNameAboveInset: CGFloat?
-        // The room a tapback needs is kept between the name and the bubble, so the tapback rides the bubble's corner
-        // under the name.
-        var bubbleNameAboveHoldsTapback = false
+        // The name's line above the bubble: how far it reaches with its icons and badge, and its height with the gap
+        // under it. A tapback on the bubble's corner makes its room above this line, which stays on the bubble.
+        var bubbleNameAboveLineSize: CGSize?
         
         if displayHeader {
             let bubbleWidthInsets: CGFloat = mosaicRange == nil ? layoutConstants.text.bubbleInsets.left + layoutConstants.text.bubbleInsets.right : 0.0
@@ -3366,14 +3366,17 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                         bubblelessHeaderRankOffset = credibilityIconWidth + 5.0
                     }
                     headerSize.height += nameNodeSizeApply.0.height
-                    let tapbackRoom: CGFloat = bubbleStyle == .bubble && !bubblesTapbackReactions(item: item).isEmpty ? bubblesTapbackTopInset : 0.0
-                    bubbleNameAboveHoldsTapback = tapbackRoom > 0.0
+                    var nameLineWidth = verificationIconWidth + nameNodeSizeApply.0.width + credibilityIconWidth
+                    if rankBadgeSizeAndApply.0.size.width > 0.0 {
+                        nameLineWidth += 5.0 + rankBadgeSizeAndApply.0.size.width
+                    }
+                    bubbleNameAboveLineSize = CGSize(width: nameLineWidth, height: nameNodeSizeApply.0.height + bubbleNameAboveGap)
                     if bubbleNameAboveAlone {
-                        headerSize.height += bubbleNameAboveGap + tapbackRoom
+                        headerSize.height += bubbleNameAboveGap
                         bubbleNameAboveInset = layoutConstants.bubble.contentInsets.top + headerSize.height
                     } else {
-                        bubbleNameAboveInset = layoutConstants.bubble.contentInsets.top + headerSize.height + bubbleNameAboveGap + tapbackRoom
-                        headerSize.height += bubbleNameAboveGap + tapbackRoom + bubbleNameAboveTextInset
+                        bubbleNameAboveInset = layoutConstants.bubble.contentInsets.top + headerSize.height + bubbleNameAboveGap
+                        headerSize.height += bubbleNameAboveGap + bubbleNameAboveTextInset
                     }
                 } else {
                     headerSize.width = max(headerSize.width, nameLine.headerWidth(nameWidth: nameNodeSizeApply.0.width))
@@ -4387,10 +4390,37 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         
         // Bubbles: reactions ride on the bubble's top corner as a Messages tapback.
         var bubblesTapback: [MessageReaction] = []
+        // The gap a faded original keeps above the name's line; nil without a name there (the tapback's own room).
+        var bubblesReplyNameGap: CGFloat?
+        // Where a tapback stands past a name longer than its bubble.
+        var bubblesTapbackPastNameX: CGFloat?
         if bubbleStyle == .bubble {
             bubblesTapback = bubblesTapbackReactions(item: item)
-            if !bubblesTapback.isEmpty && !bubbleNameAboveHoldsTapback {
-                layoutInsets.top += bubblesReply != nil ? bubblesTapbackReplyInset : bubblesTapbackTopInset
+            if !bubblesTapback.isEmpty {
+                var tapbackRoom = bubblesReply != nil ? bubblesTapbackReplyInset : bubblesTapbackTopInset
+                if let bubbleNameAboveLineSize, !hideBackground {
+                    // The tapback hangs off the bubble's right corner (`bubblesUpdateTapback`), or comes in over a bubble
+                    // as wide as the screen; its width here is an estimate on the wide side.
+                    let tapbackWidth: CGFloat = 44.0 + 24.0 * CGFloat(min(3, bubblesTapback.count))
+                    let tapbackMaxX = params.width - params.rightInset - tapbackWidth - 4.0
+                    let tapbackMinX = min(backgroundFrame.maxX - 8.0, tapbackMaxX)
+                    let nameMaxX = backgroundFrame.minX + layoutConstants.bubble.contentInsets.left + layoutConstants.text.bubbleInsets.left + bubbleNameAboveLineSize.width
+                    let tapbackCoversName = nameMaxX + 2.0 > tapbackMinX
+                    if tapbackCoversName && nameMaxX + 4.0 > tapbackMaxX {
+                        // No room beside a name this long: it stands above the tapback.
+                        nameNodeOriginY -= bubblesTapbackTopInset
+                        bubblesReplyNameGap = bubblesReplyGap + bubblesTapbackTopInset
+                    } else {
+                        // The name stays on its bubble, and its line is most of the tapback's room. Past a bubble shorter
+                        // than the name, the tapback stands after the name rather than on it.
+                        if tapbackCoversName {
+                            bubblesTapbackPastNameX = nameMaxX + 4.0
+                        }
+                        tapbackRoom = max(4.0, bubblesTapbackTopInset - bubbleNameAboveLineSize.height)
+                        bubblesReplyNameGap = bubblesReplyGap + tapbackRoom
+                    }
+                }
+                layoutInsets.top += tapbackRoom
             }
         }
         
@@ -4426,6 +4456,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         if let bubbleNameAboveInset, !hideBackground {
             bubblesTapbackAnchorFrame.origin.y += bubbleNameAboveInset
             bubblesTapbackAnchorFrame.size.height -= bubbleNameAboveInset
+            if let bubblesTapbackPastNameX {
+                // `bubblesUpdateTapback` starts it a tail's width (8 pt) before the anchor's right edge.
+                bubblesTapbackAnchorFrame.size.width = bubblesTapbackPastNameX + 8.0 - bubblesTapbackAnchorFrame.minX
+            }
         }
         // The labels under the bubble go below its inline buttons and reaction buttons, not over them.
         var bubblesBelowBubbleFrame = bubblesReceiptBubbleFrame
@@ -4450,7 +4484,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 }
                 selfReference.value?.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: receiptAnchor, item: item)
                 selfReference.value?.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: bubblesTapbackAnchorFrame, item: item, animation: animation)
-                selfReference.value?.bubblesUpdateReply(preview: bubblesReply, anchorFrame: bubblesReceiptBubbleFrame, item: item)
+                selfReference.value?.bubblesUpdateReply(preview: bubblesReply, anchorFrame: bubblesReceiptBubbleFrame, item: item, nameGap: bubblesReplyNameGap)
                 // Messages-style avatars (`bubbles.compactGroupAvatars`): the avatar stands on the bubble's bottom, not on the row's (labels under the bubble lengthen it).
                 let bubblesGapUnderBubble = layoutSize.height - bubblesReceiptBubbleFrame.maxY
                 selfReference.value?.bubblesUpdateAvatarLift(item.presentationData.chatBubbleCorners.bubbleMode && UserDefaults.standard.bool(forKey: "bubbles.compactGroupAvatars") ? bubblesGapUnderBubble : 0.0)
