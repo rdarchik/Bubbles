@@ -4214,7 +4214,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         sendActionButtonsFrame.origin.y -= floor(bubblesVoiceDraftExtra / 2.0)
         if bubblesVoiceDraftExtra > 0.0 {
             // As far from the capsule's right end as from its top and bottom, so it sits in the round end.
-            sendActionButtonsFrame.origin.x -= 4.0
+            sendActionButtonsFrame.origin.x -= 6.0
         }
         
         let sendActionsScale: CGFloat

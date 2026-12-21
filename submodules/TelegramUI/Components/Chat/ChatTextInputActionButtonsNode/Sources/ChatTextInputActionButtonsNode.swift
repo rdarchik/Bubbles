@@ -519,9 +519,18 @@ public final class ChatTextInputActionButtonsNode: ASDisplayNode, ChatSendMessag
             }
         }
         
-        // Bubbles: Messages' send is a small flat capsule (40x28) inside the field.
+        // Bubbles: Messages' send is a small flat capsule (40x28) inside the field, as far from the field's right end as
+        // from its top and bottom, so its round end sits in the field's; its arrow is smaller.
         let bubblesFlatSend = interfaceState.bubbleCorners.bubbleMode && self.customSendColor == nil && starsAmount == nil
-        let sendButtonBackgroundFrame = CGRect(origin: CGPoint(), size: innerSize).insetBy(dx: 3.0, dy: bubblesFlatSend ? max(3.0, floor((innerSize.height - 28.0) / 2.0)) : 3.0)
+        let bubblesSendInset: CGFloat = max(3.0, floor((innerSize.height - 28.0) / 2.0))
+        var sendButtonBackgroundFrame = CGRect(origin: CGPoint(), size: innerSize).insetBy(dx: 3.0, dy: bubblesFlatSend ? bubblesSendInset : 3.0)
+        if bubblesFlatSend {
+            sendButtonBackgroundFrame.origin.x = innerSize.width - bubblesSendInset - sendButtonBackgroundFrame.width
+        }
+        let bubblesArrowScale: CGFloat = bubblesFlatSend ? 0.78 : 1.0
+        // The button centres its arrow in its whole frame; the capsule sits a little left of that centre.
+        let bubblesArrowOffset = sendButtonBackgroundFrame.midX - innerSize.width / 2.0
+        self.sendButton.imageNode.layer.transform = CATransform3DScale(CATransform3DMakeTranslation(bubblesArrowOffset, 0.0, 0.0), bubblesArrowScale, bubblesArrowScale, 1.0)
         // Corner radius = min(width, height) / 2: a true capsule whatever the frame. The stretchable image
         // must be generated at that diameter — a fixed one (it was 34) reads as a rounded rect the moment
         // the frame's shorter side differs from it.
