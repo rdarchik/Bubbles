@@ -51,6 +51,9 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     let avatarInitiallyExpanded: Bool
     /// A channel's direct-messages thread with this user (`.monoforum`): the tabs show that thread's media.
     let sharedMediaFromForumTopic: (EnginePeer.Id, Int64)?
+    /// Bubbles: shown as a held avatar's preview, which takes no touches: the page has no action buttons and no band for
+    /// them. Set before the page is laid out.
+    public var bubblesIsPreview = false
     /// Opened from Recent Calls (`.calls`): the calls card's entries.
     let callEntries: [ProfileCallEntry]
 

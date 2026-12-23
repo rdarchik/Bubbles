@@ -408,6 +408,8 @@ public final class ChatControllerInteraction: ChatControllerInteractionProtocol 
     public var bubblesTimeReveal: (_ offset: CGFloat, _ ended: Bool) -> Void = { _, _ in }
     /// Bubbles: opens the reply thread a message belongs to, as a Messages thread screen.
     public var bubblesOpenThread: (_ messageId: EngineMessage.Id) -> Void = { _ in }
+    /// Bubbles: saves these messages' photos and videos to the photo library (the button beside a received picture).
+    public var bubblesSaveMedia: (_ messageIds: [EngineMessage.Id]) -> Void = { _ in }
     /// Bubbles: one picture of the selected messages over the chat background (AyuGram's message screenshots).
     public var bubblesScreenshotSelectedMessages: () -> Void = {}
     /// Bubbles: "Snapshot" from a message's menu, of these messages.

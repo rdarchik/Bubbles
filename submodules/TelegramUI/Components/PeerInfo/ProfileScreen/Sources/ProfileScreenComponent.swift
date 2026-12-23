@@ -1204,6 +1204,9 @@ final class ProfileScreenComponent: Component {
             } else {
                 self.snapshot = nil
             }
+            if self.controller?.bubblesIsPreview == true {
+                self.snapshot?.buttons = []
+            }
             if self.avatarUpload?.mode == .custom {
                 self.snapshot?.editPhoto.isUploadingCustom = true
             }
@@ -1579,7 +1582,7 @@ final class ProfileScreenComponent: Component {
                     snapshot: snapshot,
                     cardRowHeights: infoRowHeights,
                     leadingCardHeights: leadingCardHeights,
-                    reservesButtonsBand: !snapshot.isMyProfile,
+                    reservesButtonsBand: !snapshot.isMyProfile && !(self.controller?.bubblesIsPreview ?? false),
                     look: look,
                     gradient: gradient,
                     theme: theme,

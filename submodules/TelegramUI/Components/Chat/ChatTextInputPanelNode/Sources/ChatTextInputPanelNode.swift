@@ -4854,9 +4854,17 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         transcript.update(size: size, isDark: params.isDark, tintColor: params.tint, textColor: params.textColor)
     }
 
+    /// Bubbles: the "+" menu stands in the button's place. Kept here, because every layout of the panel sets the button's
+    /// visibility again: the button used to come back under the closing menu, as a second "+".
+    public var bubblesAttachMenuHidesButton: Bool = false {
+        didSet {
+            self.attachmentButtonBackground.isHidden = self.bubblesAttachMenuHidesButton || self.bubblesRecordingPill != nil
+        }
+    }
+
     private func bubblesSetComposerHidden(_ hidden: Bool) {
         self.textInputContainerBackgroundView.isHidden = hidden
-        self.attachmentButtonBackground.isHidden = hidden
+        self.attachmentButtonBackground.isHidden = hidden || self.bubblesAttachMenuHidesButton
         self.audioRecordingInfoContainerNode?.view.isHidden = hidden
         self.audioRecordingDotView?.isHidden = hidden
     }

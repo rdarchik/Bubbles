@@ -4968,21 +4968,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 
                 strongSelf.canReadHistory.set(false)
                 
-                let source: ContextContentSource
-                if let _ = peer.smallProfileImage {
-                    let galleryController = AvatarGalleryController(context: context, peer: peer, remoteEntries: nil, replaceRootController: { controller, ready in
-                    }, synchronousLoad: true)
-                    galleryController.setHintWillBePresentedInPreviewingContext(true)
-                    source = .controller(ChatContextControllerContentSourceImpl(controller: galleryController, sourceNode: node, passthroughTouches: false))
-                } else {
-                    source = .reference(ChatControllerContextReferenceContentSource(controller: strongSelf, sourceView: node.view, insets: .zero))
-                }
-                
-                let contextController = makeContextController(presentationData: strongSelf.presentationData, source: source, items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
-                contextController.dismissed = { [weak self] in
-                    self?.canReadHistory.set(true)
-                }
-                strongSelf.presentInGlobalOverlay(contextController)
+                strongSelf.bubblesPresentPeerPreview(peer: peer, sourceNode: node, items: items, gesture: gesture)
             })
         }, openMessageReplies: { [weak self] messageId, isChannelPost, displayModalProgress in
             guard let strongSelf = self else {
@@ -6078,6 +6064,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         }
         controllerInteraction.requestWalletTransferArrival = { [weak self] message in
             self?.walletTransferAnimationCoordinator().requestArrival(message)
+        }
+        controllerInteraction.bubblesSaveMedia = { [weak self] ids in
+            self?.bubblesSaveMedia(messageIds: ids)
         }
         controllerInteraction.bubblesScreenshotMessages = { [weak self] ids in
             self?.bubblesScreenshotMessages(ids: ids)

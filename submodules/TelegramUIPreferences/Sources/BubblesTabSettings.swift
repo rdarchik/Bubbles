@@ -77,6 +77,13 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.messageSeconds", newValue) }
     }
 
+    /// A button beside received photos and videos that saves them to the photo library, as in Messages. On by default.
+    /// The key is read directly by modules that do not link this one.
+    public static var saveMediaButton: Bool {
+        get { return flag("bubbles.saveMediaButton", default: true) }
+        set { setFlag("bubbles.saveMediaButton", newValue) }
+    }
+
     /// In group chats the avatar beside incoming bubbles is smaller (28 pt) and stands level with the bubble's bottom,
     /// as in Messages. Off by default. The key is read directly by modules that do not link this one.
     /// Bubbles lag on a spring while the chat scrolls, as in Messages. On by default.

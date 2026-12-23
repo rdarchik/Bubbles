@@ -1106,7 +1106,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
     }
 
     /// Bubbles: "N Replies ›" under `anchorFrame` on the message's own side, or nothing when nil. Opens the thread.
-    public func bubblesUpdateReplyCount(text: String?, anchorFrame: CGRect, item: ChatMessageItem, overlay: Bool = false) {
+    public func bubblesUpdateReplyCount(text: String?, anchorFrame: CGRect, item: ChatMessageItem) {
         guard let text else {
             if let view = self.bubblesReplyCountView {
                 self.bubblesReplyCountView = nil
@@ -1130,7 +1130,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             item.controllerInteraction.bubblesOpenThread(messageId)
         }
         let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
-        view.update(text: text, incoming: incoming, anchorFrame: anchorFrame, color: item.presentationData.theme.theme.list.itemSecondaryTextColor, overlay: overlay)
+        view.update(text: text, incoming: incoming, anchorFrame: anchorFrame, color: item.presentationData.theme.theme.list.itemSecondaryTextColor)
         self.bubblesBareStyles[ObjectIdentifier(view)] = nil
         self.bubblesRestyleBareText()
     }
@@ -1266,7 +1266,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             // Messages' blue only without a wallpaper: it melted into a blue one.
             restyle(node)
         }
-        if let view = self.bubblesReplyCountView, !view.isOverlay {
+        if let view = self.bubblesReplyCountView {
             let key = ObjectIdentifier(view)
             if let light = isLight(view, key: key, revealBand: false), self.bubblesBareStyles[key] != light {
                 self.bubblesBareStyles[key] = light

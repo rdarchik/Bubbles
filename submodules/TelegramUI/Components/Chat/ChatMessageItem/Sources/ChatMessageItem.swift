@@ -453,28 +453,32 @@ public let bubblesReplyTopInset: CGFloat = 38.0
 /// Bubbles: the room "N Replies ›" takes under a message others answered.
 public let bubblesReplyCountHeight: CGFloat = 20.0
 
-/// Bubbles: whether a message is a picture alone (photos or videos, an album too, with no caption), whose "N Replies ›"
-/// goes on the picture rather than under it (Messages).
-public func bubblesReplyCountOnMedia(item: ChatMessageItem) -> Bool {
+/// Bubbles: the messages of `item` whose photo or video the button beside the bubble saves to the photo library, empty
+/// when there is no such button: only received pictures, and only ones their sender lets be saved (Messages).
+public func bubblesSavableMessageIds(item: ChatMessageItem) -> [EngineMessage.Id] {
+    // `BubblesTabSettings.saveMediaButton`, on unless turned off.
+    guard UserDefaults.standard.object(forKey: "bubbles.saveMediaButton") as? Bool ?? true else {
+        return []
+    }
+    guard !item.associatedData.isCopyProtectionEnabled, !item.associatedData.hidesShareButton else {
+        return []
+    }
+    var result: [EngineMessage.Id] = []
     for (message, _) in item.content {
-        if !message.text.isEmpty {
-            return false
+        if message.id.namespace != Namespaces.Message.Cloud || message.isCopyProtected() || message.containsSecretMedia || message.adAttribute != nil {
+            return []
         }
-        var hasVisualMedia = false
         for media in message.media {
             if media is TelegramMediaImage {
-                hasVisualMedia = true
-            } else if let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo, !file.isAnimatedSticker, !file.isVideoSticker {
-                hasVisualMedia = true
-            } else if media is TelegramMediaWebpage || media is TelegramMediaPoll || media is TelegramMediaMap {
-                return false
+                result.append(message.id)
+                break
+            } else if let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo, !file.isAnimated, !file.isAnimatedSticker, !file.isVideoSticker {
+                result.append(message.id)
+                break
             }
         }
-        if !hasVisualMedia {
-            return false
-        }
     }
-    return true
+    return result
 }
 
 /// Bubbles: "1 Reply" / "3 ответа" under a message the loaded history answers, or nil.

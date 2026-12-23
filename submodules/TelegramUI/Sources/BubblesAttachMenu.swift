@@ -126,12 +126,13 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
         UIView.animate(withDuration: 0.12, delay: 0.04, options: [.allowUserInteraction], animations: {
             self.scrollView.alpha = 1.0
         })
-        UIView.animate(withDuration: 0.1, delay: 0.03, options: [.allowUserInteraction], animations: {
+        // Gone before the rows are readable: a "+" still there lies over their titles.
+        UIView.animate(withDuration: 0.06, delay: 0.0, options: [.allowUserInteraction], animations: {
             self.plusView.alpha = 0.0
-            self.plusBlurredView.alpha = 1.0
+            self.plusBlurredView.alpha = 0.7
         }, completion: { _ in
             if !self.isDismissing {
-                UIView.animate(withDuration: 0.08, animations: {
+                UIView.animate(withDuration: 0.05, animations: {
                     self.plusBlurredView.alpha = 0.0
                 })
             }
@@ -159,7 +160,7 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
         self.scrollView.transform = CGAffineTransform(scaleX: scale, y: scale)
         for view in [self.plusView, self.plusBlurredView] {
             view.center = CGPoint(x: frame.width * 0.5, y: isOpen ? frame.height * 0.36 : frame.height * 0.5)
-            let plusScale: CGFloat = isOpen ? 7.0 : 1.0
+            let plusScale: CGFloat = isOpen ? 4.0 : 1.0
             view.transform = CGAffineTransform(scaleX: plusScale, y: plusScale)
         }
     }

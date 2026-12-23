@@ -110,7 +110,7 @@ public class ChatMessageShareButton: ASDisplayNode {
         self.morePressed?()
     }
     
-    public func update(presentationData: ChatPresentationData, controllerInteraction: ChatControllerInteraction, chatLocation: ChatLocation, subject: ChatControllerSubject?, message: EngineMessage, accountPeerId: EnginePeer.Id, disableComments: Bool = false, isSummarize: Bool = false) -> CGSize {
+    public func update(presentationData: ChatPresentationData, controllerInteraction: ChatControllerInteraction, chatLocation: ChatLocation, subject: ChatControllerSubject?, message: EngineMessage, accountPeerId: EnginePeer.Id, disableComments: Bool = false, isSummarize: Bool = false, isBubblesSave: Bool = false) -> CGSize {
         let isGlass = !presentationData.chatBubbleCorners.bubbleMode
         var isReplies = false
         var isNavigate = false
@@ -156,7 +156,12 @@ public class ChatMessageShareButton: ASDisplayNode {
             var updatedIconImage: UIImage?
             var updatedBottomIconImage: UIImage?
             var updatedIconOffset = CGPoint()
-            if isSummarize {
+            if isBubblesSave {
+                let color = bubbleVariableColor(variableColor: presentationData.theme.theme.chat.message.shareButtonForegroundColor, wallpaper: presentationData.theme.wallpaper)
+                // Drawn into a bitmap: the image node loses a symbol's tint.
+                updatedIconImage = generateTintedImage(image: UIImage(systemName: "square.and.arrow.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14.0, weight: .medium)), color: color)
+                updatedIconOffset = CGPoint(x: 0.0, y: -2.0)
+            } else if isSummarize {
                 if isExpand {
                     updatedIconImage = PresentationResourcesChat.chatFreeExpandButtonIcon(presentationData.theme.theme, wallpaper: presentationData.theme.wallpaper)
                 } else {
@@ -203,7 +208,9 @@ public class ChatMessageShareButton: ASDisplayNode {
             
             // VoiceOver: the icon-only button is named by what it does (it was an unlabelled element).
             var topLabel: String?
-            if isSummarize || message.adAttribute != nil {
+            if isBubblesSave {
+                topLabel = presentationData.strings.Gallery_SaveImage
+            } else if isSummarize || message.adAttribute != nil {
                 topLabel = nil
             } else if case let .customChatContents(contents) = subject, case .hashTagSearch = contents.kind {
                 topLabel = presentationData.strings.SharedMedia_ViewInChat

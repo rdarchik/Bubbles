@@ -56,6 +56,10 @@
 - Превью ссылки как в iMessage: карточка цвета пузыря (синяя у своих, серая у собеседника), картинка от края до края, под ней заголовок страницы и серый домен; без цветной полоски, названия сайта и описания. Если сообщение — одна ссылка, текст ссылки не показывается, только карточка. Ссылки с кнопкой (каналы, боты, приложения) и стикерпаки остаются телеграмными.
 - Голосовые — строка как в «Сообщениях»: значок, волна, длительность.
 
+- «N ответов ›» всегда под сообщением, у фото и видео тоже, как в «Сообщениях».
+- Справа от чужого фото, видео или альбома — кнопка «сохранить в галерею» (Настройки ▸ Bubbles ▸ Кнопка сохранения у фото). Её нет там, где запрещено копирование, и в секретных чатах.
+- Удержание аватарки в группе открывает превью самого профиля (цвета, летающие подарки, имя, карточки) с меню под ним, без ряда кнопок: в превью они не нажимаются (`BubblesPeerPreview.swift`).
+
 ## Поле ввода
 - «+» слева; меню вложений из стекла вырастает из кнопки (Камера, Галерея, Стикеры, Файл, Геопозиция, Контакт, Опрос, Ещё): иконки, сетка строк, прокрутка и анимация как в «Сообщениях».
 - Микрофон внутри поля, кнопка отправки — синяя стрелка.
@@ -103,7 +107,7 @@
 - Text without a plate (swiped-in time, Read/Delivered, N Replies, dates) takes its colour from the wallpaper right under it; names above bubbles and service messages get a denser halo over light parts.
 - Reply threads open over the message menu's dim and blur.
 - Settings ▸ Bubbles ▸ Checkmarks in Chat List: off leaves only the time beside the last message.
-- Version 1.8.
+- Version 1.9.
 - A recorded voice message waits as in Messages: a cross to discard, a round Play, grey bars and "+ 0:10", which records more onto it; the trim handles stay on the bars, and the capsule is as tall as the recording pill (66 pt, Messages' height); the chat rises above it as soon as a recording is locked.
 - Hold the app icon: up to three chats, then New Message, as Messages does with people. Picked in Settings ▸ Bubbles ▸ Home Screen Contacts, the frequent contacts otherwise; locked and hidden chats never show. Symbols rather than photos: iOS drops pictures from other apps' quick actions.
 - The input bar widens as the keyboard opens and narrows as it closes, the formatting bar under it in step.

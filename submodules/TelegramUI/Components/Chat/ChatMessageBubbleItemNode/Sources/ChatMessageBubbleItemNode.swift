@@ -956,6 +956,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     
     private var summarizeButtonNode: ChatMessageShareButton?
     private var shareButtonNode: ChatMessageShareButton?
+    /// Bubbles: saves a received photo or video, beside it as in Messages.
+    private var bubblesSaveButtonNode: ChatMessageShareButton?
     
     private let messageAccessibilityArea: AccessibilityAreaNode
 
@@ -1528,6 +1530,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 }
                 
                 if let shareButtonNode = strongSelf.shareButtonNode, shareButtonNode.frame.contains(point) {
+                    return .fail
+                }
+                
+                if let saveButtonNode = strongSelf.bubblesSaveButtonNode, saveButtonNode.frame.contains(point) {
                     return .fail
                 }
                 
@@ -2285,17 +2291,26 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             needsShareButton = false
         }
 
+        var bubblesSavableIds: [EngineMessage.Id] = []
+        if incoming && !(bubblesIsLayingOutSnapshot && Thread.isMainThread) && !isPreview && !isAd && !isFailed && !isEphemeralMessage && !isSidePanelOpen && !bubbleStyle.isBubbleless {
+            bubblesSavableIds = bubblesSavableMessageIds(item: item)
+            if let subject = item.associatedData.subject, case .messageOptions = subject {
+                bubblesSavableIds = []
+            }
+        }
+        let hasSideButton = (needsShareButton && !isSidePanelOpen) || !bubblesSavableIds.isEmpty
+
         var tmpWidth: CGFloat
         if allowFullWidth {
             tmpWidth = baseWidth
-            if (needsShareButton && !isSidePanelOpen) || isAd {
+            if hasSideButton || isAd {
                 tmpWidth -= 45.0
             } else {
                 tmpWidth -= 3.0
             }
         } else {
             tmpWidth = layoutConstants.bubble.maximumWidthFill.widthFor(baseWidth)
-            if ((needsShareButton && !isSidePanelOpen) || isAd) && tmpWidth + 32.0 > baseWidth {
+            if (hasSideButton || isAd) && tmpWidth + 32.0 > baseWidth {
                 tmpWidth = baseWidth - 32.0
             }
         }
@@ -2310,7 +2325,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         tmpWidth -= deliveryFailedInset
 
         var maximumContentWidth = floor(tmpWidth - layoutConstants.bubble.edgeInset * 3.0 - layoutConstants.bubble.contentInsets.left - layoutConstants.bubble.contentInsets.right - avatarInset)
-        if (needsShareButton && !isSidePanelOpen) {
+        if hasSideButton {
             maximumContentWidth -= 10.0
         }
         
@@ -4369,14 +4384,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         var bubblesReceiptText: String?
         var bubblesEditedText: String?
         var bubblesReplyCountText: String?
-        var bubblesCountOnMedia = false
         if bubbleStyle == .bubble {
             bubblesReplyCountText = bubblesReplyCountString(item: item)
             if bubblesReplyCountText != nil {
-                bubblesCountOnMedia = bubblesReplyCountOnMedia(item: item)
-                if !bubblesCountOnMedia {
-                    layoutInsets.bottom += bubblesReplyCountHeight
-                }
+                layoutInsets.bottom += bubblesReplyCountHeight
             }
             bubblesEditedText = bubblesEditedString(item: item)
             if bubblesEditedText != nil {
@@ -4477,9 +4488,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         return (layout, { animation, applyInfo, synchronousLoads in
             defer {
                 // Under the bubble: "N Replies ›", then "Edited", then Delivered/Read.
-                selfReference.value?.bubblesUpdateReplyCount(text: bubblesReplyCountText, anchorFrame: bubblesCountOnMedia ? bubblesReceiptBubbleFrame : bubblesBelowBubbleFrame, item: item, overlay: bubblesCountOnMedia)
+                selfReference.value?.bubblesUpdateReplyCount(text: bubblesReplyCountText, anchorFrame: bubblesBelowBubbleFrame, item: item)
                 var editedAnchor = bubblesBelowBubbleFrame
-                if bubblesReplyCountText != nil && !bubblesCountOnMedia {
+                if bubblesReplyCountText != nil {
                     editedAnchor.size.height += bubblesReplyCountHeight
                 }
                 selfReference.value?.bubblesUpdateEdited(text: bubblesEditedText, anchorFrame: editedAnchor, item: item)
@@ -4490,6 +4501,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 selfReference.value?.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: receiptAnchor, item: item)
                 selfReference.value?.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: bubblesTapbackAnchorFrame, item: item, animation: animation)
                 selfReference.value?.bubblesContentFrame = bubblesContentFrame
+                selfReference.value?.bubblesUpdateSaveButton(messageIds: bubblesSavableIds, bubbleFrame: bubblesContentFrame, item: item, animation: animation)
                 selfReference.value?.bubblesUpdateReply(preview: bubblesReply, anchorFrame: bubblesReceiptBubbleFrame, item: item, nameGap: bubblesReplyNameGap)
                 // The layout has just put the names back in the theme's colours.
                 selfReference.value?.bubblesRestyleBareText()
@@ -7821,6 +7833,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             return shareButtonNode.view.hitTest(self.view.convert(point, to: shareButtonNode.view), with: event)
         }
         
+        if let saveButtonNode = self.bubblesSaveButtonNode, saveButtonNode.frame.contains(point) {
+            return saveButtonNode.view.hitTest(self.view.convert(point, to: saveButtonNode.view), with: event)
+        }
+        
         if let selectionNode = self.selectionNode {
             if let result = self.traceSelectionNodes(parent: self, point: point.offsetBy(dx: -42.0, dy: 0.0)) {
                 return result.view
@@ -8313,6 +8329,41 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
     }
     
+    /// Bubbles: the save button beside a received photo or video, level with its middle, above the share button where a
+    /// low bubble leaves no room for both.
+    private func bubblesUpdateSaveButton(messageIds: [EngineMessage.Id], bubbleFrame: CGRect, item: ChatMessageItem, animation: ListViewItemUpdateAnimation) {
+        guard !messageIds.isEmpty else {
+            if let saveButtonNode = self.bubblesSaveButtonNode {
+                self.bubblesSaveButtonNode = nil
+                saveButtonNode.removeFromSupernode()
+            }
+            return
+        }
+        let saveButtonNode: ChatMessageShareButton
+        let isNew = self.bubblesSaveButtonNode == nil
+        if let current = self.bubblesSaveButtonNode {
+            saveButtonNode = current
+        } else {
+            saveButtonNode = ChatMessageShareButton()
+            self.bubblesSaveButtonNode = saveButtonNode
+            self.insertSubnode(saveButtonNode, belowSubnode: self.messageAccessibilityArea)
+        }
+        saveButtonNode.pressed = { [weak self] in
+            self?.item?.controllerInteraction.bubblesSaveMedia(messageIds)
+        }
+        let size = saveButtonNode.update(presentationData: item.presentationData, controllerInteraction: item.controllerInteraction, chatLocation: item.chatLocation, subject: item.associatedData.subject, message: EngineMessage(item.message), accountPeerId: item.context.account.peerId, disableComments: true, isBubblesSave: true)
+        var frame = CGRect(origin: CGPoint(x: bubbleFrame.maxX + 8.0, y: floor(bubbleFrame.midY - size.height * 0.5)), size: size)
+        if let shareButtonNode = self.shareButtonNode {
+            frame.origin.y = min(frame.origin.y, shareButtonNode.frame.minY - 8.0 - size.height)
+        }
+        if isNew {
+            saveButtonNode.frame = frame
+        } else {
+            animation.animator.updatePosition(layer: saveButtonNode.layer, position: frame.center, completion: nil)
+            animation.animator.updateBounds(layer: saveButtonNode.layer, bounds: CGRect(origin: CGPoint(), size: frame.size), completion: nil)
+        }
+    }
+
     @objc private func shareButtonPressed() {
         if let item = self.item {
             if item.message.adAttribute != nil {

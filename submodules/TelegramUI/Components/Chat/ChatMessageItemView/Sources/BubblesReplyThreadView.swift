@@ -152,19 +152,8 @@ final class BubblesReplyCountView: UIView {
         return self.bounds.insetBy(dx: -8.0, dy: -6.0).contains(point)
     }
 
-    private var backgroundView: UIVisualEffectView?
-
-    /// Lays the label out under `anchorFrame`, on the left for an incoming message and on the right for one's own. With
-    /// `overlay` it sits inside `anchorFrame` instead, at its bottom left, as a white label on a dark blurred capsule: a
-    /// photo or video without a caption carries its count on the picture (Messages).
-    private(set) var isOverlay = false
-
-    /// Recolours the count for what lies under it, with a shadow of the opposite brightness (not on a picture, where
-    /// it has its own capsule).
+    /// Recolours the count for what lies under it, with a shadow of the opposite brightness.
     func applyBareStyle(color: UIColor, shadow: UIColor?) {
-        guard !self.isOverlay else {
-            return
-        }
         if let text = self.label.attributedText, text.length > 0 {
             let updated = NSMutableAttributedString(attributedString: text)
             updated.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: updated.length))
@@ -174,10 +163,9 @@ final class BubblesReplyCountView: UIView {
         bubblesApplyBareShadow(to: self.layer, color: shadow)
     }
 
-    func update(text: String, incoming: Bool, anchorFrame: CGRect, color: UIColor, overlay: Bool = false) {
-        self.isOverlay = overlay
-        let color = overlay ? UIColor.white : color
-        self.label.attributedText = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 13.0, weight: overlay ? .semibold : .medium), .foregroundColor: color])
+    /// Lays the label out under `anchorFrame`, on the left for an incoming message and on the right for one's own.
+    func update(text: String, incoming: Bool, anchorFrame: CGRect, color: UIColor) {
+        self.label.attributedText = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 13.0, weight: .medium), .foregroundColor: color])
         let config = UIImage.SymbolConfiguration(pointSize: 10.0, weight: .semibold)
         self.chevron.image = UIImage(systemName: "chevron.right", withConfiguration: config)?.withRenderingMode(.alwaysTemplate)
         self.chevron.tintColor = color
@@ -185,35 +173,10 @@ final class BubblesReplyCountView: UIView {
         let chevronWidth: CGFloat = 8.0
         let spacing: CGFloat = 5.0
         let contentSize = CGSize(width: ceil(textSize.width) + spacing + chevronWidth, height: ceil(textSize.height))
-        if overlay {
-            let padding = UIEdgeInsets(top: 4.0, left: 10.0, bottom: 4.0, right: 9.0)
-            let size = CGSize(width: contentSize.width + padding.left + padding.right, height: contentSize.height + padding.top + padding.bottom)
-            let backgroundView: UIVisualEffectView
-            if let current = self.backgroundView {
-                backgroundView = current
-            } else {
-                backgroundView = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
-                backgroundView.clipsToBounds = true
-                backgroundView.isUserInteractionEnabled = false
-                self.insertSubview(backgroundView, at: 0)
-                self.backgroundView = backgroundView
-            }
-            backgroundView.frame = CGRect(origin: .zero, size: size)
-            backgroundView.layer.cornerRadius = size.height / 2.0
-            self.label.frame = CGRect(origin: CGPoint(x: padding.left, y: padding.top), size: CGSize(width: ceil(textSize.width), height: contentSize.height))
-            self.chevron.frame = CGRect(x: size.width - padding.right - chevronWidth, y: padding.top, width: chevronWidth, height: contentSize.height)
-            let inset: CGFloat = 8.0
-            self.frame = CGRect(origin: CGPoint(x: anchorFrame.minX + inset, y: anchorFrame.maxY - inset - size.height), size: size)
-        } else {
-            if let backgroundView = self.backgroundView {
-                self.backgroundView = nil
-                backgroundView.removeFromSuperview()
-            }
-            self.label.frame = CGRect(origin: .zero, size: CGSize(width: ceil(textSize.width), height: contentSize.height))
-            self.chevron.frame = CGRect(x: contentSize.width - chevronWidth, y: 0.0, width: chevronWidth, height: contentSize.height)
-            let x = incoming ? anchorFrame.minX + 12.0 : anchorFrame.maxX - contentSize.width - 8.0
-            self.frame = CGRect(origin: CGPoint(x: x, y: anchorFrame.maxY + 3.0), size: contentSize)
-        }
+        self.label.frame = CGRect(origin: .zero, size: CGSize(width: ceil(textSize.width), height: contentSize.height))
+        self.chevron.frame = CGRect(x: contentSize.width - chevronWidth, y: 0.0, width: chevronWidth, height: contentSize.height)
+        let x = incoming ? anchorFrame.minX + 12.0 : anchorFrame.maxX - contentSize.width - 8.0
+        self.frame = CGRect(origin: CGPoint(x: x, y: anchorFrame.maxY + 3.0), size: contentSize)
     }
 }
 
