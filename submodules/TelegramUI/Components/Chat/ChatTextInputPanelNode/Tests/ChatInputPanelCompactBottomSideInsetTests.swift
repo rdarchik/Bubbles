@@ -4,7 +4,7 @@ import Display
 import ChatInputPanelNode
 
 // The chat's bottom panels, and the history navigation buttons that line up with their right edge, step 18pt in from
-// a rounded screen's corners, over the keyboard too (Bubbles: the composer keeps its width); screens without rounded corners (iPads, home-button
+// a rounded screen's corners when the bottom inset is small; screens without rounded corners (iPads, home-button
 // iPhones) keep them at the plain side inset. (ChatInputPanelNode has no test target of its own.)
 final class ChatInputPanelCompactBottomSideInsetTests: XCTestCase {
     func test_roundedCorners_smallBottomInset_stepsIn() {
@@ -12,9 +12,8 @@ final class ChatInputPanelCompactBottomSideInsetTests: XCTestCase {
         XCTAssertEqual(chatInputPanelCompactBottomSideInset(bottomInset: 32.0, deviceMetrics: .iPhone18Pro), 18.0)
     }
 
-    func test_roundedCorners_overTheKeyboard_keepsTheStep() {
-        XCTAssertEqual(chatInputPanelCompactBottomSideInset(bottomInset: 34.0, deviceMetrics: .iPhone18Pro), 18.0)
-        XCTAssertEqual(chatInputPanelCompactBottomSideInset(bottomInset: 336.0, deviceMetrics: .iPhone18Pro), 18.0)
+    func test_roundedCorners_homeIndicatorInset_none() {
+        XCTAssertEqual(chatInputPanelCompactBottomSideInset(bottomInset: 34.0, deviceMetrics: .iPhone18Pro), 0.0)
     }
 
     func test_iPad_none() {
@@ -39,6 +38,6 @@ final class ChatInputPanelCompactBottomSideInsetTests: XCTestCase {
 
     func test_bottomControls_roundedCorners_matchThePanels() {
         XCTAssertEqual(chatBottomControlsCompactSideInset(bottomInset: 21.0, deviceMetrics: .iPhone18Pro), 18.0)
-        XCTAssertEqual(chatBottomControlsCompactSideInset(bottomInset: 336.0, deviceMetrics: .iPhone18Pro), 18.0)
+        XCTAssertEqual(chatBottomControlsCompactSideInset(bottomInset: 34.0, deviceMetrics: .iPhone18Pro), 0.0)
     }
 }

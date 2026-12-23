@@ -30,11 +30,10 @@ public struct ChatInputPanelOverscrollIsland {
     }
 }
 
-/// The extra side inset of the chat's bottom panels on a screen with rounded corners, which
+/// The extra side inset of the chat's bottom panels with a small bottom inset on a screen with rounded corners, which
 /// they keep clear of. What lines up with the panels' edges (the history navigation buttons above them) takes it too.
 public func chatInputPanelCompactBottomSideInset(bottomInset: CGFloat, deviceMetrics: DeviceMetrics) -> CGFloat {
-    // Bubbles: over the keyboard too, so the composer keeps its width when the keyboard opens.
-    if deviceMetrics.screenCornerRadius > 0.0 {
+    if bottomInset <= 32.0 && deviceMetrics.screenCornerRadius > 0.0 {
         return 18.0
     } else {
         return 0.0
@@ -48,7 +47,7 @@ public func chatBottomControlsCompactSideInset(bottomInset: CGFloat, deviceMetri
     if case .tablet = deviceMetrics.type {
         return chatInputPanelCompactBottomSideInset(bottomInset: bottomInset, deviceMetrics: deviceMetrics)
     }
-    if bottomInset <= 32.0 || deviceMetrics.screenCornerRadius > 0.0 {
+    if bottomInset <= 32.0 {
         return 18.0
     } else {
         return 0.0

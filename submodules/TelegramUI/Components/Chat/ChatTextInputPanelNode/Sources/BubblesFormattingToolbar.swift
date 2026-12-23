@@ -4,6 +4,7 @@ import Display
 import TelegramPresentationData
 import GlassBackgroundComponent
 import ChatInputTextNode
+import ChatInputDictation
 import AccountContext
 
 /// Bubbles: a row of formatting buttons under the chat's text field while it is focused (Settings ▸ Bubbles ▸
@@ -75,7 +76,8 @@ final class BubblesFormattingToolbar: UIView {
         self.perform?(format)
     }
 
-    func update(theme: PresentationTheme, width: CGFloat) {
+    /// The glass and the buttons go to `width` on `transition`, as the text field above does with the keyboard.
+    func update(theme: PresentationTheme, width: CGFloat, transition: ContainedViewLayoutTransition) {
         if self.currentTheme !== theme {
             self.currentTheme = theme
             for button in self.buttons {
@@ -87,12 +89,15 @@ final class BubblesFormattingToolbar: UIView {
             button.isEnabled = self.allowsQuoteAndSpoiler || (format != .quote && format != .spoiler)
         }
         let size = CGSize(width: width, height: BubblesFormattingToolbar.height)
-        self.backgroundView.frame = CGRect(origin: CGPoint(), size: size)
-        self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, transition: .immediate)
+        transition.updateFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: size))
+        self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, transition: chatInputDictationComponentTransition(transition))
         let inset: CGFloat = 4.0
         let buttonWidth = floor((width - inset * 2.0) / CGFloat(self.buttons.count))
         for (index, button) in self.buttons.enumerated() {
-            button.frame = CGRect(x: inset + CGFloat(index) * buttonWidth, y: 0.0, width: buttonWidth, height: size.height)
+            // Only the position animates: a button centres its symbol in its new bounds at once.
+            let frame = CGRect(x: inset + CGFloat(index) * buttonWidth, y: 0.0, width: buttonWidth, height: size.height)
+            button.bounds = CGRect(origin: CGPoint(), size: frame.size)
+            transition.updatePosition(layer: button.layer, position: CGPoint(x: frame.midX, y: frame.midY))
         }
     }
 
@@ -129,27 +134,30 @@ extension ChatTextInputPanelNode {
     /// Bubbles: places the formatting bar under the text field (`contentFrame` is the panel's content without the
     /// bar) and returns the height it adds, or removes it and returns 0.
     func bubblesUpdateFormattingToolbar(contentFrame: CGRect, isVisible: Bool, theme: PresentationTheme, allowsQuoteAndSpoiler: Bool, transition: ContainedViewLayoutTransition) -> CGFloat {
+        let sideInset: CGFloat = 8.0
+        let width = max(0.0, contentFrame.width - sideInset * 2.0)
+        let frame = CGRect(x: contentFrame.minX + sideInset, y: contentFrame.maxY + BubblesFormattingToolbar.spacing, width: width, height: BubblesFormattingToolbar.height)
         guard isVisible else {
             if let toolbar = self.bubblesFormattingToolbar {
                 self.bubblesFormattingToolbar = nil
+                // It narrows with the text field as the keyboard closes, fading out.
+                toolbar.update(theme: theme, width: width, transition: transition)
+                transition.updateFrame(view: toolbar, frame: frame)
                 transition.updateAlpha(layer: toolbar.layer, alpha: 0.0, completion: { [weak toolbar] _ in
                     toolbar?.removeFromSuperview()
                 })
             }
             return 0.0
         }
-        let sideInset: CGFloat = 8.0
-        let width = max(0.0, contentFrame.width - sideInset * 2.0)
-        let frame = CGRect(x: contentFrame.minX + sideInset, y: contentFrame.maxY + BubblesFormattingToolbar.spacing, width: width, height: BubblesFormattingToolbar.height)
         if let toolbar = self.bubblesFormattingToolbar {
             toolbar.allowsQuoteAndSpoiler = allowsQuoteAndSpoiler
-            toolbar.update(theme: theme, width: width)
+            toolbar.update(theme: theme, width: width, transition: transition)
             transition.updateFrame(view: toolbar, frame: frame)
         } else {
             // A new bar appears where it belongs and fades in; it never flies in from a stale frame.
             let toolbar = BubblesFormattingToolbar(frame: frame)
             toolbar.allowsQuoteAndSpoiler = allowsQuoteAndSpoiler
-            toolbar.update(theme: theme, width: width)
+            toolbar.update(theme: theme, width: width, transition: .immediate)
             toolbar.perform = { [weak self] format in
                 self?.bubblesPerformFormat(format)
             }
