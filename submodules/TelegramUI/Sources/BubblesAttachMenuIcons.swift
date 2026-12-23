@@ -71,20 +71,60 @@ enum BubblesAttachMenuIcon {
 
     private static let canvas = CGRect(x: 0.0, y: 0.0, width: 100.0, height: 100.0)
 
-    /// The lens: a light metal ring around dark glass with two soft reflections.
+    /// The lens: a silver ring, a dark bezel and blue-black glass with a reflection above and one below, each going from
+    /// blue to a warm pink around the lens.
     private static func drawCamera(_ context: CGContext) {
-        self.fill(context, self.canvas, 0xe3e3df, 0xb4b4b0)
-        self.fillPath(context, self.circle(50.0, 50.0, 37.0), 0x26262a, 0x0a0a0c)
-        self.fillPath(context, self.circle(50.0, 50.0, 30.0), 0x10131f, 0x2b3a63)
-        self.fillPath(context, self.circle(50.0, 50.0, 20.0), 0x1d2a52, 0x070a16)
-        func glow(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat, _ color: UInt32, _ alpha: CGFloat) {
-            guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [UIColor(rgb: color).withAlphaComponent(alpha).cgColor, UIColor(rgb: color).withAlphaComponent(0.0).cgColor] as CFArray, locations: [0.0, 1.0]) else {
-                return
+        self.fill(context, self.canvas, 0xdcdcdc, 0xbababa)
+        self.fillPath(context, self.circle(50.0, 50.0, 37.5), 0x686868, 0x7c7c7c)
+        self.fillPath(context, self.circle(50.0, 50.0, 34.5), 0x08080c, 0x0c0c12)
+        self.fillPath(context, self.circle(50.0, 50.0, 33.0), 0x1c1c33, 0x24244a)
+        self.fillPath(context, self.circle(50.0, 50.0, 30.5), 0x17182b, 0x1e1f3d)
+
+        let glass: (CGFloat, CGFloat, CGFloat) = (17.0, 18.0, 32.0)
+        let warm: (CGFloat, CGFloat, CGFloat) = (122.0, 88.0, 98.0)
+        let violet: (CGFloat, CGFloat, CGFloat) = (178.0, 178.0, 240.0)
+        let light: (CGFloat, CGFloat, CGFloat) = (205.0, 230.0, 255.0)
+        let blue: (CGFloat, CGFloat, CGFloat) = (24.0, 96.0, 190.0)
+        // From one side of the reflection to the other.
+        let colors = [glass, warm, violet, light, light, (118.0, 176.0, 250.0), blue, glass]
+
+        /// A slice of a ring, coloured around the lens and fading towards its middle.
+        func reflection(angle: CGFloat, spread: CGFloat, inner: CGFloat, solid: CGFloat, outer: CGFloat) {
+            context.saveGState()
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            let steps = 90
+            for step in 0 ..< steps {
+                let position = CGFloat(step) / CGFloat(steps - 1) * CGFloat(colors.count - 1)
+                let index = min(colors.count - 2, Int(position))
+                let part = position - CGFloat(index)
+                func mix(_ from: CGFloat, _ to: CGFloat) -> CGFloat {
+                    return (from + (to - from) * part) / 255.0
+                }
+                let from = colors[index]
+                let to = colors[index + 1]
+                context.setFillColor(UIColor(red: mix(from.0, to.0), green: mix(from.1, to.1), blue: mix(from.2, to.2), alpha: 1.0).cgColor)
+                let start = angle - spread + spread * 2.0 * CGFloat(step) / CGFloat(steps)
+                context.move(to: CGPoint(x: 50.0, y: 50.0))
+                // Each slice runs under the next one, so that no seams show.
+                context.addArc(center: CGPoint(x: 50.0, y: 50.0), radius: outer, startAngle: start, endAngle: start + spread * 2.0 / CGFloat(steps) * (step == steps - 1 ? 1.0 : 2.0), clockwise: false)
+                context.closePath()
+                context.fillPath()
             }
-            context.drawRadialGradient(gradient, startCenter: CGPoint(x: x, y: y), startRadius: 0.0, endCenter: CGPoint(x: x, y: y), endRadius: radius, options: [])
+            context.setBlendMode(.destinationIn)
+            if let mask = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [UIColor(white: 0.0, alpha: 0.0).cgColor, UIColor(white: 0.0, alpha: 1.0).cgColor, UIColor(white: 0.0, alpha: 1.0).cgColor, UIColor(white: 0.0, alpha: 0.0).cgColor] as CFArray, locations: [inner / outer, solid / outer, 1.0 - 1.2 / outer, 1.0]) {
+                context.drawRadialGradient(mask, startCenter: CGPoint(x: 50.0, y: 50.0), startRadius: 0.0, endCenter: CGPoint(x: 50.0, y: 50.0), endRadius: outer, options: [.drawsAfterEndLocation])
+            }
+            context.endTransparencyLayer()
+            context.restoreGState()
         }
-        glow(50.0, 35.0, 13.0, 0xd6e6ff, 0.95)
-        glow(50.0, 66.0, 11.0, 0x7fa6ff, 0.75)
+        self.fillPath(context, self.circle(50.0, 50.0, 23.0), 0x131424, 0x131424)
+        reflection(angle: -.pi / 2.0, spread: 0.92, inner: 2.0, solid: 11.0, outer: 23.0)
+        reflection(angle: .pi / 2.0, spread: 0.98, inner: 6.5, solid: 17.0, outer: 21.0)
+        reflection(angle: .pi / 2.0, spread: 0.98, inner: 21.5, solid: 23.0, outer: 26.0)
+        // The brightest spot of the upper one.
+        if let glow = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [UIColor(rgb: 0xe6fbff).cgColor, UIColor(rgb: 0xe6fbff).withAlphaComponent(0.0).cgColor] as CFArray, locations: [0.0, 1.0]) {
+            context.drawRadialGradient(glow, startCenter: CGPoint(x: 50.0, y: 38.0), startRadius: 0.0, endCenter: CGPoint(x: 50.0, y: 38.0), endRadius: 7.5, options: [])
+        }
     }
 
     /// The Photos flower: eight overlapping petals on white.
