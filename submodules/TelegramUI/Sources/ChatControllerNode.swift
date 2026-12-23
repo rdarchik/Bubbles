@@ -543,7 +543,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
         // The pill's top is 48pt above the bar's bottom (the bar grows by `bubblesExtraHeight` to hold it).
         let pillTop = navigationBarBottom - 48.0
-        return pillTop + (titleView.bubblesPillHeight ?? 28.0) + 6.0
+        return pillTop + (titleView.bubblesPillHeight ?? 32.0) + 6.0
     }
     private var bubblesNavigationBarBottom: CGFloat?
 

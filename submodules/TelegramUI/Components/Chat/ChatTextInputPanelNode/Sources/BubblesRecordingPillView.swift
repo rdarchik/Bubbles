@@ -130,7 +130,7 @@ final class BubblesRecordingPillView: UIView {
         let timeFrame = CGRect(x: stopFrame.minX - 12.0 - ceil(timeSize.width), y: floor((size.height - timeSize.height) / 2.0), width: ceil(timeSize.width), height: ceil(timeSize.height))
         self.timeLabel.frame = timeFrame
 
-        let waveLeft: CGFloat = 20.0
+        let waveLeft: CGFloat = 24.0
         self.waveformView.frame = CGRect(x: waveLeft, y: 0.0, width: max(0.0, timeFrame.minX - 12.0 - waveLeft), height: size.height)
     }
 
@@ -202,7 +202,7 @@ private final class WaveformView: UIView {
         guard capacity > 0 else {
             return
         }
-        let maxHeight = size.height * 0.5
+        let maxHeight = size.height * 0.4
         let minHeight: CGFloat = self.barWidth
         let recent = Array(self.levels.suffix(capacity))
         // Before the first samples, the rest of the line is dots, as in Messages.

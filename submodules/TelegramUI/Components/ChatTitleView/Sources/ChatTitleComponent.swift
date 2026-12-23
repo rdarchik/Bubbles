@@ -824,6 +824,22 @@ public final class ChatNavigationBarTitleView: UIView, NavigationBarGlassPillTit
 }
 
 
+/// Bubbles: Messages' narrow chevron after the name.
+private let bubblesTitleChevronImage: UIImage? = {
+    let size = CGSize(width: 5.0, height: 13.0)
+    return UIGraphicsImageRenderer(size: size).image { _ in
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: 1.3, y: 1.3))
+        path.addLine(to: CGPoint(x: 3.7, y: 6.5))
+        path.addLine(to: CGPoint(x: 1.3, y: 11.7))
+        path.lineWidth = 2.4
+        path.lineCapStyle = .round
+        path.lineJoinStyle = .round
+        UIColor.white.setStroke()
+        path.stroke()
+    }.withRenderingMode(.alwaysTemplate)
+}()
+
 /// How far a tap on the chat title may drift (UIKit's own tap tolerance) before it is not a tap.
 private let chatTitleTapMovement: CGFloat = 10.0
 /// Bubbles: how long a touch holds the header before the status shows, and how long the status stays after it.
@@ -2060,10 +2076,10 @@ public final class ChatTitleComponent: Component {
             if case let .peer(peerView, customTitle, _, _, isScheduledMessages, _, _, _, _) = component.content, customTitle == nil, !isScheduledMessages, let user = peerView.peer as? TelegramUser, user.id != component.context.account.peerId {
                 nickBadgePeerId = user.id
             }
-            let nickBadgeHeight: CGFloat = component.bubblesChevron ? 16.0 : 18.0
+            let nickBadgeHeight: CGFloat = 18.0
             titleRightIconsWidth += BubblesNickBadges.reservedWidth(peerId: nickBadgePeerId, height: nickBadgeHeight, spacing: statusIconsSpacing)
-            let bubblesChevronSpacing: CGFloat = 4.0
-            let bubblesChevronImage: UIImage? = component.bubblesChevron ? UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11.0, weight: .bold))?.withRenderingMode(.alwaysTemplate) : nil
+            let bubblesChevronSpacing: CGFloat = 5.0
+            let bubblesChevronImage: UIImage? = component.bubblesChevron ? bubblesTitleChevronImage : nil
             if let bubblesChevronImage {
                 titleRightIconsWidth += bubblesChevronImage.size.width + bubblesChevronSpacing
             }
@@ -2073,7 +2089,7 @@ public final class ChatTitleComponent: Component {
             let titleSize = self.title.update(
                 transition: transition,
                 component: AnyComponent(AnimatedTextComponent(
-                    font: Font.semibold(component.bubblesChevron ? 15.0 : 17.0),
+                    font: Font.semibold(17.0),
                     color: component.theme.chat.inputPanel.panelControlColor,
                     items: titleSegments,
                     noDelay: false,
@@ -2143,9 +2159,9 @@ public final class ChatTitleComponent: Component {
             var containerOriginY = floorToScreenPixels((availableSize.height - containerSize.height) * 0.5)
             if component.bubblesChevron {
                 // The pill hangs from the avatar: it grows downwards.
-                let statusHeight: CGFloat = 38.0
-                containerOriginY = floorToScreenPixels((availableSize.height - statusHeight) * 0.5)
-                containerSize.height = showsStatus ? statusHeight : 28.0
+                let statusHeight: CGFloat = 42.0
+                containerOriginY = floorToScreenPixels((availableSize.height - 38.0) * 0.5)
+                containerSize.height = showsStatus ? statusHeight : 32.0
                 if isInflated {
                     containerSize.width = min(availableSize.width, containerSize.width + 16.0)
                     containerSize.height += 6.0
@@ -2283,7 +2299,7 @@ public final class ChatTitleComponent: Component {
                     self.contentContainer.addSubview(chevronView)
                 }
                 chevronView.image = bubblesChevronImage
-                chevronView.tintColor = component.theme.chat.inputPanel.panelControlColor.withMultipliedAlpha(0.5)
+                chevronView.tintColor = component.theme.chat.inputPanel.panelControlColor.withMultipliedAlpha(0.3)
                 let chevronFrame = CGRect(origin: CGPoint(x: nextRightIconX + bubblesChevronSpacing, y: floorToScreenPixels(titleFrame.midY - bubblesChevronImage.size.height * 0.5)), size: bubblesChevronImage.size)
                 transition.setFrame(view: chevronView, frame: chevronFrame)
             } else if let chevronView = self.bubblesChevronView {

@@ -3100,8 +3100,14 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let baseWidth = width - leftInset - leftMenuInset - rightInset - rightSlowModeInset
         let (accessoryButtonsWidth, textFieldHeight, isTextFieldOverflow) = self.calculateTextFieldMetrics(width: baseWidth, sendActionControlsWidth: sendActionButtonsSize.width, maxHeight: maxHeight, metrics: metrics, bottomInset: bottomInset, interfaceState: interfaceState)
         var panelHeight = self.panelHeight(textFieldHeight: textFieldHeight, metrics: metrics, bottomInset: bottomInset)
-        // Bubbles: a recorded voice message waits in a capsule as tall as the recording pill it came from (52).
-        let bubblesVoiceDraftExtra: CGFloat = (interfaceState.bubbleCorners.bubbleMode && interfaceState.interfaceState.mediaDraftState != nil) ? 12.0 : 0.0
+        // Bubbles: a recorded voice message waits in a capsule as tall as the recording pill it came from, Messages' 66.
+        // A recording that runs without a finger on it (locked) already takes that height, so the chat clears the pill and
+        // nothing moves when it stops. Not while the button is held: it must stay under the finger.
+        var bubblesHasVoiceCapsule = interfaceState.interfaceState.mediaDraftState != nil
+        if case let .audio(_, isLocked) = interfaceState.inputTextPanelState.mediaRecordingState, isLocked, interfaceState.voiceMessagesAvailable {
+            bubblesHasVoiceCapsule = true
+        }
+        let bubblesVoiceDraftExtra: CGFloat = (interfaceState.bubbleCorners.bubbleMode && bubblesHasVoiceCapsule) ? bubblesVoiceCapsuleHeight - 40.0 : 0.0
         panelHeight += bubblesVoiceDraftExtra
         if displayBotStartButton {
             panelHeight += 27.0
@@ -4214,7 +4220,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         sendActionButtonsFrame.origin.y -= floor(bubblesVoiceDraftExtra / 2.0)
         if bubblesVoiceDraftExtra > 0.0 {
             // As far from the capsule's right end as from its top and bottom, so it sits in the round end.
-            sendActionButtonsFrame.origin.x -= 6.0
+            sendActionButtonsFrame.origin.x -= 11.0
         }
         
         let sendActionsScale: CGFloat
@@ -4774,7 +4780,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             glassTint = .init(kind: .panel)
         }
         pill.update(recorder: recorder, showsStop: isLocked, isDark: interfaceState.theme.overallDarkAppearance, tintColor: glassTint)
-        let height = max(fieldFrame.height, 52.0)
+        let height = max(fieldFrame.height, bubblesVoiceCapsuleHeight)
         let rightX = fieldFrame.maxX
         pill.frame = CGRect(x: leftX, y: fieldFrame.maxY - height, width: rightX - leftX, height: height)
         self.glassBackgroundContainer.contentView.bringSubviewToFront(pill)
@@ -7758,6 +7764,9 @@ private func bubblesEffectiveRecordingMode(_ mode: ChatTextInputMediaRecordingBu
     }
     return mode
 }
+
+/// Bubbles: the capsule a voice message is recorded in and then waits in, as tall as Messages' own.
+private let bubblesVoiceCapsuleHeight: CGFloat = 66.0
 
 /// The left button over a recorded voice message: Messages' cross with bubbles, Telegram's bin without.
 private func bubblesVoiceDraftDiscardIcon(bubbleMode: Bool) -> UIImage? {
