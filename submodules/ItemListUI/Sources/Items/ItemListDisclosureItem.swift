@@ -71,6 +71,8 @@ public class ItemListDisclosureItem: ListViewItem, ItemListItem, ListItemCompone
     let minimumLabelSpacing: CGFloat?
     let noInsets: Bool
     let action: (() -> Void)?
+    /// Bubbles: a system menu the row opens instead of its action, as iOS' own pickers do.
+    let menu: (() -> UIMenu)?
     let clearHighlightAutomatically: Bool
     public let tag: ItemListItemTag?
     public let shimmeringIndex: Int?
@@ -99,6 +101,7 @@ public class ItemListDisclosureItem: ListViewItem, ItemListItem, ListItemCompone
         minimumLabelSpacing: CGFloat? = nil,
         noInsets: Bool = false,
         action: (() -> Void)?,
+        menu: (() -> UIMenu)? = nil,
         clearHighlightAutomatically: Bool = true,
         tag: ItemListItemTag? = nil,
         shimmeringIndex: Int? = nil
@@ -126,6 +129,7 @@ public class ItemListDisclosureItem: ListViewItem, ItemListItem, ListItemCompone
         self.minimumLabelSpacing = minimumLabelSpacing
         self.noInsets = noInsets
         self.action = action
+        self.menu = menu
         self.clearHighlightAutomatically = clearHighlightAutomatically
         self.tag = tag
         self.shimmeringIndex = shimmeringIndex
@@ -200,6 +204,14 @@ public class ItemListDisclosureItem: ListViewItem, ItemListItem, ListItemCompone
 private let badgeFont = Font.regular(15.0)
 private let boldBadgeFont = Font.semibold(14.0)
 
+/// Covers a row that opens a system menu; the menu comes out of the row's value, at its trailing end.
+private final class ItemListMenuButton: UIButton {
+    override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
+        let isRTL = self.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        return CGPoint(x: isRTL ? 16.0 : self.bounds.width - 16.0, y: self.bounds.midY)
+    }
+}
+
 public class ItemListDisclosureItemNode: ListViewItemNode, ItemListItemNode {
     private let backgroundNode: ASDisplayNode
     private let highlightNode: ASDisplayNode
@@ -222,6 +234,7 @@ public class ItemListDisclosureItemNode: ListViewItemNode, ItemListItemNode {
     var titleBadgeTextNode: TextNode?
     
     private let activateArea: AccessibilityAreaNode
+    private var menuButton: ItemListMenuButton?
     
     private var item: ItemListDisclosureItem?
     
@@ -583,6 +596,23 @@ public class ItemListDisclosureItemNode: ListViewItemNode, ItemListItemNode {
                     strongSelf.item = item
                     
                     strongSelf.activateArea.frame = CGRect(origin: CGPoint(x: params.leftInset, y: 0.0), size: CGSize(width: params.width - params.leftInset - params.rightInset, height: layout.contentSize.height))
+                    if let menu = item.menu, item.enabled {
+                        let menuButton: ItemListMenuButton
+                        if let current = strongSelf.menuButton {
+                            menuButton = current
+                        } else {
+                            menuButton = ItemListMenuButton(type: .custom)
+                            menuButton.showsMenuAsPrimaryAction = true
+                            menuButton.isAccessibilityElement = false
+                            strongSelf.menuButton = menuButton
+                            strongSelf.view.addSubview(menuButton)
+                        }
+                        menuButton.menu = menu()
+                        menuButton.frame = strongSelf.activateArea.frame
+                    } else if let menuButton = strongSelf.menuButton {
+                        strongSelf.menuButton = nil
+                        menuButton.removeFromSuperview()
+                    }
                     strongSelf.activateArea.accessibilityLabel = item.title
                     strongSelf.activateArea.accessibilityValue = item.label
                     if item.enabled {

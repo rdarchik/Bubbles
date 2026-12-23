@@ -106,3 +106,6 @@
 - Version 1.8.
 - A recorded voice message waits as in Messages: a cross to discard, a round Play, grey bars and "+ 0:10", which records more onto it; the trim handles stay on the bars, and the capsule is as tall as the recording pill (66 pt, Messages' height); the chat rises above it as soon as a recording is locked.
 - Hold the app icon: up to three chats, then New Message, as Messages does with people. Picked in Settings ▸ Bubbles ▸ Home Screen Contacts, the frequent contacts otherwise; locked and hidden chats never show. Symbols rather than photos: iOS drops pictures from other apps' quick actions.
+- The input bar is as wide with the keyboard open as without it.
+- Snapshot: the theme is picked in a Liquid Glass menu; Day and Night show Bubbles' own blue and grey bubbles; without a background only the messages are drawn; one time per message, in a column of its own beside its bubble.
+- Swiping the chat for the times: they end at the screen's edge, clear of wide incoming bubbles, each centred on its bubble.

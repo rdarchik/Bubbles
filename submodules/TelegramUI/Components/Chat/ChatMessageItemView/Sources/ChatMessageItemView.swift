@@ -771,7 +771,9 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
     }
     
     /// Bubbles: shows the message's time beside it, the list slid left by `offset` (0 hides it).
-    open func bubblesApplyTimeReveal(offset: CGFloat, transition: ContainedViewLayoutTransition) {
+    /// A message snapshot reveals it only as far as it needs the room (`isSnapshot`): at full strength then, and right at
+    /// the row's edge, less the offset.
+    open func bubblesApplyTimeReveal(offset: CGFloat, isSnapshot: Bool = false, transition: ContainedViewLayoutTransition) {
         guard let item = self.item else {
             return
         }
@@ -788,7 +790,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             clamped = -revealWidth - (1.0 - 1.0 / ((-clamped - revealWidth) * 0.35 / limit + 1.0)) * limit
         }
         clamped = min(0.0, clamped)
-        let progress = min(1.0, -clamped / revealWidth)
+        let progress = isSnapshot ? 1.0 : min(1.0, -clamped / revealWidth)
         let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
 
         if !incoming {
@@ -816,10 +818,17 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             self.bubblesTimeLabel = label
             self.addSubnode(label)
         }
-        let timeString = stringForMessageTimestamp(timestamp: item.message.timestamp, dateTimeFormat: item.presentationData.dateTimeFormat, withSeconds: UserDefaults.standard.bool(forKey: "bubbles.messageSeconds"))
-        label.attributedText = NSAttributedString(string: timeString, font: Font.regular(12.0), textColor: item.presentationData.theme.theme.list.itemSecondaryTextColor)
+        label.attributedText = self.bubblesTimeRevealText(item: item)
         let size = label.updateLayout(CGSize(width: 100.0, height: 20.0))
-        let x = self.bounds.width + 8.0 + (incoming ? clamped : 0.0)
+        var x = self.bounds.width + 8.0
+        if isSnapshot {
+            x += incoming ? clamped : 0.0
+        } else {
+            // Fully revealed, the time (with its checks) ends 10 pt before the screen's edge, clear of the widest
+            // incoming bubbles, which stay where they are.
+            let restingInset = max(8.0, revealWidth - 10.0 - self.bubblesTimeRevealContentWidth())
+            x = self.bounds.width + restingInset + (incoming ? clamped : 0.0)
+        }
         defer {
             // The label and checks were just drawn in the theme's colour: style them again.
             self.bubblesBareStyles[ObjectIdentifier(label)] = nil
@@ -828,7 +837,8 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             }
             self.bubblesRestyleBareText()
         }
-        let y = floorToScreenPixels((self.bounds.height - size.height) / 2.0)
+        // Beside the bubble's middle, not the row's: a name or a reply's original above it does not push the time up.
+        let y = floorToScreenPixels((self.bubblesContentFrame?.midY ?? self.bounds.height / 2.0) - size.height / 2.0)
         transition.updateFrame(node: label, frame: CGRect(origin: CGPoint(x: x, y: y), size: size))
         transition.updateAlpha(node: label, alpha: progress)
 
@@ -855,6 +865,29 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
             self.bubblesTimeChecks = nil
             checks.removeFromSupernode()
         }
+    }
+
+    private func bubblesTimeRevealText(item: ChatMessageItem) -> NSAttributedString {
+        let timeString = stringForMessageTimestamp(timestamp: item.message.timestamp, dateTimeFormat: item.presentationData.dateTimeFormat, withSeconds: UserDefaults.standard.bool(forKey: "bubbles.messageSeconds"))
+        return NSAttributedString(string: timeString, font: Font.regular(12.0), textColor: item.presentationData.theme.theme.list.itemSecondaryTextColor)
+    }
+
+    /// Bubbles: the bubble (or the sticker, the round video) in this view, without the name and the reply's original
+    /// above it and the labels under it.
+    public var bubblesContentFrame: CGRect?
+
+    /// Bubbles: how wide the time beside the message is, its checks included; 0 for a message that shows none.
+    public func bubblesTimeRevealContentWidth() -> CGFloat {
+        guard let item = self.item, !item.message.media.contains(where: { $0 is TelegramMediaAction }) else {
+            return 0.0
+        }
+        var width = ceil(self.bubblesTimeRevealText(item: item).size().width)
+        let incoming = item.content.effectivelyIncoming(item.context.account.peerId, associatedData: item.associatedData)
+        let checkCount = bubblesTimeRevealCheckCount(item: item, incoming: incoming)
+        if checkCount > 0, let image = bubblesTimeRevealChecksImage(count: checkCount, color: .white) {
+            width += 3.0 + image.size.width
+        }
+        return width
     }
 
     private var bubblesTimeChecks: ASImageNode?
@@ -888,6 +921,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
     /// Bubbles: Messages-style tapback over the top corner of `anchorFrame` (the bubble) — away from the tail side —
     /// or removes it when `reactions` is empty. Tapping it opens the reactions list.
     public func bubblesUpdateTapback(reactions: [MessageReaction], anchorFrame: CGRect, item: ChatMessageItem, animation: ListViewItemUpdateAnimation) {
+        self.bubblesContentFrame = anchorFrame
         let animated = animation.isAnimated
         if reactions.isEmpty {
             if let view = self.bubblesTapbackView {

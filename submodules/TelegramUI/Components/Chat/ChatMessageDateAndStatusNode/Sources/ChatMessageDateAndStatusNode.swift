@@ -207,6 +207,10 @@ func packReactionRows(_ itemSizes: [CGSize], width: CGFloat, topInset: CGFloat) 
     return (positions, CGSize(width: widestRow, height: totalHeight), currentRowWidth)
 }
 
+/// Bubbles: set (on the main thread) while a message snapshot lays its items out: messages carry no status line then,
+/// nor room for one (the snapshot shows the times beside the bubbles), and bubbles are cut out by a mask.
+public var bubblesIsLayingOutSnapshot = false
+
 public class ChatMessageDateAndStatusNode: ASDisplayNode {
     public struct TrailingReactionSettings {
         public var displayInline: Bool
@@ -1533,6 +1537,15 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
     public static func asyncLayout(_ node: ChatMessageDateAndStatusNode?) -> (_ arguments: Arguments) -> (CGFloat, (CGFloat) -> (CGSize, (ListViewItemUpdateAnimation) -> ChatMessageDateAndStatusNode)) {
         let currentLayout = node?.asyncLayout()
         return { arguments in
+            if bubblesIsLayingOutSnapshot && Thread.isMainThread {
+                let emptyNode = node ?? ChatMessageDateAndStatusNode()
+                return (0.0, { _ in
+                    return (CGSize(), { _ in
+                        emptyNode.isHidden = true
+                        return emptyNode
+                    })
+                })
+            }
             let resultNode: ChatMessageDateAndStatusNode
             let resultSuggestedWidthAndContinue: (CGFloat, (CGFloat) -> (CGSize, (ListViewItemUpdateAnimation) -> Void))
             if let node = node, let currentLayout = currentLayout {

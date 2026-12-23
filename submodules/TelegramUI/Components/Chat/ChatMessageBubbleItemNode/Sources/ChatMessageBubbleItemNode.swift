@@ -4461,6 +4461,11 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 bubblesTapbackAnchorFrame.size.width = bubblesTapbackPastNameX + 8.0 - bubblesTapbackAnchorFrame.minX
             }
         }
+        var bubblesContentFrame = bubblesReceiptBubbleFrame
+        if let bubbleNameAboveInset, !hideBackground {
+            bubblesContentFrame.origin.y += bubbleNameAboveInset
+            bubblesContentFrame.size.height -= bubbleNameAboveInset
+        }
         // The labels under the bubble go below its inline buttons and reaction buttons, not over them.
         var bubblesBelowBubbleFrame = bubblesReceiptBubbleFrame
         if let reactionButtonsSizeAndApply {
@@ -4484,6 +4489,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 }
                 selfReference.value?.bubblesUpdateReceipt(text: bubblesReceiptText, anchorFrame: receiptAnchor, item: item)
                 selfReference.value?.bubblesUpdateTapback(reactions: bubblesTapback, anchorFrame: bubblesTapbackAnchorFrame, item: item, animation: animation)
+                selfReference.value?.bubblesContentFrame = bubblesContentFrame
                 selfReference.value?.bubblesUpdateReply(preview: bubblesReply, anchorFrame: bubblesReceiptBubbleFrame, item: item, nameGap: bubblesReplyNameGap)
                 // The layout has just put the names back in the theme's colours.
                 selfReference.value?.bubblesRestyleBareText()
@@ -8942,6 +8948,11 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     private var backgroundMaskMode: Bool {
         let hasWallpaper = self.item?.presentationData.theme.wallpaper.hasWallpaper ?? false
         let isPreview = self.item?.presentationData.isPreview ?? false
+        if bubblesIsLayingOutSnapshot && Thread.isMainThread {
+            // Over a plain colour a gradient bubble is framed by an image of that colour: a snapshot without its
+            // background would show it as a rectangle.
+            return true
+        }
         return self.mainContextSourceNode.isExtractedToContextPreview || hasWallpaper || isPreview || !self.disablesComments
     }
     

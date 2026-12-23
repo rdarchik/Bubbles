@@ -6,6 +6,7 @@ import AsyncDisplayKit
 import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
+import TelegramUIPreferences
 import AccountContext
 import ItemListUI
 import PresentationDataUtils
@@ -82,13 +83,15 @@ final class BubblesMessageSnapshotRenderer {
         switch options.theme {
         case .chat:
             theme = self.chatPresentationData.theme
-            wallpaper = self.chatWallpaper
+            // Without its background the picture takes plain bubbles too: ones tinted by a wallpaper nobody sees look dirty.
+            wallpaper = options.showBackground ? self.chatWallpaper : .color(theme.overallDarkAppearance ? 0x000000 : 0xffffff)
         case .day:
-            theme = defaultPresentationTheme
-            wallpaper = defaultPresentationTheme.chat.defaultWallpaper
+            theme = bubblesSnapshotTheme(context: self.context, reference: .builtin(.day)) ?? defaultPresentationTheme
+            // Messages' plain page, as Bubbles' own chats, not Telegram's pattern.
+            wallpaper = .color(0xffffff)
         case .night:
-            theme = defaultDarkColorPresentationTheme
-            wallpaper = defaultDarkColorPresentationTheme.chat.defaultWallpaper
+            theme = bubblesSnapshotTheme(context: self.context, reference: .builtin(.night)) ?? defaultDarkColorPresentationTheme
+            wallpaper = .color(0x000000)
         }
         let presentationData = self.chatPresentationData
 
@@ -129,7 +132,9 @@ final class BubblesMessageSnapshotRenderer {
         var itemNodes: [ListViewItemNode] = []
         var y: CGFloat = padding
         bubblesSnapshotNamesInPrivateChats = options.showNames
+        bubblesIsLayingOutSnapshot = true
         defer {
+            bubblesIsLayingOutSnapshot = false
             bubblesSnapshotNamesInPrivateChats = false
         }
         for i in 0 ..< items.count {
@@ -174,7 +179,30 @@ final class BubblesMessageSnapshotRenderer {
             runIndex = runEnd + 1
         }
         
-        let size = CGSize(width: width, height: y + padding)
+        // The times stand in a column at the right edge, clear of the widest incoming bubble; one's own bubbles move
+        // left to make room. The picture is wider than a chat when the two need it.
+        var canvasWidth = width
+        var timeRevealOffset: CGFloat = 0.0
+        if options.showTime {
+            var timeWidth: CGFloat = 0.0
+            var incomingMaxX: CGFloat = 0.0
+            for i in 0 ..< itemNodes.count {
+                guard let itemNode = itemNodes[i] as? ChatMessageItemView else {
+                    continue
+                }
+                timeWidth = max(timeWidth, itemNode.bubblesTimeRevealContentWidth())
+                if let item = itemNode.item, item.content.effectivelyIncoming(self.context.account.peerId, associatedData: item.associatedData), let contentFrame = itemNode.bubblesContentFrame {
+                    incomingMaxX = max(incomingMaxX, contentFrame.maxX)
+                }
+            }
+            if timeWidth > 0.0 {
+                canvasWidth = max(width, ceil(incomingMaxX + 10.0 + timeWidth + 12.0))
+                // `bubblesApplyTimeReveal` puts the time 8 pt past the row's right edge, less the offset.
+                timeRevealOffset = (canvasWidth - 12.0 - timeWidth) - (width + 8.0)
+            }
+        }
+
+        let size = CGSize(width: canvasWidth, height: y + padding)
         let rootView = UIView(frame: CGRect(origin: CGPoint(x: -10000.0, y: 0.0), size: size))
         rootView.isUserInteractionEnabled = false
         rootView.backgroundColor = .clear
@@ -198,9 +226,15 @@ final class BubblesMessageSnapshotRenderer {
         if options.showTime {
             // Bubbles shows a message's time on a swipe left (Messages): the snapshot shows every one so.
             for itemNode in itemNodes {
-                (itemNode as? ChatMessageItemView)?.bubblesApplyTimeReveal(offset: -64.0, transition: .immediate)
+                (itemNode as? ChatMessageItemView)?.bubblesApplyTimeReveal(offset: timeRevealOffset, isSnapshot: true, transition: .immediate)
             }
         } else {
+            for itemNode in itemNodes {
+                (itemNode as? ChatMessageItemView)?.bubblesSetStatusLabelsHidden(true)
+            }
+        }
+        do {
+            // Contents that lay their time out some other way (stickers, round videos).
             func hideTimes(_ view: UIView) {
                 for subview in view.subviews {
                     if subview.asyncdisplaykit_node is ChatMessageDateAndStatusNode {
@@ -211,9 +245,6 @@ final class BubblesMessageSnapshotRenderer {
                 }
             }
             hideTimes(containerNode.view)
-            for itemNode in itemNodes {
-                (itemNode as? ChatMessageItemView)?.bubblesSetStatusLabelsHidden(true)
-            }
         }
 
         // Text and media draw asynchronously: give them a moment, as `DrawingMessageRenderer` does.
@@ -222,8 +253,13 @@ final class BubblesMessageSnapshotRenderer {
                 return
             }
             let _ = wallpaperNode
+            // Names and times take their colours from the wallpaper, which has loaded only now.
+            for itemNode in itemNodes {
+                (itemNode as? ChatMessageItemView)?.bubblesRestyleBareText()
+            }
             let format = UIGraphicsImageRendererFormat()
-            format.scale = 3.0
+            // The GPU draws nothing past 16384 pixels: a long conversation comes out at a lower scale instead.
+            format.scale = min(3.0, 16000.0 / max(size.width, size.height))
             format.opaque = options.showBackground
             let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
                 rootView.drawHierarchy(in: CGRect(origin: CGPoint(), size: size), afterScreenUpdates: true)
@@ -231,6 +267,12 @@ final class BubblesMessageSnapshotRenderer {
             completion(image)
         })
     }
+}
+
+/// Bubbles' look out of the box (blue bubbles and grey ones), by day or by night, whatever theme the chat has.
+private func bubblesSnapshotTheme(context: AccountContext, reference: PresentationThemeReference) -> PresentationTheme? {
+    let colors = PresentationThemeSettings.defaultSettings.themeSpecificAccentColors[reference.index]
+    return makePresentationTheme(mediaBox: context.sharedContext.accountManager.mediaBox, themeReference: reference, accentColor: colors?.color, bubbleColors: colors?.customBubbleColors ?? [], wallpaper: colors?.wallpaper, baseColor: colors?.baseColor)
 }
 
 /// The author an incoming message of a group shows an avatar for; nil in private chats and channels, and for one's
@@ -250,7 +292,7 @@ private func bubblesSnapshotAvatarAuthor(_ message: EngineMessage) -> EnginePeer
 // MARK: - Screen
 
 private final class BubblesSnapshotArguments {
-    let selectTheme: () -> Void
+    let setTheme: (BubblesSnapshotOptions.Theme) -> Void
     let toggleBackground: (Bool) -> Void
     let toggleTime: (Bool) -> Void
     let copy: () -> Void
@@ -259,8 +301,8 @@ private final class BubblesSnapshotArguments {
 
     let toggleNames: (Bool) -> Void
 
-    init(selectTheme: @escaping () -> Void, toggleBackground: @escaping (Bool) -> Void, toggleTime: @escaping (Bool) -> Void, toggleNames: @escaping (Bool) -> Void, copy: @escaping () -> Void, save: @escaping () -> Void, share: @escaping () -> Void) {
-        self.selectTheme = selectTheme
+    init(setTheme: @escaping (BubblesSnapshotOptions.Theme) -> Void, toggleBackground: @escaping (Bool) -> Void, toggleTime: @escaping (Bool) -> Void, toggleNames: @escaping (Bool) -> Void, copy: @escaping () -> Void, save: @escaping () -> Void, share: @escaping () -> Void) {
+        self.setTheme = setTheme
         self.toggleBackground = toggleBackground
         self.toggleTime = toggleTime
         self.toggleNames = toggleNames
@@ -278,9 +320,9 @@ private enum BubblesSnapshotSection: Int32 {
 
 private enum BubblesSnapshotEntry: ItemListNodeEntry {
     case previewHeader(String)
-    case preview(UIImage?, Int, Bool)
+    case preview(UIImage?, Int)
     case settingsHeader(String)
-    case theme(String, String)
+    case theme(String, BubblesSnapshotOptions.Theme, String)
     case background(String, Bool)
     case time(String, Bool)
     case names(String, Bool)
@@ -317,9 +359,9 @@ private enum BubblesSnapshotEntry: ItemListNodeEntry {
     static func ==(lhs: BubblesSnapshotEntry, rhs: BubblesSnapshotEntry) -> Bool {
         switch (lhs, rhs) {
         case let (.previewHeader(a), .previewHeader(b)): return a == b
-        case let (.preview(_, a, ta), .preview(_, b, tb)): return a == b && ta == tb
+        case let (.preview(_, a), .preview(_, b)): return a == b
         case let (.settingsHeader(a), .settingsHeader(b)): return a == b
-        case let (.theme(a, va), .theme(b, vb)): return a == b && va == vb
+        case let (.theme(a, va, la), .theme(b, vb, lb)): return a == b && va == vb && la == lb
         case let (.background(a, va), .background(b, vb)): return a == b && va == vb
         case let (.time(a, va), .time(b, vb)): return a == b && va == vb
         case let (.names(a, va), .names(b, vb)): return a == b && va == vb
@@ -339,11 +381,16 @@ private enum BubblesSnapshotEntry: ItemListNodeEntry {
         switch self {
         case let .previewHeader(text), let .settingsHeader(text):
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
-        case let .preview(image, _, isTransparent):
-            return BubblesSnapshotPreviewItem(theme: presentationData.theme, image: image, isTransparent: isTransparent, sectionId: self.section)
-        case let .theme(title, value):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: value, sectionId: self.section, style: .blocks, action: {
-                arguments.selectTheme()
+        case let .preview(image, _):
+            return BubblesSnapshotPreviewItem(theme: presentationData.theme, image: image, sectionId: self.section)
+        case let .theme(title, current, lang):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: bubblesSnapshotThemeName(current, lang: lang), sectionId: self.section, style: .blocks, disclosureStyle: .optionArrows, action: nil, menu: {
+                let themes: [(BubblesSnapshotOptions.Theme, String)] = [(.chat, "bubble.left.and.bubble.right"), (.day, "sun.max"), (.night, "moon")]
+                return UIMenu(children: themes.map { theme, symbol in
+                    return UIAction(title: bubblesSnapshotThemeName(theme, lang: lang), image: UIImage(systemName: symbol), state: theme == current ? .on : .off, handler: { _ in
+                        arguments.setTheme(theme)
+                    })
+                })
             })
         case let .background(title, value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: { value in
@@ -400,14 +447,13 @@ func bubblesMessageSnapshotController(context: AccountContext, messages: [Engine
     var currentImage: UIImage?
 
     var dismissImpl: (() -> Void)?
-    var selectThemeImpl: (() -> Void)?
     var copyImpl: (() -> Void)?
     var saveImpl: (() -> Void)?
     var shareImpl: (() -> Void)?
 
     let arguments = BubblesSnapshotArguments(
-        selectTheme: {
-            selectThemeImpl?()
+        setTheme: { value in
+            updateOptions { $0.theme = value }
         },
         toggleBackground: { value in
             updateOptions { $0.showBackground = value }
@@ -439,9 +485,9 @@ func bubblesMessageSnapshotController(context: AccountContext, messages: [Engine
         }), rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         var entries: [BubblesSnapshotEntry] = []
         entries.append(.previewHeader(bubblesSnapshotL(lang, "ПРЕВЬЮ", "ПРЕВ'Ю", "PREVIEW")))
-        entries.append(.preview(image.0, image.1, !options.showBackground))
+        entries.append(.preview(image.0, image.1))
         entries.append(.settingsHeader(bubblesSnapshotL(lang, "НАСТРОЙКИ", "НАЛАШТУВАННЯ", "SETTINGS")))
-        entries.append(.theme(bubblesSnapshotL(lang, "Тема", "Тема", "Theme"), bubblesSnapshotThemeName(options.theme, lang: lang)))
+        entries.append(.theme(bubblesSnapshotL(lang, "Тема", "Тема", "Theme"), options.theme, lang))
         entries.append(.background(bubblesSnapshotL(lang, "Показывать фон", "Показувати фон", "Show Background"), options.showBackground))
         entries.append(.time(bubblesSnapshotL(lang, "Показывать время", "Показувати час", "Show Time"), options.showTime))
         if isPrivateChat {
@@ -485,28 +531,6 @@ func bubblesMessageSnapshotController(context: AccountContext, messages: [Engine
     let toast: (String) -> Void = { [weak controller] text in
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         controller?.present(UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: 2.0, customUndoText: nil), elevatedLayout: false, action: { _ in return true }), in: .current)
-    }
-
-    selectThemeImpl = { [weak controller] in
-        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        let actionSheet = ActionSheetController(presentationData: presentationData)
-        let current = optionsState.with { $0.theme }
-        let themes: [BubblesSnapshotOptions.Theme] = [.chat, .day, .night]
-        actionSheet.setItemGroups([
-            ActionSheetItemGroup(items: themes.map { theme in
-                let title = bubblesSnapshotThemeName(theme, lang: lang) + (theme == current ? " ✓" : "")
-                return ActionSheetButtonItem(title: title, color: .accent, action: { [weak actionSheet] in
-                    actionSheet?.dismissAnimated()
-                    updateOptions { $0.theme = theme }
-                })
-            }),
-            ActionSheetItemGroup(items: [
-                ActionSheetButtonItem(title: presentationData.strings.Common_Cancel, color: .accent, font: .bold, action: { [weak actionSheet] in
-                    actionSheet?.dismissAnimated()
-                })
-            ])
-        ])
-        controller?.present(actionSheet, in: .window(.root))
     }
 
     copyImpl = {
@@ -566,13 +590,11 @@ func bubblesMessageSnapshotController(context: AccountContext, messages: [Engine
 private final class BubblesSnapshotPreviewItem: ListViewItem, ItemListItem {
     let theme: PresentationTheme
     let image: UIImage?
-    let isTransparent: Bool
     let sectionId: ItemListSectionId
 
-    init(theme: PresentationTheme, image: UIImage?, isTransparent: Bool, sectionId: ItemListSectionId) {
+    init(theme: PresentationTheme, image: UIImage?, sectionId: ItemListSectionId) {
         self.theme = theme
         self.image = image
-        self.isTransparent = isTransparent
         self.sectionId = sectionId
     }
 
@@ -666,7 +688,7 @@ private final class BubblesSnapshotPreviewItemNode: ListViewItemNode {
                 self.maskNode.frame = CGRect(origin: CGPoint(), size: contentSize).inset(by: UIEdgeInsets(top: 0.0, left: params.leftInset, bottom: 0.0, right: params.rightInset))
 
                 self.imageNode.image = item.image
-                self.imageNode.backgroundColor = item.isTransparent ? item.theme.list.plainBackgroundColor : .clear
+                self.imageNode.backgroundColor = .clear
                 self.imageNode.frame = CGRect(origin: CGPoint(x: floor((params.width - imageSize.width) / 2.0), y: inset), size: imageSize)
 
                 self.activityIndicator.color = item.theme.list.itemSecondaryTextColor

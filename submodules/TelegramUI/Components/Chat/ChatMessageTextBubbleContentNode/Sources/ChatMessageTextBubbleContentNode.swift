@@ -343,6 +343,9 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     // Without bubbles the time is in the author header.
                     displayStatus = false
                 }
+                if bubblesIsLayingOutSnapshot && Thread.isMainThread {
+                    displayStatus = false
+                }
                 // Bubbles: as in Messages, a plain message carries no time (a swipe left shows it, and the last
                 // outgoing one says Delivered/Read under it). Anything else the status line shows keeps it: sending
                 // or failed, edits without bubbles (in a bubble "Edited" goes under it), views, replies, paid stars, saved tags (reactions are a tapback), a pin, an effect, a timer.
