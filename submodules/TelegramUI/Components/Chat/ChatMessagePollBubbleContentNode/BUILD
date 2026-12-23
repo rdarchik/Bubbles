@@ -20,6 +20,7 @@ swift_library(
         "//submodules/AccountContext",
         "//submodules/AvatarNode",
         "//submodules/TelegramPresentationData",
+        "//submodules/TelegramUIPreferences",
         "//submodules/ChatMessageBackground",
         "//submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode",
         "//submodules/TelegramUI/Components/Chat/ChatMessageBubbleContentNode",

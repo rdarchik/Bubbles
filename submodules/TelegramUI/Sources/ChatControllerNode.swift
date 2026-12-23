@@ -4423,6 +4423,17 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             let updateInputTextState = self.chatPresentationInterfaceState.interfaceState.effectiveInputState != chatPresentationInterfaceState.interfaceState.effectiveInputState
             self.chatPresentationInterfaceState = chatPresentationInterfaceState
             if historyScrollHoldUpdated {
+                if chatPresentationInterfaceState.focusedPollAddOptionMessageId == nil {
+                    // Bubbles: the focus scrolled the last poll a little off the bottom, and its field has closed since.
+                    Queue.mainQueue().after(0.35) { [weak self] in
+                        guard let self, self.chatPresentationInterfaceState.focusedPollAddOptionMessageId == nil else {
+                            return
+                        }
+                        if case let .known(offset) = self.historyNode.visibleContentOffset(), abs(offset) > 1.0, abs(offset) < 150.0 {
+                            self.historyNode.scrollToEndOfHistory()
+                        }
+                    }
+                }
                 self.controller?.historyScrollIsHeldUpdated?()
             }
             self.updateNavigationBarPassthroughTouches()
