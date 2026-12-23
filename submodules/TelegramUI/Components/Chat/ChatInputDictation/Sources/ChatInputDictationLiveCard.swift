@@ -633,11 +633,11 @@ public final class ChatInputDictationLiveCard: UIView {
 
         let oneLineHeight = self.text?.lineHeight ?? lineStep
         let contentHeight = max(oneLineHeight, self.isTextEmpty ? oneLineHeight : (self.text?.height(forWidth: textWidth) ?? oneLineHeight))
-        // One line is as tall as the field under it (over a voice draft, its send button in it), with its corners.
+        // One line is as tall as its send button with the same inset above and below it.
         var minHeight = ChatInputDictationLiveCard.minHeight
         var maxCornerRadius = ChatInputDictationLiveCard.maxCornerRadius
-        if self.sendColumnFrame != nil {
-            minHeight = max(minHeight, inputFieldFrame.height)
+        if let sendColumnFrame = self.sendColumnFrame {
+            minHeight = max(minHeight, sendColumnFrame.height + max(0.0, inputFieldFrame.maxY - sendColumnFrame.maxY) * 2.0)
             maxCornerRadius = floor(minHeight * 0.5)
         }
         self.maxCornerRadius = maxCornerRadius
@@ -1884,7 +1884,9 @@ final class ChatInputDictationLiveTextSendButton: UIView {
             self.isShown = isShown
             if isShown {
                 // Back (its text was gone for a moment): the glyph with it.
-                if self.iconView.alpha < 1.0 && self.iconView.layer.animationKeys()?.isEmpty ?? true {
+                // Also while it is still fading out: otherwise the button would stay without its glyph.
+                if self.iconView.alpha < 1.0 {
+                    self.iconView.layer.removeAnimation(forKey: "opacity")
                     self.iconView.alpha = 1.0
                     self.iconView.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
                 }

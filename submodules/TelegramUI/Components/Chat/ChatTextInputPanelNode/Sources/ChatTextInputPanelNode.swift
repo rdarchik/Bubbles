@@ -271,6 +271,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     public var audioRecordingInfoContainerNode: ASDisplayNode?
     public var audioRecordingDotView: UIImageView?
     private var audioRecordingRemoveAnimationState: AudioRecordingRemoveAnimationState?
+    /// Bubbles: the bin playing in the attachment button; the button shrinks from the cross (48) to "+" (40) meanwhile.
+    private weak var bubblesBinView: UIView?
     /// A long press on the greyed mic in a chat that doesn't accept voice messages asked for a recording: it is pinned
     /// as soon as its recorder is up, also when the finger has already lifted (the user, 2026-11-26).
     private var locksRecordingOnStart = false
@@ -3218,6 +3220,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             if let dotAnimationView = dotAnimation.view as? LottieComponent.View {
                 self.attachmentButtonBackground.contentView.addSubview(dotAnimationView)
                 dotAnimationView.frame = dotAnimationSize.centered(in: self.attachmentButtonBackground.contentView.bounds)
+                self.bubblesBinView = dotAnimationView
                 
                 self.attachmentButtonIcon.isHidden = true
                 dotAnimationView.playOnce(completion: { [weak self, weak dotAnimationView] in
@@ -3483,7 +3486,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                         self.attachmentButtonBackground.contentView.addSubview(dotAnimationView)
                         dotAnimationView.frame = dotAnimationSize.centered(in: sourceFrame)
                         
-                        transition.updatePosition(layer: dotAnimationView.layer, position: self.attachmentButtonBackground.contentView.bounds.center)
+                        // It flies to the button's middle once the button is laid out, below.
+                        self.bubblesBinView = dotAnimationView
                         
                         self.attachmentButtonIcon.isHidden = true
                         dotAnimationView.playOnce(completion: { [weak self, weak dotAnimationView] in
@@ -3787,7 +3791,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         // send button at its trailing end) moves on that curve, and would be cut off by a shape lagging behind.
         let textInputContainerBackgroundTransition = chatInputDictationComponentTransition(transition)
         let isTextInputGlassInteractive = !(isAgentLayout && self.isAgentMenuActive)
-        self.textInputContainerBackgroundView.update(size: textInputContainerBackgroundFrame.size, cornerRadius: (isAgentLayout && !isAgentCollapsed) ? 20.0 : (bubblesVoiceDraftExtra > 0.0 ? floor(textInputContainerBackgroundFrame.height * 0.5) : floor(minimalInputHeight * 0.5)), isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: isTextInputGlassInteractive, transition: textInputContainerBackgroundTransition)
+        self.textInputContainerBackgroundView.update(size: textInputContainerBackgroundFrame.size, cornerRadius: (isAgentLayout && !isAgentCollapsed) ? 20.0 : (bubblesVoiceDraftExtra > 0.0 ? floor(min(textInputContainerBackgroundFrame.height, bubblesVoiceCapsuleHeight) * 0.5) : floor(minimalInputHeight * 0.5)), isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: isTextInputGlassInteractive, transition: textInputContainerBackgroundTransition)
         if isTextInputGlassInteractive != self.isTextInputGlassInteractive {
             self.isTextInputGlassInteractive = isTextInputGlassInteractive
             // UIKit's stretch (`_UIFlexInteraction`) follows neither change of the effect on an effect view: it stays
@@ -4328,6 +4332,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         transition.updateFrame(layer: self.attachmentButton.layer, frame: CGRect(origin: CGPoint(x: 0.0, y: attachmentButtonFrame.height - attachmentSide), size: CGSize(width: attachmentSide, height: attachmentSide)))
         transition.updateFrame(node: self.attachmentButtonDisabledNode, frame: CGRect(origin: CGPoint(x: attachmentButtonFrame.minX, y: attachmentButtonFrame.maxY - attachmentSide), size: CGSize(width: attachmentSide, height: attachmentSide)))
 
+        if let binView = self.bubblesBinView {
+            transition.updatePosition(layer: binView.layer, position: CGPoint(x: attachmentSide * 0.5, y: attachmentButtonFrame.height - attachmentSide * 0.5))
+        }
         if let _ = self.attachmentButtonIcon.image {
             transition.updateFrame(view: self.attachmentButtonIcon, frame: CGRect(origin: CGPoint(x: 0.0, y: attachmentButtonFrame.height - attachmentSide), size: CGSize(width: attachmentSide, height: attachmentSide)))
         }

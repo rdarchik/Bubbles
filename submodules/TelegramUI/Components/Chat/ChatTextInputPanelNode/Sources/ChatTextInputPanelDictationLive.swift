@@ -2029,7 +2029,8 @@ extension ChatTextInputPanelDictation {
         if sendSize.width < 20.0 || sendSize.height < 20.0 {
             sendSize = CGSize(width: 40.0, height: 34.0)
         }
-        let sendInset = max(0.0, floor((inputFieldFrame.height - sendSize.height) * 0.5))
+        // Bubbles: a field of one line (40), however tall the voice draft's capsule and the reply in it make the input field.
+        let sendInset = max(0.0, floor((min(inputFieldFrame.height, 40.0) - sendSize.height) * 0.5))
         let sendColumnFrame = CGRect(x: inputFieldFrame.maxX - sendInset - sendSize.width, y: inputFieldFrame.maxY - sendInset - sendSize.height, width: sendSize.width, height: sendSize.height)
         // Its text is laid out at most as wide as the input field's over the voice draft, so that it reads there as it does
         // here. While the voice is heard the field is short of the blob, with its send button in its corner, so its lines
