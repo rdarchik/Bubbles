@@ -3,6 +3,15 @@ main = "worker.js"
 compatibility_date = "2026-01-01"
 workers_dev = true
 
+# Which subscriptions have Bubbles open right now (worker.js, Presence).
+[[durable_objects.bindings]]
+name = "PRESENCE"
+class_name = "Presence"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Presence"]
+
 # No logs: the relay keeps nothing about the pushes it passes on.
 [observability]
 enabled = false

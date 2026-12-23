@@ -11,7 +11,10 @@ Telegram ──Web Push (encrypted)──▶ your Cloudflare Worker ──▶ Ba
   so a user only installs Bark and pastes its key. Settings ▸ Advanced ▸ Relay takes a relay of one's own, deployed
   from this folder to one's own free Cloudflare account (the steps below), for anyone who wants no one else's server
   in the path.
-- It stores nothing and writes no logs (`[observability] enabled = false`). Everything it needs (this device's
+- While Bubbles is open it shows messages itself, so Bark stays quiet: the app tells the relay every 45 seconds that it
+  is open, and at once when it goes to the background. If it dies while open, notifications come back within 75 seconds.
+- It keeps nothing about messages and writes no logs (`[observability] enabled = false`). The one thing it stores is the
+  time until which Bubbles counts as open, under a hash of the address, erased within 75 seconds of the last change. Everything it needs (this device's
   subscription keys and the Bark key) is in the address Telegram calls, which only Telegram and your phone know.
 - With Bark's **encryption key** set, Bark's server also sees only ciphertext: only the phone can read the text.
 
@@ -33,7 +36,8 @@ Telegram ──Web Push (encrypted)──▶ your Cloudflare Worker ──▶ Ba
    Advanced, your relay's address and the encryption key. Then **Turn On Notifications**. **Send Test to Bark** checks
    Bark alone.
 
-Cloudflare's free plan allows 100,000 requests a day; one message is one request.
+Cloudflare's free plan allows 100,000 requests a day; one message is one request to the worker and one to its
+Durable Object, and an open Bubbles makes 80 an hour.
 
 ## Check locally
 

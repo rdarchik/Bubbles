@@ -1,14 +1,19 @@
 // Bubbles push relay: a Cloudflare Worker that runs on the user's own Cloudflare account.
 //
 // Telegram holds no Apple push key for Bubbles, so Bubbles subscribes to Telegram Web Push with this worker as the
-// endpoint. The endpoint's path carries everything the worker needs, so it stores nothing:
+// endpoint. The endpoint's path carries everything the worker needs, so it stores nothing about a push:
 //   private key d (32) | public key (65) | auth secret (16) | Bark key length (1) | Bark key | Bark AES key (32, optional)
 // For each push the worker decrypts Telegram's payload (RFC 8291), builds the title and text and hands them to the
 // Bark app. With a Bark AES key the notification is encrypted for Bark's servers too: only the phone can read it.
-// Nothing is logged, kept or counted; no third-party service but Bark is called.
+// Nothing is logged or counted; no third-party service but Bark is called.
+//
+// While Bubbles is open it shows messages itself, so it says so here (POST /s/<the same path>, {"open": bool, "at": ms})
+// and its pushes are dropped. That is the one thing kept: a time under a hash of the path, erased soon after it passes.
 
 const BARK_PUSH = 'https://api.day.app/push';
 const encoder = new TextEncoder();
+// Bubbles repeats "open" every 45 seconds; if it dies without saying "closed", pushes come back after this.
+const OPEN_MS = 75 * 1000;
 
 // Sync pushes (reads, deletions, revoked sessions) are not notifications.
 const SILENT = /^(READ_|MESSAGE_DELETED|MESSAGE_MUTED|SESSION_REVOKE|GEO_LIVE_PENDING|AUTH_)/;
@@ -38,19 +43,23 @@ const MEDIA = {
 };
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
+    if (request.method === 'POST' && url.pathname.startsWith('/s/')) {
+      return setPresence(request, env, url.pathname.slice(3));
+    }
     if (request.method !== 'POST' || !url.pathname.startsWith('/p/')) {
       return new Response('Bubbles push relay\n');
     }
     try {
-      const route = parseRoute(url.pathname.slice(3));
+      const token = url.pathname.slice(3);
+      const route = parseRoute(token);
       const language = MEDIA[url.searchParams.get('l')] ? url.searchParams.get('l') : 'en';
       const body = new Uint8Array(await request.arrayBuffer());
       const encoding = (request.headers.get('content-encoding') || 'aes128gcm').toLowerCase();
       const plain = encoding === 'aesgcm' ? await decryptAesgcm(body, request.headers, route) : await decryptAes128gcm(body, route);
       const notification = describe(JSON.parse(new TextDecoder().decode(plain)), MEDIA[language]);
-      if (notification) {
+      if (notification && !(await isOpen(env, token))) {
         await sendToBark(route, notification);
       }
     } catch {
@@ -60,6 +69,60 @@ export default {
     return new Response(null, { status: 201 });
   },
 };
+
+// Whether one device has Bubbles open: a Durable Object per subscription, so that Telegram's push, which arrives in
+// another data centre than the phone's requests, sees the change at once.
+export class Presence {
+  constructor(state) {
+    this.storage = state.storage;
+  }
+
+  async fetch(request) {
+    const saved = await this.storage.get('presence');
+    if (request.method !== 'POST') {
+      return Response.json({ open: saved !== undefined && saved.until > Date.now() });
+    }
+    const { open, at } = await request.json();
+    // Requests can overtake each other: an "open" sent before "closed" must not win over it.
+    if (saved === undefined || at >= saved.at) {
+      await this.storage.put('presence', { until: open ? Date.now() + OPEN_MS : 0, at });
+      await this.storage.setAlarm(Date.now() + OPEN_MS);
+    }
+    return Response.json({});
+  }
+
+  async alarm() {
+    await this.storage.deleteAll();
+  }
+}
+
+async function presence(env, token) {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(token)));
+  return env.PRESENCE.get(env.PRESENCE.idFromName(base64urlEncode(digest)));
+}
+
+async function setPresence(request, env, token) {
+  try {
+    parseRoute(token);
+    const { open, at } = await request.json();
+    if (typeof open !== 'boolean' || !Number.isFinite(at)) {
+      return new Response(null, { status: 400 });
+    }
+    await (await presence(env, token)).fetch('https://presence/', { method: 'POST', body: JSON.stringify({ open, at }) });
+    return new Response(null, { status: 204 });
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+}
+
+// When in doubt the notification is sent: an extra one is better than a lost one.
+async function isOpen(env, token) {
+  try {
+    return (await (await (await presence(env, token)).fetch('https://presence/')).json()).open === true;
+  } catch {
+    return false;
+  }
+}
 
 // Title, text and the chat link of a push, or null for one that shows nothing.
 export function describe(data, media) {

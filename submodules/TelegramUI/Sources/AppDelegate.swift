@@ -2185,6 +2185,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         self.isActiveValue = false
         self.isActivePromise.set(false)
         self.chatReadHold.didEnterBackground()
+        // Sent within the background task begun below.
+        BubblesPushRelay.setAppIsOpen(false)
         
         final class TaskIdHolder {
             var taskId: UIBackgroundTaskIdentifier?
@@ -2248,6 +2250,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         self.resetBadge()
         
         self.maybeCheckForUpdates()
+
+        BubblesPushRelay.setAppIsOpen(true)
 
         // Bubbles: keeps the Web Push subscription of the notification relay registered (at most twice a day).
         let _ = (self.context.get()

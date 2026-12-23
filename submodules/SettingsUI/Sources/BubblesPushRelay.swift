@@ -139,19 +139,24 @@ public enum BubblesPushRelay {
         return data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    /// The Web Push subscription JSON Telegram is given. Its endpoint's path is the relay's route (worker.js).
+    /// The relay's route (worker.js): everything it needs to open a push and pass it to Bark.
+    private static func route(_ configuration: Configuration) -> String {
+        let bark = Data(configuration.barkKey.utf8)
+        var route = subscriptionKeys()
+        route.append(UInt8(bark.count))
+        route.append(bark)
+        route.append(Data(configuration.encryptionKey.utf8))
+        return base64url(route)
+    }
+
+    /// The Web Push subscription JSON Telegram is given. Its endpoint's path is the relay's route.
     private static func subscription(_ configuration: Configuration, languageCode: String) -> String? {
         guard let base = normalizedRelayURL(configuration.effectiveRelayURL) else {
             return nil
         }
         let keys = subscriptionKeys()
-        let bark = Data(configuration.barkKey.utf8)
-        var route = keys
-        route.append(UInt8(bark.count))
-        route.append(bark)
-        route.append(Data(configuration.encryptionKey.utf8))
         let language = languageCode.hasPrefix("ru") ? "ru" : (languageCode.hasPrefix("uk") ? "uk" : "en")
-        let endpoint = base + "/p/" + base64url(route) + "?l=" + language
+        let endpoint = base + "/p/" + route(configuration) + "?l=" + language
         let json: [String: Any] = ["endpoint": endpoint, "keys": ["p256dh": base64url(keys.subdata(in: 32 ..< 97)), "auth": base64url(keys.subdata(in: 97 ..< 113))]]
         guard let data = try? JSONSerialization.data(withJSONObject: json, options: [.sortedKeys, .withoutEscapingSlashes]) else {
             return nil
@@ -186,6 +191,9 @@ public enum BubblesPushRelay {
         value.registeredAt = current == nil ? nil : Date().timeIntervalSince1970
         self.stored = value
         NotificationCenter.default.post(name: didChangeNotification, object: nil)
+        if presenceTimer != nil {
+            sendPresence(isOpen: true)
+        }
 
         let _ = (engines(context: context)
         |> mapToSignal { engines -> Signal<String?, NoError> in
@@ -222,6 +230,37 @@ public enum BubblesPushRelay {
         |> deliverOnMainQueue).startStandalone(next: { error in
             completion(error)
         })
+    }
+
+    private static var presenceTimer: Foundation.Timer?
+
+    /// While Bubbles is open it shows messages itself, so the relay is told to keep Bark quiet. The relay forgets this
+    /// after 75 seconds (worker.js, OPEN_MS), so it is repeated, and notifications come back even if the app dies open.
+    /// Main thread only.
+    public static func setAppIsOpen(_ isOpen: Bool) {
+        presenceTimer?.invalidate()
+        presenceTimer = nil
+        if isOpen {
+            let timer = Foundation.Timer(timeInterval: 45.0, repeats: true, block: { _ in
+                sendPresence(isOpen: true)
+            })
+            RunLoop.main.add(timer, forMode: .common)
+            presenceTimer = timer
+        }
+        sendPresence(isOpen: isOpen)
+    }
+
+    private static func sendPresence(isOpen: Bool) {
+        guard let configuration = self.configuration, configuration.isComplete, let base = normalizedRelayURL(configuration.effectiveRelayURL), let url = URL(string: base + "/s/" + route(configuration)) else {
+            return
+        }
+        // The time puts requests that overtake each other back in order.
+        let body: [String: Any] = ["open": isOpen, "at": Int64(Date().timeIntervalSince1970 * 1000.0)]
+        var request = URLRequest(url: url, timeoutInterval: 10.0)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        URLSession.shared.dataTask(with: request).resume()
     }
 
     /// Registers the subscription again at most every 12 hours, so a dropped one comes back.

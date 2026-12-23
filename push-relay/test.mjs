@@ -1,6 +1,6 @@
 // Local check of the relay: a push encrypted as Telegram does (RFC 8291, aes128gcm) goes in, the Bark request
 // comes out (fetch is replaced, nothing leaves the machine). Run: node test.mjs
-import worker, { base64urlEncode } from './worker.js';
+import worker, { Presence, base64urlEncode } from './worker.js';
 import assert from 'node:assert';
 
 const subtle = crypto.subtle;
@@ -33,11 +33,22 @@ async function encryptPush(plain) {
 const sent = [];
 globalThis.fetch = async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return new Response('{}'); };
 
-async function push(payload, aesKey) {
+// Cloudflare's Durable Objects, in memory.
+const objects = new Map();
+const env = { PRESENCE: { idFromName: (name) => name, get(id) {
+  if (!objects.has(id)) {
+    const values = new Map();
+    const storage = { get: async (k) => values.get(k), put: async (k, v) => void values.set(k, v), setAlarm: async () => {}, deleteAll: async () => values.clear() };
+    objects.set(id, new Presence({ storage }));
+  }
+  return { fetch: (url, init) => objects.get(id).fetch(new Request(url, init)) };
+} } };
+
+async function push(payload, aesKey, pushEnv = env) {
   const bark = enc.encode('TestBarkKey123');
   const route = concat(deviceD, devicePublic, auth, new Uint8Array([bark.length]), bark, aesKey || new Uint8Array());
   const request = new Request('https://relay.example/p/' + base64urlEncode(route) + '?l=ru', { method: 'POST', body: await encryptPush(JSON.stringify(payload)) });
-  const response = await worker.fetch(request);
+  const response = await worker.fetch(request, pushEnv);
   assert.equal(response.status, 201);
 }
 
@@ -59,4 +70,26 @@ assert.equal(sealed.title, undefined);
 assert.equal(sealed.body, undefined);
 const opened = await subtle.decrypt({ name: 'AES-GCM', iv: enc.encode(sealed.iv) }, await subtle.importKey('raw', aesKey, 'AES-GCM', false, ['decrypt']), Uint8Array.from(atob(sealed.ciphertext), c => c.charCodeAt(0)));
 assert.equal(JSON.parse(new TextDecoder().decode(opened)).body, 'секрет');
+
+// While Bubbles is open nothing goes to Bark; closed, or silent for too long, it does again.
+const testBark = enc.encode('TestBarkKey123');
+const token = base64urlEncode(concat(deviceD, devicePublic, auth, new Uint8Array([testBark.length]), testBark));
+const presence = async (body, path = token) => (await worker.fetch(new Request('https://relay.example/s/' + path, { method: 'POST', body: JSON.stringify(body) }), env)).status;
+const arrives = async (pushEnv) => { const before = sent.length; await push({ loc_key: 'MESSAGE_TEXT', loc_args: ['Тимофей', 'ау'], custom: { from_id: '42', msg_id: '11' } }, undefined, pushEnv); return sent.length > before; };
+const now = Date.now();
+assert.equal(await presence({ open: true, at: now }), 204);
+assert.equal(await arrives(), false);
+assert.equal(await presence({ open: false, at: now + 2 }), 204);
+assert.equal(await arrives(), true);
+await presence({ open: true, at: now + 1 }); // overtaken by "closed"
+assert.equal(await arrives(), true);
+await presence({ open: true, at: now + 3 });
+assert.equal(await arrives(), false);
+const realNow = Date.now;
+Date.now = () => realNow() + 76 * 1000;
+assert.equal(await arrives(), true);
+Date.now = realNow;
+assert.equal(await arrives({}), true); // presence unavailable: better an extra notification
+assert.equal(await presence({ open: 'yes', at: now }), 400);
+assert.equal(await presence({ open: true, at: now }, 'abc'), 400);
 console.log('relay ok:', sent.map(s => s.body.title || '(encrypted)').join(', '));
