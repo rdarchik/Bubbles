@@ -21,6 +21,7 @@ swift_library(
         "//submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode",
         "//submodules/AnimatedAvatarSetNode",
         "//submodules/AvatarNode",
+        "//submodules/TelegramUIPreferences",
     ],
     visibility = [
         "//visibility:public",

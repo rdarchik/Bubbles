@@ -229,6 +229,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     var bubblesIsTyping = false
     var bubblesTypingActivity: BubblesTypingBubbleView.Activity = .typing
     private var bubblesTypingView: BubblesTypingBubbleView?
+    /// Who types, in a group: their avatars stand left of the bubble.
+    private var bubblesTypingPeers: [EnginePeer] = []
+    private var bubblesTypingAvatarsView: BubblesTypingAvatarsView?
     /// Where the typing bubble sits when the history is scrolled to the bottom (its anchor: bottom-left corner).
     private var bubblesTypingRestPosition: CGPoint?
     private func bubblesBindSpringyScroll() {
@@ -344,14 +347,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
 
     /// The bubble leaves as soon as typing stops: the message it announced arrives at that moment, in its place, and a
     /// bubble that lingered sat over it.
-    func bubblesSetTyping(_ activity: BubblesTypingBubbleView.Activity?) {
-        self.bubblesApplyTyping(activity)
-    }
-
-    private func bubblesApplyTyping(_ activity: BubblesTypingBubbleView.Activity?) {
+    func bubblesSetTyping(_ activity: BubblesTypingBubbleView.Activity?, peers: [EnginePeer] = []) {
         let isTyping = activity != nil
-        if self.bubblesIsTyping == isTyping && (activity == nil || self.bubblesTypingActivity == activity) {
+        if self.bubblesIsTyping == isTyping && (activity == nil || (self.bubblesTypingActivity == activity && self.bubblesTypingPeers.map(\.id) == peers.map(\.id))) {
             return
+        }
+        if isTyping {
+            self.bubblesTypingPeers = peers
         }
         self.bubblesIsTyping = isTyping
         if let activity {
@@ -6719,17 +6721,31 @@ private let bubblesForcedTypingActivity: BubblesTypingBubbleView.Activity? = {
     default: return nil
     }
 }()
+/// BUBBLES_FAKE_TYPING_PEERS=1, 2 or 3 shows as many of the visible authors as typing.
+private let bubblesForcedTypingPeerCount: Int? = ProcessInfo.processInfo.environment["BUBBLES_FAKE_TYPING_PEERS"].flatMap { Int($0) }
 #else
+private let bubblesForcedTypingPeerCount: Int? = nil
 private let bubblesForcesTypingBubble = false
 private let bubblesForcedTypingActivity: BubblesTypingBubbleView.Activity? = nil
 #endif
 
 extension ChatControllerNode {
+    private func bubblesVisibleAuthors(limit: Int) -> [EnginePeer] {
+        var peers: [EnginePeer] = []
+        self.historyNode.forEachVisibleItemNode { node in
+            if let author = (node as? ChatMessageItemView)?.item?.message.author, peers.count < limit, !peers.contains(where: { $0.id == author.id }) {
+                peers.append(EnginePeer(author))
+            }
+        }
+        return peers
+    }
+
     /// Bubbles: shows, places or hides the typing bubble above `bottomY` (the history's foot, in this node's space).
     fileprivate func bubblesUpdateTypingView(show: Bool, bottomY: CGFloat, leftInset: CGFloat, transition: ContainedViewLayoutTransition) {
         guard show else {
             if let view = self.bubblesTypingView {
                 self.bubblesTypingView = nil
+                self.bubblesTypingAvatarsView = nil
                 self.bubblesTypingRestPosition = nil
                 UIView.animate(withDuration: 0.12, delay: 0.0, options: [.beginFromCurrentState], animations: {
                     view.alpha = 0.0
@@ -6753,7 +6769,30 @@ extension ChatControllerNode {
         let theme = self.chatPresentationInterfaceState.theme
         view.update(fillColor: theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0x262628), dotColor: theme.chat.message.incoming.secondaryTextColor, activity: bubblesForcedTypingActivity ?? self.bubblesTypingActivity)
         let size = CGSize(width: BubblesTypingBubbleView.width(for: bubblesForcedTypingActivity ?? self.bubblesTypingActivity) + 8.0, height: BubblesTypingBubbleView.size.height + 9.0)
-        let frameInNode = CGRect(x: leftInset + 8.0, y: bottomY - BubblesTypingBubbleView.inset + 2.0, width: size.width, height: size.height)
+        var typingPeers = self.bubblesTypingPeers
+        if let count = bubblesForcedTypingPeerCount {
+            typingPeers = self.bubblesVisibleAuthors(limit: count)
+        }
+        // In a group the bubble starts where the incoming bubbles do, past the column of avatars.
+        let avatarColumn: CGFloat = typingPeers.isEmpty ? 0.0 : BubblesTypingAvatarsView.columnWidth
+        let frameInNode = CGRect(x: leftInset + 8.0 + avatarColumn, y: bottomY - BubblesTypingBubbleView.inset + 2.0, width: size.width, height: size.height)
+        if typingPeers.isEmpty {
+            self.bubblesTypingAvatarsView?.removeFromSuperview()
+            self.bubblesTypingAvatarsView = nil
+        } else {
+            let avatarsView: BubblesTypingAvatarsView
+            if let current = self.bubblesTypingAvatarsView {
+                avatarsView = current
+            } else {
+                avatarsView = BubblesTypingAvatarsView()
+                self.bubblesTypingAvatarsView = avatarsView
+            }
+            // Inside the bubble's view, so that it appears, scrolls and leaves with it.
+            view.addSubview(avatarsView)
+            let avatarsSize = BubblesTypingAvatarsView.size(count: typingPeers.count)
+            avatarsView.frame = CGRect(x: -2.0 - avatarsSize.width, y: size.height - avatarsSize.height, width: avatarsSize.width, height: avatarsSize.height)
+            avatarsView.update(context: self.context, theme: theme, peers: typingPeers)
+        }
         let frame = self.view.convert(frameInNode, to: host)
         // Anchored at its bottom-left corner, it grows out of the tail; laid out by bounds and position only, since a
         // frame set while the appear spring still scales it lands somewhere else.

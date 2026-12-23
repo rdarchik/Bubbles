@@ -16,6 +16,7 @@ import ChatMessageBackground
 import ChatMessageDateAndStatusNode
 import ChatMessageBubbleContentNode
 import ChatMessageItemCommon
+import ChatMessageItem
 import PollBubbleTimerNode
 import MergedAvatarsNode
 import TextNodeWithEntities
@@ -455,6 +456,43 @@ private struct ChatMessagePollOptionSelection: Equatable {
     var isCorrect: Bool
 }
 
+/// Bubbles: a poll's options are capsules, as in Messages, and grow with their votes.
+private enum BubblesPollStyle {
+    /// Telegram's rows (the bubble-free mode).
+    case rows
+    /// Capsules inside the message's bubble, which something else needs too: a caption, a picture, a forward header.
+    case insideBubble
+    /// Capsules on the wallpaper, under the question's own bubble.
+    case bare
+
+    init(message: EngineRawMessage, presentationData: ChatPresentationData) {
+        guard presentationData.chatBubbleCorners.bubbleMode else {
+            self = .rows
+            return
+        }
+        var isBare = message.forwardInfo == nil && message.text.isEmpty
+        for media in message.media {
+            if let poll = media as? TelegramMediaPoll, poll.attachedMedia != nil {
+                isBare = false
+            }
+        }
+        for attribute in message.attributes {
+            if attribute is InlineBotMessageAttribute {
+                isBare = false
+            }
+        }
+        self = isBare ? .bare : .insideBubble
+    }
+}
+
+private let bubblesPollVotedColor = UIColor(rgb: 0xef9f37)
+private let bubblesPollCorrectColor = UIColor(rgb: 0x34b457)
+private let bubblesPollIncorrectColor = UIColor(rgb: 0xe5484d)
+private let bubblesPollPillSpacing: CGFloat = 6.0
+private let bubblesPollPillMinHeight: CGFloat = 44.0
+private let bubblesPollAvatarSize: CGFloat = 26.0
+private let bubblesPollAvatarStep: CGFloat = 17.0
+
 private final class ChatMessagePollOptionNode: ASDisplayNode {
     private static let mediaSize = CGSize(width: 40.0, height: 40.0)
     private static let mediaSpacing: CGFloat = 2.0
@@ -511,6 +549,11 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
 
     private var ignoreNextTap = false
 
+    private let pillNode: ASDisplayNode
+    private let pillInfoNode: ImmediateTextNode
+    private var isPill = false
+    private var isPillPressed = false
+
     var visibilityRect: CGRect? {
         didSet {
             if self.visibilityRect != oldValue {
@@ -528,6 +571,13 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
     override init() {
         self.contextSourceNode = ContextExtractedContentContainingNode()
         self.containerNode = ASDisplayNode()
+
+        self.pillNode = ASDisplayNode()
+        self.pillNode.isUserInteractionEnabled = false
+        self.pillNode.isHidden = true
+        self.pillInfoNode = ImmediateTextNode()
+        self.pillInfoNode.isUserInteractionEnabled = false
+        self.pillInfoNode.displaysAsynchronously = false
 
         self.highlightedBackgroundNode = ASDisplayNode()
         self.highlightedBackgroundNode.alpha = 0.0
@@ -567,6 +617,8 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
         self.addSubnode(self.separatorNode)
         self.addSubnode(self.buttonNode)
 
+        self.containerNode.addSubnode(self.pillNode)
+        self.containerNode.addSubnode(self.pillInfoNode)
         self.containerNode.addSubnode(self.resultBarBackgroundNode)
         self.containerNode.addSubnode(self.resultBarNode)
         self.containerNode.addSubnode(self.resultBarIconNode)
@@ -577,6 +629,20 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
         self.buttonNode.addTarget(self, action: #selector(self.buttonPressed), forControlEvents: .touchUpInside)
         self.buttonNode.highligthedChanged = { [weak self] highlighted in
             if let strongSelf = self {
+                if strongSelf.isPill {
+                    strongSelf.isPillPressed = highlighted
+                    let transition: ContainedViewLayoutTransition = highlighted ? .immediate : .animated(duration: 0.3, curve: .easeInOut)
+                    transition.updateAlpha(node: strongSelf.pillNode, alpha: highlighted ? 0.6 : 1.0)
+                    if highlighted {
+                        Queue.mainQueue().after(0.5) { [weak strongSelf] in
+                            if let strongSelf, strongSelf.isPillPressed {
+                                strongSelf.ignoreNextTap = true
+                                strongSelf.longTapped?()
+                            }
+                        }
+                    }
+                    return
+                }
                 if highlighted {
                     strongSelf.containerNode.view.tag = 0x2bad
 
@@ -655,7 +721,7 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
                     inset = 5.0
                 }
 
-                if let _ = self.backgroundNode {
+                if self.isPill || self.backgroundNode != nil {
                 } else if let presentationData = self.presentationData, let presentationContext = self.presentationContext {
                     let graphics = PresentationResourcesChat.principalGraphics(theme: presentationData.theme.theme, wallpaper: presentationData.theme.wallpaper, bubbleCorners: presentationData.chatBubbleCorners)
 
@@ -863,7 +929,35 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
                 mediaInset = 0.0
             }
 
-            let incoming = message.effectivelyIncoming(context.account.peerId)
+            let pollStyle = BubblesPollStyle(message: message, presentationData: presentationData)
+            let isPill = pollStyle != .rows
+            // On the wallpaper every capsule is as grey as the received bubbles, one's own poll's too.
+            let incoming = pollStyle == .bare || message.effectivelyIncoming(context.account.peerId)
+
+            var selection: ChatMessagePollOptionSelection?
+            if optionResult != nil {
+                if let voters = poll.results.voters {
+                    for voter in voters {
+                        if voter.opaqueIdentifier == option.opaqueIdentifier {
+                            if voter.selected || voter.isCorrect {
+                                selection = ChatMessagePollOptionSelection(isSelected: voter.selected, isCorrect: voter.isCorrect)
+                            }
+                            break
+                        }
+                    }
+                }
+            }
+            var isQuizPoll = false
+            if case .quiz = poll.kind {
+                isQuizPoll = true
+            }
+            // The option one voted for; in a quiz, the right answer and one's wrong one.
+            var pillAccentColor: UIColor?
+            if isQuizPoll, let selection {
+                pillAccentColor = selection.isCorrect ? bubblesPollCorrectColor : bubblesPollIncorrectColor
+            } else if selection?.isSelected == true || forceSelected == true {
+                pillAccentColor = bubblesPollVotedColor
+            }
 
             var optionText = option.text
             var optionEntities = option.entities
@@ -872,7 +966,7 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
                 optionEntities = translation.entities
             }
 
-            let optionTextColor: UIColor = incoming ? presentationData.theme.theme.chat.message.incoming.primaryTextColor : presentationData.theme.theme.chat.message.outgoing.primaryTextColor
+            let optionTextColor: UIColor = isPill && pillAccentColor != nil ? .white : incoming ? presentationData.theme.theme.chat.message.incoming.primaryTextColor : presentationData.theme.theme.chat.message.outgoing.primaryTextColor
             let optionAttributedText = stringWithAppliedEntities(
                 optionText,
                 entities: optionEntities,
@@ -926,6 +1020,41 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
                 recentVoterPeers = []
             }
 
+            let pillSideInset: CGFloat = pollStyle == .insideBubble ? 8.0 : 0.0
+            let pillAvatarCount = min(3, recentVoterPeers.count)
+            let pillAvatarsWidth: CGFloat = pillAvatarCount == 0 ? 0.0 : bubblesPollAvatarSize + bubblesPollAvatarStep * CGFloat(pillAvatarCount - 1)
+            var pillInfoString: NSAttributedString?
+            if isPill, let optionResult {
+                // Faces tell the votes as long as all of them show; else their number, or the share where votes are secret.
+                var text: String?
+                if case .public = poll.publicity {
+                    if optionResult.count > Int32(pillAvatarCount) {
+                        text = compactNumericCountString(Int(optionResult.count), decimalSeparator: presentationData.dateTimeFormat.decimalSeparator)
+                    }
+                } else {
+                    text = "\(optionResult.percent)%"
+                }
+                if let text {
+                    pillInfoString = NSAttributedString(string: text, font: Font.with(size: 15.0, design: .regular, weight: .medium, traits: [.monospacedNumbers]), textColor: optionTextColor.withMultipliedAlpha(0.75))
+                }
+            }
+            let pillInfoWidth = ceil(pillInfoString?.size().width ?? 0.0)
+            // What stands after the title, from the capsule's right end.
+            var pillTrailingWidth: CGFloat = 12.0
+            if media != nil {
+                pillTrailingWidth = 6.0 + ChatMessagePollOptionNode.mediaSize.width + 8.0
+            }
+            if shouldHaveRadioNode {
+                pillTrailingWidth += 22.0 + 8.0
+            }
+            if pillAvatarsWidth != 0.0 {
+                pillTrailingWidth += pillAvatarsWidth + 8.0
+            }
+            if pillInfoWidth != 0.0 {
+                pillTrailingWidth += pillInfoWidth + 8.0
+            }
+            let pillTitleInset: CGFloat = 17.0
+
             var titleTrailingInset = rightInset
             if let countImage = updatedCountImage ?? maybeNode?.countImage, displayCount {
                 titleTrailingInset += countImage.size.width + ChatMessagePollOptionNode.countSpacing
@@ -938,27 +1067,15 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
                 titleTrailingInset += avatarsReservedWidth
             }
 
-            let (titleLayout, titleApply) = makeTitleLayout(TextNodeLayoutArguments(attributedString: optionAttributedText, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: max(1.0, constrainedWidth - leftInset - titleTrailingInset), height: CGFloat.greatestFiniteMagnitude), alignment: .left, cutout: nil, insets: UIEdgeInsets(top: 1.0, left: 0.0, bottom: 1.0, right: 0.0)))
+            let (titleLayout, titleApply) = makeTitleLayout(TextNodeLayoutArguments(attributedString: optionAttributedText, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: CGSize(width: max(1.0, isPill ? constrainedWidth - pillSideInset * 2.0 - pillTitleInset - pillTrailingWidth : constrainedWidth - leftInset - titleTrailingInset), height: CGFloat.greatestFiniteMagnitude), alignment: .left, cutout: nil, insets: UIEdgeInsets(top: 1.0, left: 0.0, bottom: 1.0, right: 0.0)))
 
-            let contentLayoutHeight: CGFloat = max(52.0, titleLayout.size.height + 28.0)
-            let contentHeight: CGFloat = contentLayoutHeight + (optionResult != nil ? 7.0 : 0.0)
+            let pillHeight: CGFloat = max(media != nil ? 52.0 : bubblesPollPillMinHeight, titleLayout.size.height + 22.0)
+            let contentLayoutHeight: CGFloat = isPill ? pillHeight : max(52.0, titleLayout.size.height + 28.0)
+            let contentHeight: CGFloat = isPill ? pillHeight + bubblesPollPillSpacing : contentLayoutHeight + (optionResult != nil ? 7.0 : 0.0)
 
             var resultIcon: UIImage?
             var updatedResultIcon = false
 
-            var selection: ChatMessagePollOptionSelection?
-            if optionResult != nil {
-                if let voters = poll.results.voters {
-                    for voter in voters {
-                        if voter.opaqueIdentifier == option.opaqueIdentifier {
-                            if voter.selected || voter.isCorrect {
-                                selection = ChatMessagePollOptionSelection(isSelected: voter.selected, isCorrect: voter.isCorrect)
-                            }
-                            break
-                        }
-                    }
-                }
-            }
             if selection != currentSelection || themeUpdated {
                 updatedResultIcon = true
                 if let selection = selection {
@@ -1018,7 +1135,18 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
                 }
             }
 
-            return (titleLayout.size.width + leftInset + titleTrailingInset, { width in
+            let pillMinWidth = pillTitleInset + titleLayout.size.width + pillTrailingWidth
+
+            return (isPill ? pillMinWidth + pillSideInset * 2.0 : titleLayout.size.width + leftInset + titleTrailingInset, { width in
+                let pillMaxWidth = width - pillSideInset * 2.0
+                // Every capsule holds its own text; the votes share out the rest of the width.
+                var pillWidth = pillMaxWidth
+                if let optionResult, !hasAnyMedia {
+                    pillWidth = min(pillMaxWidth, pillMinWidth + floor(max(0.0, pillMaxWidth - pillMinWidth) * optionResult.normalized))
+                }
+                // One's own poll keeps to its side of the chat.
+                let isRightAligned = pollStyle == .bare && !message.effectivelyIncoming(context.account.peerId)
+                let pillFrame = CGRect(x: isRightAligned ? width - pillSideInset - pillWidth : pillSideInset, y: 0.0, width: pillWidth, height: pillHeight)
                 return (CGSize(width: width, height: contentHeight), { animated, inProgress, attemptSynchronous in
                     let node: ChatMessagePollOptionNode
                     if let maybeNode = maybeNode {
@@ -1072,7 +1200,9 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
                         attemptSynchronous: attemptSynchronous
                     ))
                     let titleNodeFrame: CGRect
-                    if titleLayout.hasRTL {
+                    if isPill {
+                        titleNodeFrame = CGRect(origin: CGPoint(x: titleLayout.hasRTL ? pillFrame.maxX - pillTrailingWidth - titleLayout.size.width : pillFrame.minX + pillTitleInset, y: floor((pillHeight - titleLayout.size.height) / 2.0)), size: titleLayout.size)
+                    } else if titleLayout.hasRTL {
                         titleNodeFrame = CGRect(origin: CGPoint(x: width - titleTrailingInset - titleLayout.size.width, y: 15.0), size: titleLayout.size)
                     } else {
                         titleNodeFrame = CGRect(origin: CGPoint(x: leftInset, y: 15.0), size: titleLayout.size)
@@ -1086,7 +1216,53 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
                             titleNode.visibilityRect = visibilityRect.offsetBy(dx: 0.0, dy: titleNodeFrame.minY)
                         }
                     }
+                    let previousTitlePosition = titleNode.textNode.layer.position
                     titleNode.textNode.frame = titleNodeFrame
+
+                    let wasPill = node.isPill
+                    node.isPill = isPill
+                    node.pillNode.isHidden = !isPill
+                    node.pillInfoNode.isHidden = !isPill
+                    if isPill {
+                        let pillColor: UIColor
+                        if let pillAccentColor {
+                            pillColor = pillAccentColor
+                        } else if pollStyle == .bare {
+                            pillColor = presentationData.theme.theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0x262628)
+                        } else {
+                            pillColor = optionTextColor.withMultipliedAlpha(0.1)
+                        }
+                        let pillTransition: ContainedViewLayoutTransition = animated && wasPill ? .animated(duration: 0.45, curve: .spring) : .immediate
+                        node.pillNode.cornerRadius = min(22.0, pillHeight / 2.0)
+                        pillTransition.updateBackgroundColor(node: node.pillNode, color: pillColor)
+                        pillTransition.updateFrame(node: node.pillNode, frame: pillFrame)
+                        if case .animated = pillTransition, previousTitlePosition.x != titleNode.textNode.layer.position.x {
+                            pillTransition.animatePositionAdditive(node: titleNode.textNode, offset: CGPoint(x: previousTitlePosition.x - titleNode.textNode.layer.position.x, y: 0.0))
+                        }
+                    }
+                    for barNode in [node.resultBarBackgroundNode, node.resultBarNode, node.resultBarIconNode, node.percentageNode, node.countNode, node.separatorNode] {
+                        barNode.isHidden = isPill
+                    }
+                    var pillTrailingX = pillFrame.maxX - 12.0
+                    if media != nil {
+                        pillTrailingX = pillFrame.maxX - 6.0 - ChatMessagePollOptionNode.mediaSize.width - 8.0
+                    }
+                    let pillRadioFrame = CGRect(x: pillTrailingX - 22.0, y: floor((pillHeight - 22.0) / 2.0), width: 22.0, height: 22.0)
+                    if shouldHaveRadioNode {
+                        pillTrailingX -= 22.0 + 8.0
+                    }
+                    let pillAvatarsFrame = CGRect(x: pillTrailingX - pillAvatarsWidth, y: floor((pillHeight - bubblesPollAvatarSize) / 2.0), width: pillAvatarsWidth, height: bubblesPollAvatarSize)
+                    if pillAvatarsWidth != 0.0 {
+                        pillTrailingX -= pillAvatarsWidth + 8.0
+                    }
+                    if isPill {
+                        node.pillInfoNode.attributedText = pillInfoString
+                        let infoSize = node.pillInfoNode.updateLayout(CGSize(width: 100.0, height: 30.0))
+                        node.pillInfoNode.frame = CGRect(origin: CGPoint(x: pillTrailingX - infoSize.width, y: floor((pillHeight - infoSize.height) / 2.0)), size: infoSize)
+                        if animated && previousResult == nil && optionResult != nil {
+                            node.pillInfoNode.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
+                        }
+                    }
 
                     if shouldHaveRadioNode {
                         let radioNode: ChatMessagePollOptionRadioNode
@@ -1101,13 +1277,13 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
                             }
                         }
                         let radioSize: CGFloat = 22.0
-                        radioNode.frame = CGRect(origin: CGPoint(x: 12.0, y: 15.0), size: CGSize(width: radioSize, height: radioSize))
+                        radioNode.frame = isPill ? pillRadioFrame : CGRect(origin: CGPoint(x: 12.0, y: 15.0), size: CGSize(width: radioSize, height: radioSize))
                         radioNode.update(
                             isRectangle: poll.kind.multipleAnswers,
-                            staticColor: incoming ? presentationData.theme.theme.chat.message.incoming.polls.radioButton : presentationData.theme.theme.chat.message.outgoing.polls.radioButton,
-                            animatedColor: incoming ? presentationData.theme.theme.chat.message.incoming.polls.radioProgress : presentationData.theme.theme.chat.message.outgoing.polls.radioProgress,
-                            fillColor: incoming ? presentationData.theme.theme.chat.message.incoming.polls.bar : presentationData.theme.theme.chat.message.outgoing.polls.bar,
-                            foregroundColor: incoming ? presentationData.theme.theme.chat.message.incoming.polls.barIconForeground : presentationData.theme.theme.chat.message.outgoing.polls.barIconForeground,
+                            staticColor: isPill ? optionTextColor.withMultipliedAlpha(0.4) : incoming ? presentationData.theme.theme.chat.message.incoming.polls.radioButton : presentationData.theme.theme.chat.message.outgoing.polls.radioButton,
+                            animatedColor: isPill ? optionTextColor : incoming ? presentationData.theme.theme.chat.message.incoming.polls.radioProgress : presentationData.theme.theme.chat.message.outgoing.polls.radioProgress,
+                            fillColor: isPill ? (pillAccentColor != nil ? UIColor(white: 1.0, alpha: 0.3) : bubblesPollVotedColor) : incoming ? presentationData.theme.theme.chat.message.incoming.polls.bar : presentationData.theme.theme.chat.message.outgoing.polls.bar,
+                            foregroundColor: isPill ? .white : incoming ? presentationData.theme.theme.chat.message.incoming.polls.barIconForeground : presentationData.theme.theme.chat.message.outgoing.polls.barIconForeground,
                             isSelectable: isSelectable || forceSelected != nil,
                             isAnimating: inProgress
                         )
@@ -1157,14 +1333,19 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
 
                     let mediaFrame: CGRect?
                     if let _ = media {
-                        mediaFrame = CGRect(origin: CGPoint(x: width - ChatMessagePollOptionNode.mediaRightInset - ChatMessagePollOptionNode.mediaSize.width, y: floor((contentLayoutHeight - ChatMessagePollOptionNode.mediaSize.height) * 0.5)), size: ChatMessagePollOptionNode.mediaSize)
+                        mediaFrame = CGRect(origin: CGPoint(x: (isPill ? pillFrame.maxX - 6.0 : width - ChatMessagePollOptionNode.mediaRightInset) - ChatMessagePollOptionNode.mediaSize.width, y: floor((contentLayoutHeight - ChatMessagePollOptionNode.mediaSize.height) * 0.5)), size: ChatMessagePollOptionNode.mediaSize)
                         trailingOriginX = mediaFrame!.minX - 12.0
                     } else {
                         mediaFrame = nil
                     }
                     node.mediaFrame = mediaFrame
 
-                    if !recentVoterPeers.isEmpty {
+                    if isPill && !recentVoterPeers.isEmpty {
+                        node.avatarsNode.frame = pillAvatarsFrame
+                        node.avatarsNode.updateLayout(size: pillAvatarsFrame.size)
+                        node.avatarsNode.update(context: context, peers: recentVoterPeers, synchronousLoad: attemptSynchronous, imageSize: bubblesPollAvatarSize, imageSpacing: bubblesPollAvatarStep, borderWidth: 1.5, avatarFontSize: 11.0)
+                        node.avatarsNode.alpha = 1.0
+                    } else if !recentVoterPeers.isEmpty {
                         var avatarsFrame = CGRect(origin: CGPoint(x: trailingOriginX + 15.0 - ChatMessagePollOptionNode.avatarsSize.width, y: floor((contentLayoutHeight - ChatMessagePollOptionNode.avatarsSize.height) * 0.5)), size: ChatMessagePollOptionNode.avatarsSize)
                         if recentVoterPeers.count > 1 {
                             avatarsFrame.origin.x -= 15.0
@@ -1394,7 +1575,7 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
                         node.fetchDisposable.set(updatedFetchSignal.start())
                     }
 
-                    node.buttonNode.frame = CGRect(origin: CGPoint(x: 1.0, y: 0.0), size: CGSize(width: width - 2.0, height: contentHeight))
+                    node.buttonNode.frame = isPill ? pillFrame : CGRect(origin: CGPoint(x: 1.0, y: 0.0), size: CGSize(width: width - 2.0, height: contentHeight))
                     if node.highlightedBackgroundNode.supernode == node {
                         let highlightOffset: CGFloat = node.currentResult != nil ? 7.0 : 0.0
                         node.highlightedBackgroundNode.frame = CGRect(origin: CGPoint(x: 0.0, y: -UIScreenPixel + highlightOffset), size: CGSize(width: width, height: contentHeight + UIScreenPixel - highlightOffset))
@@ -1403,7 +1584,7 @@ private final class ChatMessagePollOptionNode: ASDisplayNode {
                     node.separatorNode.frame = CGRect(origin: CGPoint(x: leftInset, y: contentLayoutHeight - UIScreenPixel), size: CGSize(width: width - leftInset - 10.0, height: UIScreenPixel))
                     node.containerNode.frame = CGRect(origin: .zero, size: CGSize(width: width, height: contentHeight))
                     node.contextSourceNode.frame = CGRect(origin: .zero, size: CGSize(width: width, height: contentHeight))
-                    node.contextSourceNode.contentRect = CGRect(origin: .zero, size: CGSize(width: width, height: contentHeight))
+                    node.contextSourceNode.contentRect = isPill ? pillFrame : CGRect(origin: .zero, size: CGSize(width: width, height: contentHeight))
 
                     if node.resultBarBackgroundNode.image == nil || themeUpdated {
                         node.resultBarBackgroundNode.image = generateStretchableFilledCircleImage(diameter: 4.0, color: optionTextColor.withMultipliedAlpha(0.07))
@@ -2233,6 +2414,8 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
     private let statusNode: ChatMessageDateAndStatusNode
     private var optionNodes: [ChatMessagePollOptionNode] = []
     private var addOptionNode: ChatMessagePollAddOptionNode?
+    private var questionBubbleNode: ASDisplayNode?
+    private var addOptionPillNode: ASDisplayNode?
     private var shimmeringNodes: [ShimmeringLinkNode] = []
     private let temporaryHiddenMediaDisposable = MetaDisposable()
 
@@ -2666,7 +2849,9 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
         let isPreviewingResults = self.isPreviewingResults
 
         return { [weak self] item, layoutConstants, _, _, _, _ in
-            let contentProperties = ChatMessageBubbleContentProperties(hidesSimpleAuthorHeader: false, headerSpacing: 0.0, hidesBackground: .never, forceFullCorners: false, forceAlignment: .none)
+            let pollStyle = item.bubbleStyle == .bubble ? BubblesPollStyle(message: item.message, presentationData: item.presentationData) : .rows
+            let isBarePoll = pollStyle == .bare
+            let contentProperties = ChatMessageBubbleContentProperties(hidesSimpleAuthorHeader: false, headerSpacing: 0.0, hidesBackground: isBarePoll ? .always : .never, forceFullCorners: false, forceAlignment: .none)
             
             return (contentProperties, nil, CGFloat.greatestFiniteMagnitude, { constrainedSize, position in
                 let message = item.message
@@ -2713,26 +2898,30 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                 }
                 let dateText = stringForMessageTimestampStatus(context: item.context, message: EngineMessage(item.message), dateTimeFormat: item.presentationData.dateTimeFormat, nameDisplayOrder: item.presentationData.nameDisplayOrder, strings: item.presentationData.strings, format: dateFormat, associatedData: item.associatedData)
                 
-                let statusType: ChatMessageDateAndStatusType?
+                var statusType: ChatMessageDateAndStatusType?
                 if case .customChatContents = item.associatedData.subject {
                     statusType = nil
                 } else {
                     switch position {
                     case .linear(_, .None), .linear(_, .Neighbour(true, _, _)):
                         if incoming {
-                            statusType = item.bubbleStyle.hidesIncomingStatus ? nil : .BubbleIncoming
+                            statusType = item.bubbleStyle.hidesIncomingStatus ? nil : (isBarePoll ? .FreeIncoming : .BubbleIncoming)
                         } else {
                             if message.flags.contains(.Failed) {
-                                statusType = .BubbleOutgoing(.Failed)
+                                statusType = isBarePoll ? .FreeOutgoing(.Failed) : .BubbleOutgoing(.Failed)
                             } else if (message.flags.isSending && !message.isSentOrAcknowledged) || item.attributes.updatingMedia != nil {
-                                statusType = .BubbleOutgoing(.Sending)
+                                statusType = isBarePoll ? .FreeOutgoing(.Sending) : .BubbleOutgoing(.Sending)
                             } else {
-                                statusType = .BubbleOutgoing(.Sent(read: item.read))
+                                statusType = isBarePoll ? .FreeOutgoing(.Sent(read: item.read)) : .BubbleOutgoing(.Sent(read: item.read))
                             }
                         }
                     default:
                         statusType = nil
                     }
+                }
+                
+                if pollStyle != .rows && statusType != nil && bubblesHidesMessageTime(context: item.context, message: item.message, presentationData: item.presentationData, associatedData: item.associatedData, attributes: item.attributes) {
+                    statusType = nil
                 }
                 
                 var statusSuggestedWidthAndContinue: (CGFloat, (CGFloat) -> (CGSize, (ListViewItemUpdateAnimation) -> Void))?
@@ -2779,6 +2968,12 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                 }
                 
                 let messageTheme = incoming ? item.presentationData.theme.theme.chat.message.incoming : item.presentationData.theme.theme.chat.message.outgoing
+                
+                // Under a bare poll the labels lie on the wallpaper.
+                let bareTextStyle = BubblesServiceTextStyle(wallpaper: item.presentationData.theme.wallpaper)
+                let footerLabelColor = isBarePoll ? bareTextStyle.color : messageTheme.secondaryTextColor
+                let footerButtonColor = isBarePoll ? bareTextStyle.color.withAlphaComponent(0.95) : messageTheme.polls.bar
+                let footerDisabledColor = isBarePoll ? bareTextStyle.color.withMultipliedAlpha(0.7) : messageTheme.accentControlDisabledColor
                 
                 var pollTitleText = poll?.text ?? ""
                 var pollTitleEntities = poll?.textEntities ?? []
@@ -2873,7 +3068,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                 } else {
                     votersString = " "
                 }
-                let (votersLayout, votersApply) = makeVotersLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: votersString ?? "", font: labelsFont, textColor: messageTheme.secondaryTextColor), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: textInsets))
+                let (votersLayout, votersApply) = makeVotersLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: votersString ?? "", font: labelsFont, textColor: footerLabelColor), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: textInsets))
                                 
                 let viewResultsString: String
                 if let poll, let totalVoters = poll.results.totalVoters {
@@ -2889,19 +3084,19 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                 } else {
                     viewResultsString = item.presentationData.strings.MessagePoll_ViewResults
                 }
-                let viewResultsAttributedString = NSMutableAttributedString(string: viewResultsString, font: Font.regular(17.0), textColor: messageTheme.polls.bar)
+                let viewResultsAttributedString = NSMutableAttributedString(string: viewResultsString, font: Font.regular(pollStyle == .rows ? 17.0 : 15.0), textColor: footerButtonColor)
                 if let range = viewResultsAttributedString.string.range(of: "<") {
                     let chevronImage = incoming ? PresentationResourcesChat.chatBubblePollChevronLeftIncomingIcon(item.presentationData.theme.theme) : PresentationResourcesChat.chatBubblePollChevronLeftOutgoingIcon(item.presentationData.theme.theme)
-                    viewResultsAttributedString.addAttribute(.attachment, value: chevronImage!, range: NSRange(range, in: viewResultsAttributedString.string))
+                    viewResultsAttributedString.addAttribute(.attachment, value: isBarePoll ? generateTintedImage(image: chevronImage, color: footerButtonColor)! : chevronImage!, range: NSRange(range, in: viewResultsAttributedString.string))
                 }
                 if let range = viewResultsAttributedString.string.range(of: ">") {
                     let chevronImage = incoming ? PresentationResourcesChat.chatBubblePollChevronRightIncomingIcon(item.presentationData.theme.theme) : PresentationResourcesChat.chatBubblePollChevronRightOutgoingIcon(item.presentationData.theme.theme)
-                    viewResultsAttributedString.addAttribute(.attachment, value: chevronImage!, range: NSRange(range, in: viewResultsAttributedString.string))
+                    viewResultsAttributedString.addAttribute(.attachment, value: isBarePoll ? generateTintedImage(image: chevronImage, color: footerButtonColor)! : chevronImage!, range: NSRange(range, in: viewResultsAttributedString.string))
                 }
                 
-                let (buttonSubmitInactiveTextLayout, buttonSubmitInactiveTextApply) = makeSubmitInactiveTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: item.presentationData.strings.MessagePoll_SubmitVote, font: Font.regular(17.0), textColor: messageTheme.accentControlDisabledColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: textInsets))
-                let (buttonSubmitActiveTextLayout, buttonSubmitActiveTextApply) = makeSubmitActiveTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: item.presentationData.strings.MessagePoll_SubmitVote, font: Font.regular(17.0), textColor: messageTheme.polls.bar), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: textInsets))
-                let (buttonSaveTextLayout, buttonSaveTextApply) = makeSaveTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: item.presentationData.strings.Common_Save, font: Font.regular(17.0), textColor: messageTheme.polls.bar), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: textInsets))
+                let (buttonSubmitInactiveTextLayout, buttonSubmitInactiveTextApply) = makeSubmitInactiveTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: item.presentationData.strings.MessagePoll_SubmitVote, font: Font.regular(17.0), textColor: footerDisabledColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: textInsets))
+                let (buttonSubmitActiveTextLayout, buttonSubmitActiveTextApply) = makeSubmitActiveTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: item.presentationData.strings.MessagePoll_SubmitVote, font: Font.regular(17.0), textColor: footerButtonColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: textInsets))
+                let (buttonSaveTextLayout, buttonSaveTextApply) = makeSaveTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: item.presentationData.strings.Common_Save, font: Font.regular(17.0), textColor: footerButtonColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: textInsets))
                 let (buttonViewResultsTextLayout, buttonViewResultsTextApply) = makeViewResultsTextLayout(TextNodeLayoutArguments(attributedString: viewResultsAttributedString, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: textInsets))
                 
                 var textFrame = CGRect(origin: CGPoint(x: -textInsets.left, y: -textInsets.top), size: textLayout.size)
@@ -3034,7 +3229,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                     
                     let displayAddOption = poll.openAnswers && !isClosed && poll.pollId.namespace == Namespaces.Media.CloudPoll && !Namespaces.Message.allScheduled.contains(item.message.id.namespace) && item.message.forwardInfo == nil && orderedPollOptions.count < maxPollOptions
                     if displayAddOption {
-                        let addOptionResult = makeAddOptionLayout(item.context, item.presentationData, item.presentationData.strings, incoming, item.controllerInteraction.focusedTextInputIsMedia, currentNewOptionText, currentNewOptionAttachment, constrainedSize.width - layoutConstants.bubble.borderInset * 2.0)
+                        let addOptionResult = makeAddOptionLayout(item.context, item.presentationData, item.presentationData.strings, incoming || isBarePoll, item.controllerInteraction.focusedTextInputIsMedia, currentNewOptionText, currentNewOptionAttachment, constrainedSize.width - layoutConstants.bubble.borderInset * 2.0)
                         boundingSize.width = max(boundingSize.width, addOptionResult.minimumWidth + layoutConstants.bubble.borderInset * 2.0)
                         addOptionFinalizeLayout = addOptionResult.layout
                     }
@@ -3046,14 +3241,16 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                     var resultSize = CGSize(width: max(boundingSize.width, boundingWidth), height: boundingSize.height)
                     
                     let titleTypeSpacing: CGFloat = -4.0
-                    let typeOptionsSpacing: CGFloat = 3.0
+                    // A bare poll's question has a bubble of its own, 6 pt above the first capsule.
+                    let questionBottomInset: CGFloat = 8.0
+                    let typeOptionsSpacing: CGFloat = isBarePoll ? questionBottomInset + bubblesPollPillSpacing : (pollStyle == .insideBubble ? 8.0 : 3.0)
                     resultSize.height += titleTypeSpacing + typeLayout.size.height + typeOptionsSpacing
                     
                     var optionNodesSizesAndApply: [(CGSize, (Bool, Bool, Bool) -> ChatMessagePollOptionNode)] = []
                     for finalizeLayout in pollOptionsFinalizeLayouts {
                         let result = finalizeLayout.layout(boundingWidth - layoutConstants.bubble.borderInset * 2.0)
                         resultSize.width = max(resultSize.width, result.0.width + layoutConstants.bubble.borderInset * 2.0)
-                        if finalizeLayout.hasResult {
+                        if finalizeLayout.hasResult && pollStyle == .rows {
                             resultSize.height += result.0.height - 7.0
                         } else {
                             resultSize.height += result.0.height
@@ -3064,7 +3261,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                     if let addOptionFinalizeLayout {
                         let result = addOptionFinalizeLayout(boundingWidth - layoutConstants.bubble.borderInset * 2.0)
                         resultSize.width = max(resultSize.width, result.0.width + layoutConstants.bubble.borderInset * 2.0)
-                        resultSize.height += result.0.height
+                        resultSize.height += result.0.height + (pollStyle == .rows ? 0.0 : bubblesPollPillSpacing)
                         addOptionSizeAndApply = result
                     }
                     
@@ -3186,7 +3383,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                                     animation.animator.updateFrame(layer: optionNode.layer, frame: optionNodeFrame, completion: nil)
                                 }
                                 
-                                if optionNode.currentResult != nil {
+                                if optionNode.currentResult != nil && pollStyle == .rows {
                                     verticalOffset += size.height - 7.0
                                 } else {
                                     verticalOffset += size.height
@@ -3245,11 +3442,14 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                                     self.updatePollAddOptionFocused(focused)
                                 }
                                 strongSelf.addOptionNode = addOptionNode
-                                verticalOffset += size.height
+                                addOptionNode.separatorNode.isHidden = pollStyle != .rows
+                                strongSelf.updateAddOptionPill(frame: pollStyle == .rows ? nil : addOptionNodeFrame.insetBy(dx: isBarePoll ? 0.0 : 8.0, dy: 0.0), color: isBarePoll ? (item.presentationData.theme.theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0x262628)) : messageTheme.primaryTextColor.withMultipliedAlpha(0.1), below: addOptionNode)
+                                verticalOffset += size.height + (pollStyle == .rows ? 0.0 : bubblesPollPillSpacing)
                             } else if let addOptionNode = strongSelf.addOptionNode {
                                 strongSelf.updatePollAddOptionFocused(false)
                                 strongSelf.addOptionNode = nil
                                 addOptionNode.removeFromSupernode()
+                                strongSelf.updateAddOptionPill(frame: nil, color: .clear, below: addOptionNode)
                             }
                             
                             if let poll = poll, let pendingNewOptionSubmissionText, let pendingNewOptionOptionCount = strongSelf.pendingNewOptionOptionCount, poll.options.count > pendingNewOptionOptionCount, poll.options.contains(where: { $0.text == pendingNewOptionSubmissionText }) {
@@ -3263,6 +3463,9 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                             }
                             let typeFrame = CGRect(origin: CGPoint(x: textFrame.minX, y: textFrame.maxY + titleTypeSpacing), size: typeLayout.size)
                             animation.animator.updateFrame(layer: strongSelf.typeNode.layer, frame: typeFrame, completion: nil)
+                            
+                            strongSelf.updateQuestionBubble(frame: isBarePoll ? CGRect(x: 0.0, y: 0.0, width: resultSize.width, height: typeFrame.maxY + questionBottomInset) : nil, color: messageTheme.bubble.withoutWallpaper.fill.first ?? .clear)
+                            strongSelf.updateFooterShadow(isOn: isBarePoll && bareTextStyle.hasShadow)
                             
                             let deadlineTimeout = poll?.deadlineTimeout
                             var displayDeadlineTimer = true
@@ -3387,7 +3590,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                                         timerNode.alpha = 0.0
                                     }
                                 }
-                                timerNode.update(size: resultSize, color: messageTheme.secondaryTextColor, deadlineTimeout: endDate, resultsHidden: poll.hideResultsUntilClose, strings: item.presentationData.strings)
+                                timerNode.update(size: resultSize, color: footerLabelColor, deadlineTimeout: endDate, resultsHidden: poll.hideResultsUntilClose, strings: item.presentationData.strings)
                                 timerNode.frame = CGRect(origin: CGPoint(x: 0.0, y: verticalOffset + 31.0), size: CGSize(width: resultSize.width, height: 20.0))
                                 statusOffset += 6.0
                             } else if let timerNode = strongSelf.deadlineTimerNode {
@@ -3434,7 +3637,8 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                             strongSelf.avatarsNode.frame = avatarsFrame
                             strongSelf.avatarsNode.updateLayout(size: avatarsFrame.size)
                             strongSelf.avatarsNode.update(context: item.context, peers: avatarPeers, synchronousLoad: synchronousLoad, imageSize: MergedAvatarsNode.defaultMergedImageSize, imageSpacing: MergedAvatarsNode.defaultMergedImageSpacing, borderWidth: MergedAvatarsNode.defaultBorderWidth)
-                            strongSelf.avatarsNode.isHidden = isBotChat
+                            // The capsules show who voted for what.
+                            strongSelf.avatarsNode.isHidden = isBotChat || pollStyle != .rows
                             let alphaTransition: ContainedViewLayoutTransition
                             if animation.isAnimated {
                                 alphaTransition = .animated(duration: 0.25, curve: .easeInOut)
@@ -3491,6 +3695,58 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                     })
                 })
             })
+        }
+    }
+
+    private func updateQuestionBubble(frame: CGRect?, color: UIColor) {
+        guard let frame else {
+            self.questionBubbleNode?.removeFromSupernode()
+            self.questionBubbleNode = nil
+            return
+        }
+        let questionBubbleNode: ASDisplayNode
+        if let current = self.questionBubbleNode {
+            questionBubbleNode = current
+        } else {
+            questionBubbleNode = ASDisplayNode()
+            questionBubbleNode.isUserInteractionEnabled = false
+            self.questionBubbleNode = questionBubbleNode
+            self.insertSubnode(questionBubbleNode, at: 0)
+        }
+        questionBubbleNode.backgroundColor = color
+        questionBubbleNode.cornerRadius = min(18.0, frame.height / 2.0)
+        questionBubbleNode.frame = frame
+    }
+
+    private func updateAddOptionPill(frame: CGRect?, color: UIColor, below node: ASDisplayNode) {
+        guard let frame else {
+            self.addOptionPillNode?.removeFromSupernode()
+            self.addOptionPillNode = nil
+            return
+        }
+        let pillNode: ASDisplayNode
+        if let current = self.addOptionPillNode {
+            pillNode = current
+        } else {
+            pillNode = ASDisplayNode()
+            pillNode.isUserInteractionEnabled = false
+            self.addOptionPillNode = pillNode
+            self.insertSubnode(pillNode, belowSubnode: node)
+        }
+        pillNode.backgroundColor = color
+        pillNode.cornerRadius = min(22.0, frame.height / 2.0)
+        pillNode.frame = frame
+    }
+
+    /// Keeps the labels under a bare poll readable over a photo.
+    private func updateFooterShadow(isOn: Bool) {
+        for node in [self.votersNode, self.buttonSubmitInactiveTextNode, self.buttonSubmitActiveTextNode, self.buttonSaveTextNode, self.buttonViewResultsTextNode] {
+            node.layer.shadowColor = UIColor.black.cgColor
+            node.layer.shadowOffset = CGSize(width: 0.0, height: 0.5)
+            node.layer.shadowRadius = 2.0
+            node.layer.shadowOpacity = isOn ? 0.5 : 0.0
+            // The voters label clips to its bounds, which would cut its shadow.
+            node.clipsToBounds = !isOn && node === self.votersNode
         }
     }
 

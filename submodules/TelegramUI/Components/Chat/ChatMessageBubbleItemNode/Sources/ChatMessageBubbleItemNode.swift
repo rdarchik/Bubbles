@@ -2789,7 +2789,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         } else if let backgroundHiding, case .always = backgroundHiding {
             if bubbleStyle.isBubbleless {
                 bubblelessAuthorOnlyHeader = true
-            } else {
+            } else if !(bubbleStyle == .bubble && contentNodeMessagesAndClasses.contains(where: { $0.1 == ChatMessagePollBubbleContentNode.self })) {
+                // A poll on the wallpaper keeps its sender's name and the message it answers above its question.
                 initialDisplayHeader = false
             }
         } else {
@@ -3580,6 +3581,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         if bubbleStyle.isBubbleless, case .none = alignment {
             hideBackground = true
         }
+        // A poll without the shared bubble has its question's bubble right under the name instead.
+        let showsNameAbove = !hideBackground || (bubbleStyle == .bubble && contentNodeMessagesAndClasses.contains(where: { $0.1 == ChatMessagePollBubbleContentNode.self }))
         
         var removedContentNodeIndices: [Int]?
         findRemoved: for i in 0 ..< currentContentClassesPropertiesAndLayouts.count {
@@ -4409,7 +4412,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             bubblesTapback = bubblesTapbackReactions(item: item)
             if !bubblesTapback.isEmpty {
                 var tapbackRoom = bubblesReply != nil ? bubblesTapbackReplyInset : bubblesTapbackTopInset
-                if let bubbleNameAboveLineSize, !hideBackground {
+                if let bubbleNameAboveLineSize, showsNameAbove {
                     // The tapback hangs off the bubble's right corner (`bubblesUpdateTapback`), or comes in over a bubble
                     // as wide as the screen; its width here is an estimate on the wide side.
                     let tapbackWidth: CGFloat = 44.0 + 24.0 * CGFloat(min(3, bubblesTapback.count))
@@ -4464,7 +4467,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         let bubblesReceiptBubbleFrame = backgroundFrame.offsetBy(dx: 0.0, dy: layoutInsets.top)
         // With the name above the bubble the tapback rides the bubble's corner, under the name.
         var bubblesTapbackAnchorFrame = bubblesReceiptBubbleFrame
-        if let bubbleNameAboveInset, !hideBackground {
+        if let bubbleNameAboveInset, showsNameAbove {
             bubblesTapbackAnchorFrame.origin.y += bubbleNameAboveInset
             bubblesTapbackAnchorFrame.size.height -= bubbleNameAboveInset
             if let bubblesTapbackPastNameX {
@@ -4473,7 +4476,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             }
         }
         var bubblesContentFrame = bubblesReceiptBubbleFrame
-        if let bubbleNameAboveInset, !hideBackground {
+        if let bubbleNameAboveInset, showsNameAbove {
             bubblesContentFrame.origin.y += bubbleNameAboveInset
             bubblesContentFrame.size.height -= bubbleNameAboveInset
         }
@@ -4532,7 +4535,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 hideBackground: hideBackground,
                 bubbleFill: bubbleFill,
                 bubblelessCardTopInset: bubblelessCardTopInset,
-                bubbleNameAboveInset: hideBackground ? nil : bubbleNameAboveInset,
+                bubbleNameAboveInset: showsNameAbove ? bubbleNameAboveInset : nil,
                 bubblelessActionButtonsLift: bubblelessActionButtonsLift,
                 bubblelessSideButtonsX: bubblelessSideButtonsX,
                 isUnsupportedMessage: isUnsupportedContent,

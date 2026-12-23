@@ -11,6 +11,7 @@ import ChatMessageDateAndStatusNode
 import SwiftSignalKit
 import AnimatedAvatarSetNode
 import AvatarNode
+import TelegramUIPreferences
 
 private let titleFont: UIFont = Font.medium(16.0)
 private let labelFont: UIFont = Font.regular(13.0)
@@ -21,6 +22,12 @@ private let incomingRedIcon = generateTintedImage(image: UIImage(bundleImageName
 
 private let outgoingGreenIcon = generateTintedImage(image: UIImage(bundleImageName: "Chat/Message/CallOutgoingArrow"), color: UIColor(rgb: 0x36c033))
 private let outgoingRedIcon = generateTintedImage(image: UIImage(bundleImageName: "Chat/Message/CallOutgoingArrow"), color: UIColor(rgb: 0xff4747))
+
+// Bubbles: a call as Messages shows FaceTime: a large glyph, the kind of call, and how it went.
+private let bubblesCallTitleFont: UIFont = Font.semibold(16.0)
+private let bubblesCallLabelFont: UIFont = Font.regular(14.0)
+private let bubblesCallGlyphWidth: CGFloat = 40.0
+private let bubblesCallGlyphSpacing: CGFloat = 10.0
 
 public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
     private let titleNode: TextNode
@@ -34,6 +41,9 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
     /// Whether the line under the title is hidden because the call, a card without bubbles, has no duration.
     private var hidesLabelLine = false
     private let buttonNode: HighlightableButtonNode
+    
+    /// Bubbles: the large camera or phone at the left (Messages).
+    private var bubblesGlyphView: UIImageView?
     
     private var activeConferenceUpdateTimer: SwiftSignalKit.Timer?
     
@@ -99,7 +109,7 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
                 let incoming = item.message.effectivelyIncoming(item.context.account.peerId)
                 
                 let horizontalInset = layoutConstants.text.bubbleInsets.left + layoutConstants.text.bubbleInsets.right
-                let textConstrainedSize = CGSize(width: constrainedSize.width - horizontalInset, height: constrainedSize.height)
+                let textConstrainedSize = CGSize(width: constrainedSize.width - horizontalInset - (item.bubbleStyle == .bubble ? bubblesCallGlyphWidth + bubblesCallGlyphSpacing : 0.0), height: constrainedSize.height)
 
                 let avatarsLeftInset: CGFloat = 5.0
                 let avatarsRightInset: CGFloat = 5.0
@@ -111,6 +121,13 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
                 var peopleTextString: String?
                 var peopleAvatars: [EnginePeer] = []
                 
+                let bubblesStyle = item.bubbleStyle == .bubble
+                let bubblesTextInset: CGFloat = bubblesStyle ? bubblesCallGlyphWidth + bubblesCallGlyphSpacing : 0.0
+                let bubblesLanguage = item.presentationData.strings.baseLanguageCode
+                var bubblesIsGroupCall = false
+                var bubblesGroupCallSuccessful = true
+                var bubblesIsDeclined = false
+
                 var titleString: String?
                 var callDuration: Int32?
                 var callSuccessful = true
@@ -137,6 +154,7 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
                                         }
                                     }
                                 case .missed, .busy:
+                                    bubblesIsDeclined = discardReason == .busy
                                     callSuccessful = false
                                     if incoming {
                                         if isVideo {
@@ -159,6 +177,11 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
                     } else if let action = media as? TelegramMediaAction, case let .conferenceCall(conferenceCall) = action.action {
                         isVideo = conferenceCall.flags.contains(.isVideo)
                         callDuration = conferenceCall.duration
+                        bubblesIsGroupCall = true
+                        bubblesIsDeclined = conferenceCall.flags.contains(.isMissed)
+                        if conferenceCall.flags.contains(.isMissed) || conferenceCall.duration == nil {
+                            bubblesGroupCallSuccessful = false
+                        }
 
                         if conferenceCall.otherParticipants.count > 0 {
                             peopleTextString = item.presentationData.strings.Chat_CallMessage_GroupCallParticipantCount(Int32(conferenceCall.otherParticipants.count + 1))
@@ -215,7 +238,16 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
                     titleString = baseString
                 }
                 
-                let attributedTitle = NSAttributedString(string: titleString ?? "", font: titleFont, textColor: messageTheme.primaryTextColor)
+                if bubblesStyle {
+                    if bubblesIsGroupCall {
+                        titleString = BubblesChatLock.localized(bubblesLanguage, "Групповой звонок", "Груповий дзвінок", "Group Call")
+                    } else if isVideo {
+                        titleString = BubblesChatLock.localized(bubblesLanguage, "Видеозвонок", "Відеодзвінок", "Video Call")
+                    } else {
+                        titleString = BubblesChatLock.localized(bubblesLanguage, "Аудиозвонок", "Аудіодзвінок", "Audio Call")
+                    }
+                }
+                let attributedTitle = NSAttributedString(string: titleString ?? "", font: bubblesStyle ? bubblesCallTitleFont : titleFont, textColor: messageTheme.primaryTextColor)
                 
                 var callIcon: UIImage?
                 if callSuccessful {
@@ -262,19 +294,36 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
                 } else {
                     statusText = isBubblelessCard ? "" : dateText
                 }
+                if bubblesStyle {
+                    // The time shows on a swipe, as every message's does.
+                    if bubblesIsGroupCall && updateConferenceTimerEndTimeout.flatMap({ $0 >= 0 }) == true && callDuration == nil && !bubblesIsDeclined {
+                        statusText = incoming ? BubblesChatLock.localized(bubblesLanguage, "Входящий", "Вхідний", "Incoming") : BubblesChatLock.localized(bubblesLanguage, "Исходящий", "Вихідний", "Outgoing")
+                    } else if callSuccessful && bubblesGroupCallSuccessful {
+                        statusText = BubblesChatLock.localized(bubblesLanguage, "Вызов завершён", "Виклик завершено", "Call ended")
+                        if let callDuration, callDuration > 1 {
+                            statusText += " · " + callDurationString(strings: item.presentationData.strings, value: callDuration)
+                        }
+                    } else if bubblesIsDeclined {
+                        statusText = BubblesChatLock.localized(bubblesLanguage, "Отклонён", "Відхилено", "Declined")
+                    } else if incoming {
+                        statusText = BubblesChatLock.localized(bubblesLanguage, "Пропущенный вызов", "Пропущений виклик", "Missed call")
+                    } else {
+                        statusText = BubblesChatLock.localized(bubblesLanguage, "Нет ответа", "Немає відповіді", "No answer")
+                    }
+                }
                 if (!isBubblelessCard || !statusText.isEmpty) && (peopleTextString != nil || !peopleAvatars.isEmpty) {
                     statusText.append(",")
                 }
                 let hasLabelLine = !isBubblelessCard || !statusText.isEmpty || peopleTextString != nil || !peopleAvatars.isEmpty
                 
-                let attributedLabel = NSAttributedString(string: statusText, font: labelFont, textColor: messageTheme.fileDurationColor)
+                let attributedLabel = NSAttributedString(string: statusText, font: bubblesStyle ? bubblesCallLabelFont : labelFont, textColor: bubblesStyle ? messageTheme.primaryTextColor.withMultipliedAlpha(0.6) : messageTheme.fileDurationColor)
 
                 let (titleLayout, titleApply) = makeTitleLayout(TextNodeLayoutArguments(attributedString: attributedTitle, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
                 let (labelLayout, labelApply) = makeLabelLayout(TextNodeLayoutArguments(attributedString: attributedLabel, backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
 
                 var peopleTextLayoutAndApply: (TextNodeLayout, () -> TextNode)?
                 if let peopleTextString  {
-                    peopleTextLayoutAndApply = makePeopleTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: peopleTextString, font: labelFont, textColor: messageTheme.fileDurationColor), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+                    peopleTextLayoutAndApply = makePeopleTextLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: peopleTextString, font: bubblesStyle ? bubblesCallLabelFont : labelFont, textColor: bubblesStyle ? messageTheme.primaryTextColor.withMultipliedAlpha(0.6) : messageTheme.fileDurationColor), backgroundColor: nil, maximumNumberOfLines: 0, truncationType: .end, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
                 }
                 
                 let titleSize = titleLayout.size
@@ -286,6 +335,13 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
                 titleFrame = titleFrame.offsetBy(dx: layoutConstants.text.bubbleInsets.left, dy: layoutConstants.text.bubbleInsets.top + 4.0)
                 labelFrame = labelFrame.offsetBy(dx: layoutConstants.text.bubbleInsets.left, dy: layoutConstants.text.bubbleInsets.top + titleSize.height + 4.0)
                 
+                if bubblesStyle {
+                    // The two lines, centred on the glyph's height (the bubble's).
+                    let textTop = layoutConstants.text.bubbleInsets.top + floor((47.0 - titleSize.height - labelSize.height) / 2.0)
+                    titleFrame.origin = CGPoint(x: layoutConstants.text.bubbleInsets.left + bubblesTextInset, y: textTop)
+                    labelFrame.origin = CGPoint(x: titleFrame.minX, y: titleFrame.maxY)
+                }
+
                 var boundingSize: CGSize
 
                 var labelsWidth: CGFloat = labelFrame.size.width
@@ -306,7 +362,11 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
                 boundingSize.width += layoutConstants.text.bubbleInsets.left + layoutConstants.text.bubbleInsets.right
                 boundingSize.height += layoutConstants.text.bubbleInsets.top + layoutConstants.text.bubbleInsets.bottom
                 
-                boundingSize.width += 54.0
+                if bubblesStyle {
+                    boundingSize.width = max(titleFrame.maxX, labelFrame.minX + labelsWidth) + layoutConstants.text.bubbleInsets.right + 4.0
+                } else {
+                    boundingSize.width += 54.0
+                }
                 
                 return (boundingSize.width, { [weak self] boundingWidth in
                     return (boundingSize, { [weak self] animation, _, _ in
@@ -357,6 +417,9 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
                                 peopleTextNode.frame = CGRect(origin: CGPoint(x: labelFrame.maxX + avatarsWidth, y: labelFrame.minY), size: peopleTextLayoutAndApply.0.size)
                             }
                             
+                            strongSelf.bubblesUpdateGlyph(isVisible: bubblesStyle, isVideo: isVideo, color: messageTheme.primaryTextColor, frame: CGRect(x: layoutConstants.text.bubbleInsets.left, y: 0.0, width: bubblesCallGlyphWidth, height: boundingSize.height))
+                            strongSelf.buttonNode.isHidden = bubblesStyle
+                            
                             if let callIcon = callIcon {
                                 if strongSelf.iconNode.image != callIcon {
                                     strongSelf.iconNode.image = callIcon
@@ -369,9 +432,9 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
                                 strongSelf.labelNode.isHidden = true
                             } else if strongSelf.hidesLabelLine {
                                 strongSelf.hidesLabelLine = false
-                                strongSelf.iconNode.isHidden = false
                                 strongSelf.labelNode.isHidden = false
                             }
+                            strongSelf.iconNode.isHidden = bubblesStyle || !hasLabelLine
                             
                             if let buttonImage = buttonImage {
                                 strongSelf.buttonNode.setImage(buttonImage, for: [])
@@ -411,6 +474,26 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
         self.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false)
     }
     
+    private func bubblesUpdateGlyph(isVisible: Bool, isVideo: Bool, color: UIColor, frame: CGRect) {
+        guard isVisible else {
+            self.bubblesGlyphView?.removeFromSuperview()
+            self.bubblesGlyphView = nil
+            return
+        }
+        let glyphView: UIImageView
+        if let current = self.bubblesGlyphView {
+            glyphView = current
+        } else {
+            glyphView = UIImageView()
+            glyphView.contentMode = .center
+            self.bubblesGlyphView = glyphView
+            self.view.addSubview(glyphView)
+        }
+        glyphView.image = UIImage(systemName: isVideo ? "video.fill" : "phone.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: isVideo ? 26.0 : 28.0, weight: .regular))?.withRenderingMode(.alwaysTemplate)
+        glyphView.tintColor = color
+        glyphView.frame = frame
+    }
+    
     @objc private func callButtonPressed() {
         if let item = self.item {
             var isVideo = false
@@ -427,7 +510,7 @@ public class ChatMessageCallBubbleContentNode: ChatMessageBubbleContentNode {
     }
     
     override public func tapActionAtPoint(_ point: CGPoint, gesture: TapLongTapOrDoubleTapGesture, isEstimating: Bool) -> ChatMessageBubbleContentTapAction {
-        if self.buttonNode.frame.contains(point) {
+        if !self.buttonNode.isHidden && self.buttonNode.frame.contains(point) {
             return ChatMessageBubbleContentTapAction(content: .ignore)
         } else if self.bounds.contains(point), let item = self.item {
             var isVideo = false

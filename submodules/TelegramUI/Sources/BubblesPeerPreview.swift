@@ -9,6 +9,7 @@ import AccountContext
 import ContextUI
 import UndoUI
 import SaveToCameraRoll
+import LegacyMediaPickerUI
 import PeerAvatarGalleryUI
 import ProfileScreen
 
@@ -63,6 +64,7 @@ extension ChatControllerImpl {
         let _ = (context.engine.data.get(EngineDataMap(messageIds.map(TelegramEngine.EngineData.Item.Messages.Message.init(id:))))
         |> deliverOnMainQueue).startStandalone(next: { [weak self] messages in
             var signals: [Signal<Float, NoError>] = []
+            var exportedFile: FileMediaReference?
             var isVideo = false
             for id in messageIds {
                 guard let message = messages[id].flatMap({ $0 }) else {
@@ -76,8 +78,18 @@ extension ChatControllerImpl {
                         isVideo = true
                         signals.append(saveToCameraRoll(context: context, userLocation: .peer(id.peerId), mediaReference: .message(message: MessageReference(message._asMessage()), media: file)))
                         break
+                    } else if let file = media as? TelegramMediaFile {
+                        if ["image/jpeg", "image/png", "image/heic", "image/heif"].contains(file.mimeType) {
+                            signals.append(saveToCameraRoll(context: context, userLocation: .peer(id.peerId), mediaReference: .message(message: MessageReference(message._asMessage()), media: file)))
+                        } else {
+                            exportedFile = .message(message: MessageReference(message._asMessage()), media: file)
+                        }
+                        break
                     }
                 }
+            }
+            if let exportedFile {
+                self?.bubblesExportFile(exportedFile)
             }
             guard !signals.isEmpty else {
                 return
@@ -96,6 +108,39 @@ extension ChatControllerImpl {
                 }
                 self.controllerInteraction?.displayUndo(.mediaSaved(text: text))
             })
+        })
+    }
+
+    /// A document goes to Files, under its own name, through the system's picker.
+    private func bubblesExportFile(_ fileReference: FileMediaReference) {
+        // The button shows once the file is here, so its data is complete.
+        let _ = (self.context.engine.resources.data(id: EngineMediaResource.Id(fileReference.media.resource.id))
+        |> filter { $0.isComplete }
+        |> map { URL(fileURLWithPath: $0.path).resolvingSymlinksInPath().path }
+        |> take(1)
+        |> deliverOnMainQueue).startStandalone(next: { [weak self] path in
+            guard let self else {
+                return
+            }
+            var fileName = ((fileReference.media.fileName ?? "") as NSString).lastPathComponent
+            if fileName.isEmpty || fileName == "." || fileName == ".." || fileName == "/" {
+                fileName = "file"
+            }
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent("bubbles-export-\(UUID().uuidString)", isDirectory: true)
+            let url = directory.appendingPathComponent(fileName, isDirectory: false)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try FileManager.default.copyItem(atPath: path, toPath: url.path)
+            } catch let error {
+                Logger.shared.log("Bubbles", "could not prepare a file for export: \(error)")
+                return
+            }
+            let cleanUp = {
+                let _ = try? FileManager.default.removeItem(at: directory)
+            }
+            self.present(legacyICloudFilePicker(theme: self.presentationData.theme, mode: .export, url: url, documentTypes: [], forceDarkTheme: false, dismissed: cleanUp, completion: { _ in
+                cleanUp()
+            }), in: .window(.root))
         })
     }
 }

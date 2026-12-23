@@ -5240,7 +5240,22 @@ extension ChatControllerImpl {
                                     bubblesActivity = activity
                                 }
                             }
-                            strongSelf.chatDisplayNode.bubblesSetTyping(bubblesActivity)
+                            // In a group the bubble comes with the avatars of those who write.
+                            var bubblesTypingPeers: [EnginePeer] = []
+                            var bubblesIsGroup = false
+                            if let chatPeer = strongSelf.presentationInterfaceState.renderedPeer?.peer {
+                                if chatPeer is TelegramGroup {
+                                    bubblesIsGroup = true
+                                } else if let channel = chatPeer as? TelegramChannel, case .group = channel.info {
+                                    bubblesIsGroup = true
+                                }
+                            }
+                            if bubblesIsGroup {
+                                for item in displayActivities where !bubblesTypingPeers.contains(where: { $0.id == item.0.id }) {
+                                    bubblesTypingPeers.append(item.0)
+                                }
+                            }
+                            strongSelf.chatDisplayNode.bubblesSetTyping(bubblesActivity, peers: Array(bubblesTypingPeers.prefix(3)))
                             strongSelf.chatDisplayNode.updateCompanionTypingTargets()
                             
                             strongSelf.peerInputActivitiesPromise.set(.single(activities))

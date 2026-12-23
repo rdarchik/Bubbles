@@ -114,3 +114,7 @@
 - The input bar widens as the keyboard opens and narrows as it closes, the formatting bar under it in step.
 - Snapshot: the theme is picked in a Liquid Glass menu; Day and Night show Bubbles' own blue and grey bubbles; without a background only the messages are drawn; one time per message, in a column of its own beside its bubble.
 - Swiping the chat for the times: they end at the screen's edge, clear of wide incoming bubbles, each centred on its bubble.
+- Files as in Messages: a white page with a folded corner, the kind's glyph and the extension on it (a picture previews itself), a bold name of up to two lines, "Video · 1.4 MB", and a round button at the right: download, progress, then save (pictures and videos to Photos, the rest through the system's Files sheet). No save button where the chat forbids copying.
+- Calls as in Messages: a large camera or phone, "Video Call" and how it went under it; a tap anywhere calls back.
+- Who is typing in a group: the person's avatar beside the typing bubble, or up to three in a translucent circle. Debug builds: `BUBBLES_FAKE_TYPING=1 BUBBLES_FAKE_TYPING_PEERS=1|2|3`.
+- Polls as in Messages: the question in its own bubble, every option a capsule as long as its votes, the voted one orange (in a quiz green, a wrong pick red), the voters' faces at its end; a secret poll shows percents. A poll with a description, a picture or a forward header keeps the shared bubble, with the capsules inside it.

@@ -156,6 +156,9 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
     private let consumableContentNode: ASImageNode
     
     private var iconNode: TransformImageNode?
+    /// Bubbles: the page with the file's kind and extension, for a file without a preview.
+    private var bubblesDocumentView: UIImageView?
+    private var bubblesDocumentKey: String?
     public let statusContainerNode: ContextExtractedContentContainingNode
     public var statusNode: SemanticStatusNode?
     private var playbackAudioLevelNode: VoiceBlobNode?
@@ -407,6 +410,8 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
         if case .ended = recognizer.state {
             if let streamingCacheStatusFrame = self.streamingCacheStatusFrame, streamingCacheStatusFrame.contains(recognizer.location(in: self.view)) {
                 self.cacheProgressPressed()
+            } else if let arguments = self.arguments, bubblesIsFileRow(arguments), bubblesCanSaveFile(arguments), let progressFrame = self.progressFrame, progressFrame.insetBy(dx: -8.0, dy: -10.0).contains(recognizer.location(in: self.view)), !arguments.message.flags.isSending, arguments.attributes.updatingMedia == nil, case .fetchStatus(.Local) = self.resourceStatus?.mediaStatus {
+                arguments.controllerInteraction.bubblesSaveMedia([arguments.message.id])
             } else {
                 self.progressPressed()
             }
@@ -712,7 +717,14 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 }
                 // Without bubbles a file with a preview is a row like any other file, its preview the size of the round
                 // icon, so the names of a run of files line up and every row is as tall.
-                let isCompactThumbnail = hasThumbnail && arguments.bubbleStyle == .bubbleless && !arguments.isAttachedContentBlock
+                // Bubbles: in a bubble a file is one Messages row too: its page (or preview), name, kind and size, and a
+                // round button at the right.
+                let bubblesFileRow = bubblesIsFileRow(arguments)
+                if bubblesFileRow && BubblesFileKind(file: arguments.file) != .image {
+                    // As in Messages, only a picture previews itself; the rest have their page.
+                    hasThumbnail = false
+                }
+                let isCompactThumbnail = hasThumbnail && (arguments.bubbleStyle == .bubbleless || bubblesFileRow) && !arguments.isAttachedContentBlock
                 
                 if mediaUpdated {
                     if hasThumbnailImage {
@@ -836,29 +848,36 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 if let candidateTitleString = candidateTitleString {
                     titleString = candidateTitleString
                 } else if !isVoice {
-                    titleString = NSAttributedString(string: arguments.file.fileName ?? "File", font: titleFont, textColor: arguments.customTintColor ?? messageTheme.fileTitleColor)
+                    titleString = NSAttributedString(string: arguments.file.fileName ?? "File", font: bubblesFileRow ? Font.semibold(floor(arguments.presentationData.fontSize.baseDisplaySize * 16.0 / 17.0)) : titleFont, textColor: arguments.customTintColor ?? messageTheme.fileTitleColor)
                 }
                 
                 if let candidateDescriptionString = candidateDescriptionString {
                     descriptionString = candidateDescriptionString
                 } else if !isVoice {
-                    let descriptionText: String
+                    var descriptionText: String
                     if let size = arguments.file.size, size > 0 && size != .max {
                         descriptionText = dataSizeString(size, formatting: DataSizeStringFormatting(chatPresentationData: arguments.presentationData))
                     } else {
                         descriptionText = ""
                     }
-                    descriptionString = NSAttributedString(string: descriptionText, font: descriptionFont, textColor: messageTheme.fileDescriptionColor)
+                    if bubblesFileRow {
+                        let kind = BubblesFileKind(file: arguments.file).title(languageCode: arguments.presentationData.strings.baseLanguageCode)
+                        descriptionText = descriptionText.isEmpty ? kind : "\(kind) · \(descriptionText)"
+                    }
+                    descriptionString = NSAttributedString(string: descriptionText, font: descriptionFont, textColor: bubblesFileRow ? messageTheme.primaryTextColor.withMultipliedAlpha(0.6) : messageTheme.fileDescriptionColor)
                 }
                 
                 var textConstrainedSize = CGSize(width: constrainedSize.width - 44.0 - 8.0, height: constrainedSize.height)
                 if hasThumbnail && !isCompactThumbnail {
                     textConstrainedSize.width -= 80.0
                 }
+                if bubblesFileRow {
+                    textConstrainedSize.width = max(1.0, constrainedSize.width - bubblesFileIconWidth - bubblesFileSpacing * 2.0 - bubblesFileButtonDiameter)
+                }
                 
                 let streamingProgressDiameter: CGFloat = 20.0
                 
-                let (titleLayout, titleApply) = titleAsyncLayout(TextNodeLayoutArguments(attributedString: titleString, backgroundColor: nil, maximumNumberOfLines: hasThumbnail && !isCompactThumbnail ? 2 : 1, truncationType: .middle, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+                let (titleLayout, titleApply) = titleAsyncLayout(TextNodeLayoutArguments(attributedString: titleString, backgroundColor: nil, maximumNumberOfLines: bubblesFileRow || (hasThumbnail && !isCompactThumbnail) ? 2 : 1, truncationType: .middle, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
                 let (descriptionLayout, descriptionApply) = descriptionAsyncLayout(TextNodeLayoutArguments(attributedString: descriptionString, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .middle, constrainedSize: textConstrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
                 
                 let isViewOnceMessage = isVoice && arguments.message.minAutoremoveOrClearTimeout == viewOnceTimeout
@@ -1010,7 +1029,10 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 
                 if hasThumbnail {
                     let currentIconFrame: CGRect
-                    if isCompactThumbnail {
+                    if bubblesFileRow {
+                        currentIconFrame = CGRect(origin: CGPoint(x: 0.0, y: floor((bubblesFileRowHeight - bubblesFileIconWidth) / 2.0)), size: CGSize(width: bubblesFileIconWidth, height: bubblesFileIconWidth))
+                        controlAreaWidth = bubblesFileIconWidth + bubblesFileSpacing
+                    } else if isCompactThumbnail {
                         currentIconFrame = CGRect(origin: CGPoint(), size: CGSize(width: chatMessageBubblelessFileThumbnailSize, height: chatMessageBubblelessFileThumbnailSize))
                         controlAreaWidth = currentIconFrame.maxX + 8.0
                     } else if arguments.isAttachedContentBlock {
@@ -1047,7 +1069,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                                 size: CGSize(width: progressDiameter, height: progressDiameter)
                             )
                         }
-                        controlAreaWidth = progressFrame.maxX + 8.0
+                        controlAreaWidth = bubblesFileRow ? bubblesFileIconWidth + bubblesFileSpacing : progressFrame.maxX + 8.0
                     }
                 }
                 
@@ -1098,7 +1120,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                     if let _ = textString {
                         statusLayoutInput = .trailingContent(contentWidth: textLayout.hasRTL ? 1000.0 : textLayout.trailingLineWidth, reactionSettings: reactionSettings)
                     } else {
-                        statusLayoutInput = .trailingContent(contentWidth: iconFrame == nil ? 1000.0 : controlAreaWidth, reactionSettings: reactionSettings)
+                        statusLayoutInput = .trailingContent(contentWidth: iconFrame == nil || bubblesFileRow ? 1000.0 : controlAreaWidth, reactionSettings: reactionSettings)
                     }
                     
                     statusSuggestedWidthAndContinue = statusLayout(ChatMessageDateAndStatusNode.Arguments(
@@ -1129,7 +1151,9 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 }
                 
                 var minLayoutWidth: CGFloat
-                if hasThumbnail {
+                if bubblesFileRow {
+                    minLayoutWidth = controlAreaWidth + max(titleLayout.size.width, descriptionLayout.size.width) + bubblesFileSpacing + bubblesFileButtonDiameter
+                } else if hasThumbnail {
                     minLayoutWidth = max(titleLayout.size.width, descriptionMaxWidth) + (isCompactThumbnail ? chatMessageBubblelessFileThumbnailSize + 8.0 : 86.0)
                 } else if bubblesVoiceRow {
                     // As in Messages: a little longer for a longer message, never the whole width.
@@ -1165,7 +1189,10 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                                 
                 let fileIconImage: UIImage?
                 var viewOnceIconImage: UIImage?
-                if hasThumbnail {
+                if bubblesFileRow {
+                    // The file is here: the button saves it.
+                    fileIconImage = bubblesCanSaveFile(arguments) ? bubblesFileSaveIcon : nil
+                } else if hasThumbnail {
                     fileIconImage = nil
                 } else {
                     let principalGraphics = PresentationResourcesChat.principalGraphics(theme: arguments.presentationData.theme.theme, wallpaper: arguments.presentationData.theme.wallpaper, bubbleCorners: arguments.presentationData.chatBubbleCorners)
@@ -1179,7 +1206,9 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                     
                     let normHeight: CGFloat
                     // A compact preview is a row like any other file's: its text centres on the 44pt icon.
-                    if hasThumbnail && !isCompactThumbnail {
+                    if bubblesFileRow {
+                        normHeight = max(bubblesFileRowHeight, titleAndDescriptionHeight)
+                    } else if hasThumbnail && !isCompactThumbnail {
                         if arguments.isAttachedContentBlock {
                             normHeight = 58.0
                         } else {
@@ -1188,6 +1217,8 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                     } else {
                         normHeight = 44.0
                     }
+                    let iconFrame = bubblesFileRow ? iconFrame.flatMap { CGRect(origin: CGPoint(x: $0.minX, y: floor((normHeight - $0.height) / 2.0)), size: $0.size) } : iconFrame
+                    let progressFrame = bubblesFileRow ? CGRect(x: boundingWidth - bubblesFileButtonDiameter, y: floor((normHeight - bubblesFileButtonDiameter) / 2.0), width: bubblesFileButtonDiameter, height: bubblesFileButtonDiameter) : progressFrame
                     let titleFrame = CGRect(origin: CGPoint(x: controlAreaWidth, y: floor((normHeight - titleAndDescriptionHeight) / 2.0)), size: titleLayout.size)
                     
                     let descriptionFrame: CGRect
@@ -1201,7 +1232,9 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                     }
                     
                     var fittedLayoutSize: CGSize
-                    if hasThumbnail && !isCompactThumbnail {
+                    if bubblesFileRow {
+                        fittedLayoutSize = CGSize(width: minLayoutWidth, height: normHeight)
+                    } else if hasThumbnail && !isCompactThumbnail {
                         let textSizes = titleFrame.union(descriptionFrame).size
                         fittedLayoutSize = CGSize(width: textSizes.width + controlAreaWidth, height: 59.0)
                     } else if bubblesVoiceRow {
@@ -1217,6 +1250,11 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                         fittedLayoutSize.width = max(fittedLayoutSize.width + horizontalInset, textLayout.size.width)
                         fittedLayoutSize.height += textLayout.size.height + 5.0
                     }
+                    if bubblesFileRow {
+                        // The button stands at the bubble's edge, which another file of the album can push further out;
+                        // outside the row's bounds it would get no taps.
+                        fittedLayoutSize.width = max(fittedLayoutSize.width, boundingWidth)
+                    }
                     
                     var statusSizeAndApply: (CGSize, (ListViewItemUpdateAnimation) -> Void)?
                     if let statusSuggestedWidthAndContinue = statusSuggestedWidthAndContinue {
@@ -1227,7 +1265,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                         fittedLayoutSize.width = max(fittedLayoutSize.width, statusSizeAndApply.0.width)
                         fittedLayoutSize.height += statusSizeAndApply.0.height
                         if textString == nil {
-                            if !statusSizeAndApply.0.height.isZero && iconFrame == nil {
+                            if !statusSizeAndApply.0.height.isZero && iconFrame == nil && !bubblesFileRow {
                                 statusOffset = -10.0
                                 fittedLayoutSize.height += statusOffset
                             }
@@ -1236,7 +1274,10 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                     }
                     
                     let streamingCacheStatusFrame: CGRect
-                    if (isAudio && !isVoice) || arguments.file.previewRepresentations.isEmpty {
+                    if bubblesFileRow {
+                        // It would take the taps of the button it lies on.
+                        streamingCacheStatusFrame = CGRect()
+                    } else if (isAudio && !isVoice) || arguments.file.previewRepresentations.isEmpty {
                         streamingCacheStatusFrame = CGRect(origin: CGPoint(x: progressFrame.maxX - streamingProgressDiameter + 2.0, y: progressFrame.maxY - streamingProgressDiameter + 2.0), size: CGSize(width: streamingProgressDiameter, height: streamingProgressDiameter))
                     } else {
                         streamingCacheStatusFrame = CGRect()
@@ -1295,7 +1336,9 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                             }
                             
                             let statusReferenceFrame: CGRect
-                            if let iconFrame = iconFrame {
+                            if bubblesFileRow {
+                                statusReferenceFrame = CGRect(x: 0.0, y: 0.0, width: bubblesFileIconWidth, height: normHeight)
+                            } else if let iconFrame = iconFrame {
                                 statusReferenceFrame = iconFrame
                             } else {
                                 statusReferenceFrame = progressFrame.offsetBy(dx: 0.0, dy: 8.0)
@@ -1580,6 +1623,8 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                                 }
                             }
                             
+                            strongSelf.bubblesUpdateDocumentIcon(arguments: arguments, isVisible: bubblesFileRow && iconFrame == nil, height: normHeight)
+                            
                             if let iconFrame = iconFrame {
                                 let iconNode: TransformImageNode
                                 var isNewIconNode = false
@@ -1714,7 +1759,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                                     let type: FileMessageSelectionNode.NodeType
                                     if arguments.file.isVoice {
                                         type = .voice
-                                    } else if arguments.file.isMusic || arguments.file.previewRepresentations.isEmpty {
+                                    } else if arguments.file.isMusic || arguments.file.previewRepresentations.isEmpty || bubblesFileRow {
                                         type = .file
                                     } else {
                                         type = .media
@@ -1810,6 +1855,31 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 })
             }
         }
+    }
+    
+    private func bubblesUpdateDocumentIcon(arguments: Arguments, isVisible: Bool, height: CGFloat) {
+        guard isVisible else {
+            self.bubblesDocumentView?.removeFromSuperview()
+            self.bubblesDocumentView = nil
+            self.bubblesDocumentKey = nil
+            return
+        }
+        let documentView: UIImageView
+        if let current = self.bubblesDocumentView {
+            documentView = current
+        } else {
+            documentView = UIImageView()
+            self.bubblesDocumentView = documentView
+            self.view.insertSubview(documentView, at: 0)
+        }
+        let kind = BubblesFileKind(file: arguments.file)
+        let label = bubblesFileExtensionLabel(arguments.file)
+        let key = "\(kind.symbolName)/\(label)"
+        if self.bubblesDocumentKey != key {
+            self.bubblesDocumentKey = key
+            documentView.image = bubblesDocumentImage(symbolName: kind.symbolName, label: label)
+        }
+        documentView.frame = CGRect(origin: CGPoint(x: floor((bubblesFileIconWidth - bubblesDocumentSize.width) / 2.0), y: floor((height - bubblesDocumentSize.height) / 2.0)), size: bubblesDocumentSize)
     }
     
     private func updateStatus(animated: Bool) {
@@ -2006,7 +2076,10 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
         var backgroundNodeColor: UIColor
         let foregroundNodeColor: UIColor
         var statusGlassTint: UIColor?
-        if self.iconNode != nil {
+        if bubblesIsFileRow(arguments) {
+            backgroundNodeColor = messageTheme.primaryTextColor.withMultipliedAlpha(0.13)
+            foregroundNodeColor = messageTheme.primaryTextColor
+        } else if self.iconNode != nil {
             backgroundNodeColor = presentationData.theme.theme.chat.message.mediaOverlayControlColors.fillColor
             foregroundNodeColor = .white
         } else {
@@ -2589,4 +2662,184 @@ private let bubblesVoiceDurationMinWidth: CGFloat = 32.0
 
 private func bubblesVoiceDurationFont(_ presentationData: ChatPresentationData) -> UIFont {
     return Font.with(size: floor(presentationData.fontSize.baseDisplaySize * 15.0 / 17.0), design: .regular, weight: .regular, traits: [.monospacedNumbers])
+}
+
+
+// Bubbles: the Messages file row.
+private let bubblesFileRowHeight: CGFloat = 52.0
+private let bubblesFileIconWidth: CGFloat = 44.0
+private let bubblesFileSpacing: CGFloat = 10.0
+private let bubblesFileButtonDiameter: CGFloat = 34.0
+private let bubblesDocumentSize = CGSize(width: 40.0, height: 50.0)
+
+/// The save glyph, drawn once; `SemanticStatusNode` tints it.
+private let bubblesFileSaveIcon: UIImage? = {
+    guard let symbol = UIImage(systemName: "square.and.arrow.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15.0, weight: .medium)) else {
+        return nil
+    }
+    let image = symbol.withTintColor(.white, renderingMode: .alwaysOriginal)
+    return UIGraphicsImageRenderer(size: image.size).image { _ in
+        image.draw(at: .zero)
+    }
+}()
+
+private func bubblesIsFileRow(_ arguments: ChatMessageInteractiveFileNode.Arguments) -> Bool {
+    return arguments.bubbleStyle == .bubble && !arguments.isAttachedContentBlock && !arguments.file.isMusic && !arguments.file.isVoice && !arguments.file.isInstantVideo
+}
+
+private func bubblesCanSaveFile(_ arguments: ChatMessageInteractiveFileNode.Arguments) -> Bool {
+    return !arguments.message.isCopyProtected() && !arguments.associatedData.isCopyProtectionEnabled && arguments.message.id.peerId.namespace != Namespaces.Peer.SecretChat && !arguments.isRecentActions
+}
+
+private func bubblesFileExtensionLabel(_ file: TelegramMediaFile) -> String {
+    let value = ((file.fileName ?? "") as NSString).pathExtension.uppercased()
+    return value.count <= 5 ? value : ""
+}
+
+private enum BubblesFileKind {
+    case video
+    case image
+    case audio
+    case archive
+    case pdf
+    case text
+    case table
+    case presentation
+    case code
+    case app
+    case other
+
+    init(file: TelegramMediaFile) {
+        switch ((file.fileName ?? "") as NSString).pathExtension.lowercased() {
+        case "pdf":
+            self = .pdf
+        case "zip", "rar", "7z", "tar", "gz", "bz2", "xz":
+            self = .archive
+        case "txt", "md", "rtf", "doc", "docx", "pages", "odt", "log":
+            self = .text
+        case "xls", "xlsx", "csv", "numbers", "ods":
+            self = .table
+        case "ppt", "pptx", "key", "odp":
+            self = .presentation
+        case "swift", "py", "js", "ts", "json", "html", "css", "c", "h", "cpp", "m", "java", "kt", "sh", "xml", "yml", "yaml":
+            self = .code
+        case "ipa", "apk", "exe", "dmg", "pkg", "deb":
+            self = .app
+        case "mov", "mp4", "m4v", "avi", "mkv", "webm":
+            self = .video
+        case "jpg", "jpeg", "png", "heic", "gif", "webp", "tiff", "svg", "bmp", "psd":
+            self = .image
+        case "mp3", "m4a", "wav", "flac", "ogg", "aac", "aiff":
+            self = .audio
+        default:
+            if file.mimeType.hasPrefix("video/") {
+                self = .video
+            } else if file.mimeType.hasPrefix("image/") {
+                self = .image
+            } else if file.mimeType.hasPrefix("audio/") {
+                self = .audio
+            } else {
+                self = .other
+            }
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .video:
+            return "video.fill"
+        case .image:
+            return "photo.fill"
+        case .audio:
+            return "music.note"
+        case .archive:
+            return "archivebox.fill"
+        case .pdf, .text:
+            return "text.alignleft"
+        case .table:
+            return "tablecells.fill"
+        case .presentation:
+            return "chart.bar.fill"
+        case .code:
+            return "chevron.left.forwardslash.chevron.right"
+        case .app:
+            return "app.badge.fill"
+        case .other:
+            return "doc.fill"
+        }
+    }
+
+    func title(languageCode: String) -> String {
+        switch self {
+        case .video:
+            return BubblesChatLock.localized(languageCode, "Видео", "Відео", "Video")
+        case .image:
+            return BubblesChatLock.localized(languageCode, "Изображение", "Зображення", "Image")
+        case .audio:
+            return BubblesChatLock.localized(languageCode, "Аудио", "Аудіо", "Audio")
+        case .archive:
+            return BubblesChatLock.localized(languageCode, "Архив", "Архів", "Archive")
+        case .pdf:
+            return BubblesChatLock.localized(languageCode, "Документ PDF", "Документ PDF", "PDF Document")
+        case .text:
+            return BubblesChatLock.localized(languageCode, "Документ", "Документ", "Document")
+        case .table:
+            return BubblesChatLock.localized(languageCode, "Таблица", "Таблиця", "Spreadsheet")
+        case .presentation:
+            return BubblesChatLock.localized(languageCode, "Презентация", "Презентація", "Presentation")
+        case .code:
+            return BubblesChatLock.localized(languageCode, "Код", "Код", "Code")
+        case .app:
+            return BubblesChatLock.localized(languageCode, "Приложение", "Застосунок", "App")
+        case .other:
+            return BubblesChatLock.localized(languageCode, "Файл", "Файл", "File")
+        }
+    }
+}
+
+/// A white page with a folded corner, the kind's glyph in its middle and the extension at its foot.
+private func bubblesDocumentImage(symbolName: String, label: String) -> UIImage {
+    return UIGraphicsImageRenderer(size: bubblesDocumentSize).image { _ in
+        let rect = CGRect(origin: .zero, size: bubblesDocumentSize).insetBy(dx: 1.0, dy: 1.0)
+        let fold: CGFloat = 12.0
+        let radius: CGFloat = 5.0
+        let page = UIBezierPath()
+        page.move(to: CGPoint(x: rect.minX + radius, y: rect.minY))
+        page.addLine(to: CGPoint(x: rect.maxX - fold, y: rect.minY))
+        page.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + fold))
+        page.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - radius))
+        page.addArc(withCenter: CGPoint(x: rect.maxX - radius, y: rect.maxY - radius), radius: radius, startAngle: 0.0, endAngle: .pi / 2.0, clockwise: true)
+        page.addLine(to: CGPoint(x: rect.minX + radius, y: rect.maxY))
+        page.addArc(withCenter: CGPoint(x: rect.minX + radius, y: rect.maxY - radius), radius: radius, startAngle: .pi / 2.0, endAngle: .pi, clockwise: true)
+        page.addLine(to: CGPoint(x: rect.minX, y: rect.minY + radius))
+        page.addArc(withCenter: CGPoint(x: rect.minX + radius, y: rect.minY + radius), radius: radius, startAngle: .pi, endAngle: .pi * 1.5, clockwise: true)
+        page.close()
+        UIColor.white.setFill()
+        page.fill()
+        UIColor(white: 0.0, alpha: 0.12).setStroke()
+        page.lineWidth = 0.5
+        page.stroke()
+
+        let corner = UIBezierPath()
+        corner.move(to: CGPoint(x: rect.maxX - fold, y: rect.minY))
+        corner.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + fold))
+        corner.addLine(to: CGPoint(x: rect.maxX - fold + 3.0, y: rect.minY + fold))
+        corner.addQuadCurve(to: CGPoint(x: rect.maxX - fold, y: rect.minY + fold - 3.0), controlPoint: CGPoint(x: rect.maxX - fold, y: rect.minY + fold))
+        corner.close()
+        UIColor(white: 0.82, alpha: 1.0).setFill()
+        corner.fill()
+
+        let gray = UIColor(white: 0.55, alpha: 1.0)
+        let middleY: CGFloat = label.isEmpty ? 28.0 : 24.0
+        if let symbol = UIImage(systemName: symbolName, withConfiguration: UIImage.SymbolConfiguration(pointSize: 14.0, weight: .medium))?.withTintColor(gray, renderingMode: .alwaysOriginal) {
+            let scale = min(1.0, 24.0 / symbol.size.width)
+            let size = CGSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
+            symbol.draw(in: CGRect(x: rect.midX - size.width / 2.0, y: middleY - size.height / 2.0, width: size.width, height: size.height))
+        }
+        if !label.isEmpty {
+            let string = NSAttributedString(string: label, font: Font.semibold(label.count > 4 ? 8.0 : 9.5), textColor: gray)
+            let size = string.size()
+            string.draw(at: CGPoint(x: rect.midX - size.width / 2.0, y: rect.maxY - 4.0 - size.height))
+        }
+    }
 }
