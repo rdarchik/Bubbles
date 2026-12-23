@@ -2162,6 +2162,10 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
         guard size.width > 1.0, size.height > 1.0 else {
             return nil
         }
+        // Converting a view's rect while the chat is being laid out can give NaN or infinity (seen in a 1.7 crash report).
+        guard rect.minX.isFinite, rect.minY.isFinite, rect.maxX.isFinite, rect.maxY.isFinite else {
+            return nil
+        }
         let dim = CGFloat(self.dimLayer.opacity)
         func dimmed(_ value: CGFloat) -> CGFloat {
             return value * (1.0 - dim)
@@ -2211,10 +2215,14 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
             self.bubblesLuminanceGrid = grid
         }
         // The bitmap's first row is the picture's top.
-        let minX = max(0, min(grid.width - 1, Int(rect.minX / size.width * CGFloat(grid.width))))
-        let maxX = max(minX, min(grid.width - 1, Int(rect.maxX / size.width * CGFloat(grid.width))))
-        let minY = max(0, min(grid.height - 1, Int(rect.minY / size.height * CGFloat(grid.height))))
-        let maxY = max(minY, min(grid.height - 1, Int(rect.maxY / size.height * CGFloat(grid.height))))
+        func cell(_ position: CGFloat, count: Int) -> Int {
+            // Clamped before the conversion: Int() traps on a value it cannot hold.
+            return Int(max(0.0, min(CGFloat(count - 1), position * CGFloat(count))))
+        }
+        let minX = cell(rect.minX / size.width, count: grid.width)
+        let maxX = max(minX, cell(rect.maxX / size.width, count: grid.width))
+        let minY = cell(rect.minY / size.height, count: grid.height)
+        let maxY = max(minY, cell(rect.maxY / size.height, count: grid.height))
         var sum = 0
         var count = 0
         for y in minY ... maxY {
