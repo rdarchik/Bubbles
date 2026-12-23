@@ -24,6 +24,7 @@ import BundleIconComponent
 import AnimatedTextComponent
 import ComponentDisplayAdapters
 import PhotoResources
+import GlassBackgroundComponent
 
 final class UndoOverlayControllerNode: ViewControllerTracingNode {
     private let presentationData: PresentationData
@@ -67,7 +68,8 @@ final class UndoOverlayControllerNode: ViewControllerTracingNode {
     
     private let additionalView: UndoOverlayControllerAdditionalView?
     
-    private let effectView: UIView
+    /// Bubbles: the toast is Liquid Glass. Dark in both themes, since its text and icons are white.
+    private let glassView: GlassBackgroundView
     
     private let animationBackgroundColor: UIColor
         
@@ -1573,17 +1575,10 @@ final class UndoOverlayControllerNode: ViewControllerTracingNode {
         self.undoButtonNode = HighlightTrackingButtonNode()
         
         self.panelNode = ASDisplayNode()
-        if presentationData.theme.overallDarkAppearance && !(self.appearance?.isBlurred == true) {
-            self.panelNode.backgroundColor = presentationData.theme.rootController.tabBar.backgroundColor
-        } else {
-            self.panelNode.backgroundColor = .clear
-        }
-        self.panelNode.clipsToBounds = true
-        self.panelNode.cornerRadius = 25.0
 
         self.panelWrapperNode = ASDisplayNode()
         
-        self.effectView = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+        self.glassView = GlassBackgroundView()
         
         super.init()
         
@@ -1702,11 +1697,7 @@ final class UndoOverlayControllerNode: ViewControllerTracingNode {
     override func didLoad() {
         super.didLoad()
         
-        if #available(iOS 13.0, *) {
-            self.panelNode.layer.cornerCurve = .continuous
-        }
-        
-        self.panelNode.view.addSubview(self.effectView)
+        self.panelNode.view.addSubview(self.glassView)
         
         if self.additionalView != nil {
             self.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:))))
@@ -2017,7 +2008,11 @@ final class UndoOverlayControllerNode: ViewControllerTracingNode {
         
         transition.updateFrame(node: self.panelNode, frame: panelFrame)
         transition.updateFrame(node: self.panelWrapperNode, frame: panelWrapperFrame)
-        self.effectView.frame = CGRect(x: 0.0, y: 0.0, width: panelWidth, height: contentHeight)
+        let glassSize = CGSize(width: panelWidth, height: contentHeight)
+        self.glassView.frame = CGRect(origin: CGPoint(), size: glassSize)
+        // Shaded so that the white text reads over a bright wallpaper or photo, more in the light themes.
+        let glassShade = UIColor(white: 0.0, alpha: self.presentationData.theme.overallDarkAppearance ? 0.25 : 0.5)
+        self.glassView.update(size: glassSize, cornerRadius: min(25.0, contentHeight * 0.5), isDark: true, tintColor: .init(kind: .custom(style: .default, color: glassShade)), transition: .immediate)
         
         var buttonTextFrame = CGRect(origin: CGPoint(x: horizontalLayout.contentWidth - rightInset - buttonTextSize.width, y: floor((contentHeight - buttonTextSize.height) / 2.0)), size: buttonTextSize)
         var undoButtonFrame = CGRect(origin: CGPoint(x: horizontalLayout.contentWidth - rightInset - buttonTextSize.width - 8.0, y: 0.0), size: CGSize(width: layout.safeInsets.right + rightInset + buttonTextSize.width + 8.0 + leftMargin, height: contentHeight))
