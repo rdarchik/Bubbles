@@ -40,10 +40,16 @@ public enum BubblesTabSettings {
         NotificationCenter.default.post(name: didChangeNotification, object: nil)
     }
 
-    /// How much the screen behind a message's context menu (long press) is blurred, 0...1. 0 by default: the screen
-    /// only dims. 1 is Telegram's full blur.
+    /// The "+" menu's items in the order the user dragged them into, by name; empty until then.
+    public static var attachMenuOrder: [String] {
+        get { return UserDefaults.standard.stringArray(forKey: "bubbles.attachMenuOrder") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "bubbles.attachMenuOrder") }
+    }
+
+    /// How much the screen behind a message's context menu (long press) is blurred, 0...1. At 0 the screen
+    /// only dims, 1 is Telegram's full blur; a light blur by default.
     public static var contextMenuBlur: Double {
-        get { return min(1.0, max(0.0, UserDefaults.standard.object(forKey: "bubbles.contextMenuBlur") as? Double ?? 0.0)) }
+        get { return min(1.0, max(0.0, UserDefaults.standard.object(forKey: "bubbles.contextMenuBlur") as? Double ?? 0.3)) }
         set {
             UserDefaults.standard.set(min(1.0, max(0.0, newValue)), forKey: "bubbles.contextMenuBlur")
             NotificationCenter.default.post(name: didChangeNotification, object: nil)
@@ -220,6 +226,18 @@ public enum BubblesTabSettings {
     public static var chatListChecks: Bool {
         get { return flag("bubbles.chatListChecks", default: true) }
         set { setFlag("bubbles.chatListChecks", newValue) }
+    }
+
+    /// Snow falling in chats, in season (`BubblesWinter`). Off by default.
+    public static var winterSnow: Bool {
+        get { return flag("bubbles.winterSnow", default: false) }
+        set { setFlag("bubbles.winterSnow", newValue) }
+    }
+
+    /// The snowy app icon was picked, in season (`BubblesWinter`). Off by default.
+    public static var winterIcon: Bool {
+        get { return flag("bubbles.winterIcon", default: false) }
+        set { setFlag("bubbles.winterIcon", newValue) }
     }
 
     /// Settings always open with the profile's header (the large photo with the gifts around it) instead of the account's

@@ -108,7 +108,7 @@
 - Text without a plate (swiped-in time, Read/Delivered, N Replies, dates) takes its colour from the wallpaper right under it; names above bubbles and service messages get a denser halo over light parts.
 - Reply threads open over the message menu's dim and blur.
 - Settings ▸ Bubbles ▸ Checkmarks in Chat List: off leaves only the time beside the last message.
-- Version 1.9.
+- Version 1.10.
 - A recorded voice message waits as in Messages: a cross to discard, a round Play, grey bars and "+ 0:10", which records more onto it; the trim handles stay on the bars, and the capsule is as tall as the recording pill (66 pt, Messages' height); the chat rises above it as soon as a recording is locked.
 - Hold the app icon: up to three chats, then New Message, as Messages does with people. Picked in Settings ▸ Bubbles ▸ Home Screen Contacts, the frequent contacts otherwise; locked and hidden chats never show. Symbols rather than photos: iOS drops pictures from other apps' quick actions.
 - The input bar widens as the keyboard opens and narrows as it closes, the formatting bar under it in step.
@@ -118,3 +118,10 @@
 - Calls as in Messages: a large camera or phone, "Video Call" and how it went under it; a tap anywhere calls back.
 - Who is typing in a group: the person's avatar beside the typing bubble, or up to three in a translucent circle. Debug builds: `BUBBLES_FAKE_TYPING=1 BUBBLES_FAKE_TYPING_PEERS=1|2|3`.
 - Polls as in Messages: the question in its own bubble, every option a capsule as long as its votes, the voted one orange (in a quiz green, a wrong pick red), the voters' faces at its end; a secret poll shows percents. A poll with a description, a picture or a forward header keeps the shared bubble, with the capsules inside it. A tap votes at once and another tap takes the vote back (except in quizzes and polls that forbid it). One's own poll follows Messages closer: taller capsules in semibold, translucent over a photo, an empty circle on the options one did not pick, and a small "Add Choice ›" under them that opens into the field.
+- Winter (20 December to 10 January by the device's date, every year; `BubblesWinter`): Settings ▸ Bubbles ▸ Winter, everything off by default. Snow in Chats falls behind the messages and settles in drifts on the bubbles and the input field (`BubblesSnow`; a finger brushes a drift off, a fast scroll or a shake drops the snow, a tilt slants the snowfall; none in Low Power Mode or with Reduce Motion). Snowy App Icon is a second icon (`BubblesWinter.icon`), changed back on the first launch after the season. Four winter gradients come first in Set a Color. Debug builds: `BUBBLES_WINTER=0|1`.
+- The "+" menu lists only what the chat takes: Poll, Location and Contact are left out where they cannot be sent. Its Stickers icon is Messages' peeling sticker.
+- The save button beside received photos is a dark 34 pt disc 12 pt from the picture, as in Messages; a tapback keeps a gap to the message above it.
+- A group booster's badge stands after a name above the bubble. The blur behind the message menu starts at 30 %.
+- Drawing in the "+" menu: a white page with the system drawing tools (PencilKit), undo and redo; the arrow sends the page as a photo, with the reply being written (`BubblesDrawing`).
+- Image Playground and Genmoji in the "+" menu, only with Apple Intelligence on (`BubblesImagePlayground`): a picture (iOS 18.1) opens in the send preview, a Genmoji (iOS 27) goes as a sticker.
+- "+" menu order: hold an item and drag it; saved for all chats (`BubblesAttachMenuOrder`).

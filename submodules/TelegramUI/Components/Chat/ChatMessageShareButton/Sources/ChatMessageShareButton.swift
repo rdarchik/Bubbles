@@ -21,6 +21,7 @@ public class ChatMessageShareButton: ASDisplayNode {
     // Bubble mode off: a circle (or capsule) captured from glass instead of the wallpaper-tinted one, under the same
     // glyphs and buttons.
     private var glassView: StaticGlassBackgroundView?
+    private var saveBackgroundView: UIView?
     
     private let topButton: HighlightTrackingButtonNode
     private let topIconNode: ASImageNode
@@ -157,10 +158,8 @@ public class ChatMessageShareButton: ASDisplayNode {
             var updatedBottomIconImage: UIImage?
             var updatedIconOffset = CGPoint()
             if isBubblesSave {
-                let color = bubbleVariableColor(variableColor: presentationData.theme.theme.chat.message.shareButtonForegroundColor, wallpaper: presentationData.theme.wallpaper)
                 // Drawn into a bitmap: the image node loses a symbol's tint.
-                updatedIconImage = generateTintedImage(image: UIImage(systemName: "square.and.arrow.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14.0, weight: .medium)), color: color)
-                updatedIconOffset = CGPoint(x: 0.0, y: -2.0)
+                updatedIconImage = generateTintedImage(image: UIImage(systemName: "square.and.arrow.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15.0, weight: .medium)), color: .white)
             } else if isSummarize {
                 if isExpand {
                     updatedIconImage = PresentationResourcesChat.chatFreeExpandButtonIcon(presentationData.theme.theme, wallpaper: presentationData.theme.wallpaper)
@@ -278,7 +277,7 @@ public class ChatMessageShareButton: ASDisplayNode {
                 self.separatorNode = nil
             }
         }
-        var size = CGSize(width: 30.0, height: 30.0)
+        var size = isBubblesSave ? CGSize(width: 34.0, height: 34.0) : CGSize(width: 30.0, height: 30.0)
         if hasMore {
             size.height += 30.0
         }
@@ -315,7 +314,22 @@ public class ChatMessageShareButton: ASDisplayNode {
             textNode.removeFromSupernode()
         }
         
-        if !isGlass && self.backgroundBlurView == nil {
+        if isBubblesSave {
+            // A dark disc on any wallpaper, as in Messages.
+            let saveBackgroundView: UIView
+            if let current = self.saveBackgroundView {
+                saveBackgroundView = current
+            } else {
+                saveBackgroundView = UIView()
+                saveBackgroundView.isUserInteractionEnabled = false
+                saveBackgroundView.backgroundColor = UIColor(white: 0.2, alpha: 0.7)
+                self.saveBackgroundView = saveBackgroundView
+                self.view.insertSubview(saveBackgroundView, at: 0)
+            }
+            saveBackgroundView.frame = CGRect(origin: CGPoint(), size: size)
+            saveBackgroundView.layer.cornerRadius = size.height * 0.5
+        }
+        if !isGlass && !isBubblesSave && self.backgroundBlurView == nil {
             if let backgroundBlurView = controllerInteraction.presentationContext.backgroundNode?.makeFreeBackground() {
                 self.backgroundBlurView = backgroundBlurView
                 self.view.insertSubview(backgroundBlurView.view, at: 0)
@@ -329,7 +343,11 @@ public class ChatMessageShareButton: ASDisplayNode {
         }
                 
         if let image = self.topIconNode.image {
-            self.topIconNode.frame = CGRect(origin: CGPoint(x: floor((size.width - image.size.width) / 2.0) + self.topIconOffset.x, y: floor((size.width - image.size.width) / 2.0) - (offsetIcon ? 1.0 : 0.0) + self.topIconOffset.y), size: image.size)
+            if isBubblesSave {
+                self.topIconNode.frame = CGRect(origin: CGPoint(x: floorToScreenPixels((size.width - image.size.width) / 2.0), y: floorToScreenPixels((size.height - image.size.height) / 2.0)), size: image.size)
+            } else {
+                self.topIconNode.frame = CGRect(origin: CGPoint(x: floor((size.width - image.size.width) / 2.0) + self.topIconOffset.x, y: floor((size.width - image.size.width) / 2.0) - (offsetIcon ? 1.0 : 0.0) + self.topIconOffset.y), size: image.size)
+            }
         }
         self.topButton.frame = CGRect(origin: .zero, size: CGSize(width: size.width, height: chatMessageShareButtonTopButtonHeight(size: size, hasBottomButton: self.bottomButton != nil, isGlass: isGlass)))
         self.containerNode.frame = CGRect(origin: CGPoint(), size: CGSize(width: size.width, height: size.width))
@@ -342,7 +360,7 @@ public class ChatMessageShareButton: ASDisplayNode {
         
         self.separatorNode?.frame = CGRect(origin: CGPoint(x: 0.0, y: size.height / 2.0), size: CGSize(width: size.width, height: 1.0 - UIScreenPixel))
         
-        if !isGlass && controllerInteraction.presentationContext.backgroundNode?.hasExtraBubbleBackground() == true {
+        if !isGlass && !isBubblesSave && controllerInteraction.presentationContext.backgroundNode?.hasExtraBubbleBackground() == true {
             if self.backgroundContent == nil, let backgroundContent = controllerInteraction.presentationContext.backgroundNode?.makeBubbleBackground(for: .free) {
                 backgroundContent.clipsToBounds = true
                 self.backgroundContent = backgroundContent

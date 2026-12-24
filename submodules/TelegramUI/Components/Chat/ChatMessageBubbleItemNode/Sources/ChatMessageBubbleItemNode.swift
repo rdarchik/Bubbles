@@ -3137,6 +3137,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         var nameNodeSizeApply: (CGSize, () -> TextNode?) = (CGSize(), { nil })
         var bubblelessHeaderTime: BubblelessHeaderTime?
         var bubblelessHeaderRankOffset: CGFloat?
+        // Bubbles: where the boost badge starts after a name above its bubble; nil keeps it in the bubble's corner.
+        var bubbleNameAboveBoostOffset: CGFloat?
         var rankBadgeNodeSizeApply: (CGSize, () -> TextNode?, UIColor?) = (CGSize(), { nil }, nil)
         var ephemeralBadgeOriginY: CGFloat = 0.0
         var ephemeralBadgeNodeSizeApply: (CGSize, CGSize, () -> TextNode?) = (CGSize(), CGSize(), { nil })
@@ -3298,6 +3300,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 } else if boostCount == 1 {
                     boostBadgeWidth = 14.0
                 }
+                if namesAboveBubble && boostBadgeWidth > 0.0 {
+                    boostBadgeWidth += 8.0
+                }
                 
                 let closeButtonWidth: CGFloat = item.message.adAttribute != nil ? 18.0 : 0.0
                 
@@ -3385,6 +3390,12 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     var nameLineWidth = verificationIconWidth + nameNodeSizeApply.0.width + credibilityIconWidth
                     if rankBadgeSizeAndApply.0.size.width > 0.0 {
                         nameLineWidth += 5.0 + rankBadgeSizeAndApply.0.size.width
+                    }
+                    if boostCount > 0 {
+                        // The boosts follow the name and its rank: the corner of a short bubble is under the name.
+                        let boostSpacing: CGFloat = rankBadgeSizeAndApply.0.size.width > 0.0 ? 8.0 : 2.0
+                        bubbleNameAboveBoostOffset = nameLineWidth - verificationIconWidth - nameNodeSizeApply.0.width + boostSpacing
+                        nameLineWidth += boostSpacing + (boostNodeSizeApply.0.width > 0.0 ? 22.0 + boostNodeSizeApply.0.width : 16.0)
                     }
                     bubbleNameAboveLineSize = CGSize(width: nameLineWidth, height: nameNodeSizeApply.0.height + bubbleNameAboveGap)
                     if bubbleNameAboveAlone {
@@ -4549,6 +4560,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 nameNodeSizeApply: nameNodeSizeApply,
                 bubblelessHeaderTime: bubblelessHeaderTime,
                 bubblelessHeaderRankOffset: bubblelessHeaderRankOffset,
+                bubbleNameAboveBoostOffset: bubbleNameAboveBoostOffset,
                 bubblelessLeadCenterY: bubblelessLeadCenterY,
                 hasAvatar: hasAvatar,
                 viaWidth: viaWidth,
@@ -4636,6 +4648,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         nameNodeSizeApply: (CGSize, () -> TextNode?),
         bubblelessHeaderTime: BubblelessHeaderTime?,
         bubblelessHeaderRankOffset: CGFloat?,
+        bubbleNameAboveBoostOffset: CGFloat?,
         bubblelessLeadCenterY: CGFloat?,
         hasAvatar: Bool,
         viaWidth: CGFloat,
@@ -5257,7 +5270,11 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             if let boostBadgeNode = boostNodeSizeApply.1() {
                 boostBadgeNode.alpha = 0.75
                 strongSelf.boostBadgeNode = boostBadgeNode
-                let boostBadgeFrame = CGRect(origin: CGPoint(x: contentUpperRightCorner.x - layoutConstants.text.bubbleInsets.left - boostNodeSizeApply.0.width, y: layoutConstants.bubble.contentInsets.top + nameNodeOriginY + 1.0 - UIScreenPixel), size: boostNodeSizeApply.0)
+                var boostBadgeFrame = CGRect(origin: CGPoint(x: contentUpperRightCorner.x - layoutConstants.text.bubbleInsets.left - boostNodeSizeApply.0.width, y: layoutConstants.bubble.contentInsets.top + nameNodeOriginY + 1.0 - UIScreenPixel), size: boostNodeSizeApply.0)
+                if let bubbleNameAboveBoostOffset {
+                    boostBadgeFrame.origin.x = nameNodeFrame.maxX + bubbleNameAboveBoostOffset + 18.0
+                }
+                bubblesApplyNameShadow(to: boostBadgeNode.layer, isOn: bubbleNameAboveInset != nil && BubblesServiceTextStyle(wallpaper: item.presentationData.theme.wallpaper).hasShadow)
                 if boostBadgeNode.supernode == nil {
                     if !boostBadgeNode.isNodeLoaded {
                         boostBadgeNode.isUserInteractionEnabled = false
@@ -5287,7 +5304,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 }
                 
                 
-                let boostIconFrame = CGRect(origin: CGPoint(x: contentUpperRightCorner.x - layoutConstants.text.bubbleInsets.left - boostTotalWidth + 4.0, y: layoutConstants.bubble.contentInsets.top + nameNodeOriginY + 1.0 - UIScreenPixel - 3.0), size: CGSize(width: boostTotalWidth, height: 22.0))
+                var boostIconFrame = CGRect(origin: CGPoint(x: contentUpperRightCorner.x - layoutConstants.text.bubbleInsets.left - boostTotalWidth + 4.0, y: layoutConstants.bubble.contentInsets.top + nameNodeOriginY + 1.0 - UIScreenPixel - 3.0), size: CGSize(width: boostTotalWidth, height: 22.0))
+                if let bubbleNameAboveBoostOffset {
+                    boostIconFrame.origin.x = nameNodeFrame.maxX + bubbleNameAboveBoostOffset
+                }
 
                 let previousBoostCount = strongSelf.boostCount
                 
@@ -8355,8 +8375,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             self?.item?.controllerInteraction.bubblesSaveMedia(messageIds)
         }
         let size = saveButtonNode.update(presentationData: item.presentationData, controllerInteraction: item.controllerInteraction, chatLocation: item.chatLocation, subject: item.associatedData.subject, message: EngineMessage(item.message), accountPeerId: item.context.account.peerId, disableComments: true, isBubblesSave: true)
-        var frame = CGRect(origin: CGPoint(x: bubbleFrame.maxX + 8.0, y: floor(bubbleFrame.midY - size.height * 0.5)), size: size)
+        var frame = CGRect(origin: CGPoint(x: bubbleFrame.maxX + 12.0, y: floor(bubbleFrame.midY - size.height * 0.5)), size: size)
         if let shareButtonNode = self.shareButtonNode {
+            // One column with the share button.
+            frame.origin.x = floorToScreenPixels(shareButtonNode.frame.midX - size.width * 0.5)
             frame.origin.y = min(frame.origin.y, shareButtonNode.frame.minY - 8.0 - size.height)
         }
         if isNew {
@@ -9225,6 +9247,28 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     
     override public func contentFrame() -> CGRect {
         return self.backgroundNode.frame
+    }
+
+    override public func bubblesSnowSurface() -> (view: UIView, frame: CGRect, room: CGFloat)? {
+        guard let type = self.backgroundNode.type, type != .none, !self.backgroundNode.isHidden else {
+            return nil
+        }
+        // The background's frame has room for the tail (7 pt) on its side, and a point on the other.
+        var insets = UIEdgeInsets(top: 0.0, left: 1.0, bottom: 0.0, right: 7.0)
+        if case .incoming = type {
+            insets = UIEdgeInsets(top: 0.0, left: 7.0, bottom: 0.0, right: 1.0)
+        }
+        let host = self.mainContextSourceNode.contentNode.view
+        let frame = self.backgroundNode.frame.inset(by: insets)
+        var room = CGFloat.greatestFiniteMagnitude
+        if let nameNode = self.nameNode, nameNode.supernode != nil {
+            let nameBottom = nameNode.view.convert(nameNode.bounds, to: host).maxY
+            if nameBottom <= frame.minY + 1.0 {
+                // The line's last points are empty under the letters.
+                room = frame.minY - nameBottom + 3.0
+            }
+        }
+        return (host, frame, room)
     }
 
     override public func contentBottom() -> CGFloat {

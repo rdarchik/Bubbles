@@ -37,7 +37,27 @@ private func bubblesGradients(dark: Bool) -> [[UInt32]] {
 }
 
 private func availableGradients(dark: Bool) -> [[UInt32]] {
-    return bubblesGradients(dark: dark) + telegramGradients(dark: dark)
+    return (BubblesWinter.isSeason ? bubblesWinterGradients(dark: dark) : []) + bubblesGradients(dark: dark) + telegramGradients(dark: dark)
+}
+
+/// Bubbles: in season (`BubblesWinter`), before everything else: frost, northern lights, a winter dusk, fir and berries.
+/// One that was set stays set after the season.
+private func bubblesWinterGradients(dark: Bool) -> [[UInt32]] {
+    if dark {
+        return [
+            [0x16324f, 0x2b5a80, 0x0d2036, 0x3f7396],
+            [0x0b2b3a, 0x1c7a6b, 0x10203f, 0x3b3f8a],
+            [0x1c2350, 0x5a3f7a, 0x121736, 0x7a4a6e],
+            [0x0f3326, 0x1f5a40, 0x3d1620, 0x6a2230]
+        ]
+    } else {
+        return [
+            [0xd6ecfb, 0xa9d1ee, 0xf1f9ff, 0xbfdcf2],
+            [0x9fe3d2, 0x8fc4f0, 0xc9f2e4, 0xb5b4f2],
+            [0xb9c8f2, 0xf2c4d6, 0xdde4fb, 0xd3b9e8],
+            [0x9fd0b4, 0xcfe8d6, 0xf0b3b3, 0xf8dcd6]
+        ]
+    }
 }
 
 private func telegramGradients(dark: Bool) -> [[UInt32]] {

@@ -390,8 +390,8 @@ public let bubblesReceiptHeight: CGFloat = 18.0
 /// a group's do, so the picture says who said what.
 public var bubblesSnapshotNamesInPrivateChats = false
 
-/// Bubbles: the room a tapback takes above a message.
-public let bubblesTapbackTopInset: CGFloat = 26.0
+/// Bubbles: the room a tapback takes above a message, with a gap to the message before as in Messages.
+public let bubblesTapbackTopInset: CGFloat = 33.0
 
 /// Bubbles: the same over a reply: the whole room, or the tapback covers the end of the faded original.
 public let bubblesTapbackReplyInset: CGFloat = bubblesTapbackTopInset

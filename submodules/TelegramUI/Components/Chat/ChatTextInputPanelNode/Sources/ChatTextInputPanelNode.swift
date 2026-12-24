@@ -210,6 +210,10 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     public var contextPlaceholderNode: TextNode?
     public var slowmodePlaceholderNode: ChatTextInputSlowmodePlaceholderNode?
     let textInputContainerBackgroundView: GlassBackgroundView
+    /// Bubbles: the input field's glass, which winter snow settles on.
+    public var bubblesFieldView: UIView {
+        return self.textInputContainerBackgroundView
+    }
     // Bubble-free mode only: the "next channel" island growing out of the text field, while a topic is pulled up.
     private var overscrollIsland: ChatOverscrollIslandHost?
     private let accessoryPanelContainer: UIView

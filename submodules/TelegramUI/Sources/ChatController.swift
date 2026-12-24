@@ -7825,6 +7825,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         super.viewDidAppear(animated)
         self.bubblesUpdateHeaderForLock()
         self.bubblesChatLockOverlay?.authenticate()
+        self.chatDisplayNode.bubblesSnow.setIsVisible(true)
         self.forwardSideListAppearance(.didAppear, animated: animated)
         self.prewarmSideListPanel()
         // The chat's unread counters are on screen again: asked again if it was away.
@@ -8282,6 +8283,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         }
         self.forwardSideListAppearance(.didDisappear, animated: animated)
         self.chatDisplayNode.companionIsVisible = false
+        self.chatDisplayNode.bubblesSnow.setIsVisible(false)
         // Covered by another screen or popped: its unread counters are not on screen.
         self.context.account.viewTracker.updateMessageCounterContextShown(context: self.messageCounterContext, isShown: false)
     }

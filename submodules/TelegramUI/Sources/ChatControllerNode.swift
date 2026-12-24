@@ -238,6 +238,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.historyNode.bubblesContentMoved = { [weak self] in
             self?.bubblesSpringyScroll.contentMoved()
             self?.bubblesTypingFollowScroll()
+            self?.bubblesSnow.contentMoved()
         }
     }
 
@@ -343,6 +344,33 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         return rows
     }, fingerLocation: { [weak self] in
         return self?.historyNode.bubblesScrollFingerLocation
+    })
+
+    /// Bubbles: winter snow, falling behind the messages and settling on them.
+    private(set) lazy var bubblesSnow: BubblesSnow = BubblesSnow(rows: { [weak self] in
+        guard let self, self.chatPresentationInterfaceState.bubbleCorners.bubbleMode else {
+            return []
+        }
+        var rows: [ChatMessageItemView] = []
+        self.historyNode.forEachVisibleItemNode { node in
+            if let row = node as? ChatMessageItemView {
+                rows.append(row)
+            }
+        }
+        return rows
+    }, inputField: { [weak self] in
+        guard let self, let panel = self.textInputPanelNode, self.inputPanelNode === panel else {
+            return nil
+        }
+        return panel.bubblesFieldView
+    }, isOnLightBackground: { [weak self] in
+        guard let self else {
+            return false
+        }
+        if let luminance = self.backgroundNode.bubblesLuminance(in: self.backgroundNode.bounds) {
+            return luminance > 0.7
+        }
+        return !self.chatPresentationInterfaceState.theme.overallDarkAppearance
     })
 
     /// The bubble leaves as soon as typing stops: the message it announced arrives at that moment, in its place, and a
@@ -1507,6 +1535,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     override func didLoad() {
         super.didLoad()
         self.bubblesBindSpringyScroll()
+        self.view.addGestureRecognizer(BubblesSnowTouchRecognizer(touched: { [weak self] point, view in
+            self?.bubblesSnow.touched(at: point, in: view)
+        }))
         
         let recognizer = WindowPanRecognizer(target: nil, action: nil)
         recognizer.cancelsTouchesInView = false
@@ -2652,6 +2683,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.backgroundNode.updateLayout(size: wallpaperBounds.size, displayMode: displayMode, transition: transition)
         }
 
+        if self.historyNodeContainer.view.superview === self.contentContainerNode.contentNode.view {
+            let flakesView = self.bubblesSnow.flakesView
+            if flakesView.superview == nil {
+                self.contentContainerNode.contentNode.view.insertSubview(flakesView, belowSubview: self.historyNodeContainer.view)
+            }
+            transition.updateFrame(view: flakesView, frame: CGRect(origin: CGPoint(), size: layout.size))
+        }
         transition.updateBounds(node: self.historyNodeContainer, bounds: contentBounds)
         transition.updatePosition(node: self.historyNodeContainer, position: contentBounds.center)
         

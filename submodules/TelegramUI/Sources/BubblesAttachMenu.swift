@@ -1,14 +1,17 @@
 import Foundation
 import UIKit
 import Display
+import TelegramCore
 import TelegramPresentationData
+import ChatPresentationInterfaceState
 import AttachmentUI
+import TelegramUIPreferences
 
 /// Bubbles: the "+" menu as Messages has it: a glass panel with a column of round icons and their names rises from
 /// the button over the chat. Each item opens what Telegram's attachment sheet has for it; "More" opens the whole sheet.
 final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
     struct Item {
-        let icon: UIImage
+        let kind: BubblesAttachMenuIcon
         let title: String
         /// Items that move the composer (the sticker panel lifts it) fade out in place instead of shrinking back
         /// into the "+" button, which would chase a button that is still on its way up.
@@ -90,13 +93,21 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
         self.scrollView.alwaysBounceVertical = contentHeight > panelHeight
         self.panelView.contentView.addSubview(self.scrollView)
 
+        self.rowOrigin = CGPoint(x: horizontalInset, y: verticalInset)
         for (index, item) in items.enumerated() {
             let row = BubblesAttachMenuRow(item: item, iconSize: BubblesAttachMenuView.iconSize, titleSpacing: titleSpacing, titleFont: titleFont, textColor: textColor, action: { [weak self] in
                 self?.dismiss(collapseIntoButton: item.collapsesIntoButton, completion: item.action)
             })
-            row.frame = CGRect(x: horizontalInset, y: verticalInset + rowHeight * CGFloat(index), width: panelWidth - horizontalInset - 16.0, height: rowHeight)
+            row.bounds = CGRect(x: 0.0, y: 0.0, width: panelWidth - horizontalInset - 16.0, height: rowHeight)
+            row.center = self.rowCenter(index, size: row.bounds.size)
             self.scrollView.addSubview(row)
+            self.rows.append(row)
         }
+
+        // Held, a row comes off the list and is dragged to another place, as in Messages.
+        let reorder = UILongPressGestureRecognizer(target: self, action: #selector(self.reorderGesture))
+        reorder.minimumPressDuration = 0.4
+        self.scrollView.addGestureRecognizer(reorder)
 
         // The "+" button itself becomes the panel: the glass starts as the button's circle, in its place (the real
         // button hides meanwhile), and grows into the menu while its "+" grows, blurs and fades.
@@ -142,7 +153,7 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
         self.initialAnchor = anchor
         self.lastAnchor = anchor
         self.anchorProvider = anchorProvider
-        let link = CADisplayLink(target: BubblesAttachMenuDisplayLinkTarget(self), selector: #selector(BubblesAttachMenuDisplayLinkTarget.tick))
+        let link = CADisplayLink(target: BubblesAttachMenuDisplayLinkTarget(self), selector: #selector(BubblesAttachMenuDisplayLinkTarget.tick(_:)))
         link.add(to: .main, forMode: .common)
         self.displayLink = link
     }
@@ -197,6 +208,112 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
         animation.duration = duration
         animation.isAdditive = true
         self.liftView.layer.add(animation, forKey: "bubblesLift")
+    }
+
+    // MARK: Reordering
+
+    private var rows: [BubblesAttachMenuRow] = []
+    private var rowOrigin = CGPoint()
+    private var draggedRow: BubblesAttachMenuRow?
+    /// From the finger to the dragged row's centre.
+    private var dragOffset: CGFloat = 0.0
+    /// The finger, in the panel: it stays there while the list scrolls under it.
+    private var dragPosition: CGFloat = 0.0
+    private let dragFeedback = UISelectionFeedbackGenerator()
+
+    private func rowCenter(_ index: Int, size: CGSize) -> CGPoint {
+        return CGPoint(x: self.rowOrigin.x + size.width * 0.5, y: self.rowOrigin.y + size.height * (CGFloat(index) + 0.5))
+    }
+
+    @objc private func reorderGesture(_ recognizer: UILongPressGestureRecognizer) {
+        switch recognizer.state {
+        case .began:
+            let location = recognizer.location(in: self.scrollView)
+            guard !self.isDismissing, let row = self.rows.first(where: { $0.frame.contains(location) }) else {
+                return
+            }
+            self.draggedRow = row
+            self.dragOffset = row.center.y - location.y
+            self.dragPosition = recognizer.location(in: self.panelView).y
+            self.scrollView.bringSubviewToFront(row)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            self.dragFeedback.prepare()
+            UIView.animate(withDuration: 0.2, delay: 0.0, options: [.allowUserInteraction], animations: {
+                row.transform = CGAffineTransform(scaleX: 1.08, y: 1.08)
+                for other in self.rows where other !== row {
+                    other.alpha = 0.6
+                }
+            })
+        case .changed:
+            self.dragPosition = recognizer.location(in: self.panelView).y
+            self.updateDraggedRow()
+        case .ended, .cancelled, .failed:
+            self.finishReordering()
+        default:
+            break
+        }
+    }
+
+    private func updateDraggedRow() {
+        guard let row = self.draggedRow, let index = self.rows.firstIndex(where: { $0 === row }) else {
+            return
+        }
+        let height = row.bounds.height
+        let first = self.rowCenter(0, size: row.bounds.size).y
+        let last = self.rowCenter(self.rows.count - 1, size: row.bounds.size).y
+        row.center.y = min(last, max(first, self.dragPosition + self.scrollView.contentOffset.y + self.dragOffset))
+
+        let target = min(self.rows.count - 1, max(0, Int(((row.center.y - first) / height).rounded())))
+        if target != index {
+            self.rows.remove(at: index)
+            self.rows.insert(row, at: target)
+            self.dragFeedback.selectionChanged()
+            self.layoutRows(except: row)
+        }
+    }
+
+    private func layoutRows(except dragged: BubblesAttachMenuRow?) {
+        UIView.animate(withDuration: 0.35, delay: 0.0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0.0, options: [.allowUserInteraction, .beginFromCurrentState], animations: {
+            for (index, row) in self.rows.enumerated() where row !== dragged {
+                row.center = self.rowCenter(index, size: row.bounds.size)
+            }
+        })
+    }
+
+    /// Near the panel's top or bottom the list goes on under the dragged row.
+    fileprivate func scrollWhileReordering(elapsed: CGFloat) {
+        guard self.draggedRow != nil else {
+            return
+        }
+        let edge: CGFloat = 60.0
+        let height = self.scrollView.bounds.height
+        var pull: CGFloat = 0.0
+        if self.dragPosition < edge {
+            pull = -min(1.0, (edge - self.dragPosition) / edge)
+        } else if self.dragPosition > height - edge {
+            pull = min(1.0, (self.dragPosition - height + edge) / edge)
+        }
+        let maxOffset = max(0.0, self.scrollView.contentSize.height - height)
+        let offset = min(maxOffset, max(0.0, self.scrollView.contentOffset.y + pull * 420.0 * min(0.05, elapsed)))
+        if pull != 0.0 && offset != self.scrollView.contentOffset.y {
+            self.scrollView.contentOffset.y = offset
+            self.updateDraggedRow()
+        }
+    }
+
+    private func finishReordering() {
+        guard let row = self.draggedRow else {
+            return
+        }
+        self.draggedRow = nil
+        self.layoutRows(except: nil)
+        UIView.animate(withDuration: 0.2, delay: 0.0, options: [.allowUserInteraction], animations: {
+            row.transform = .identity
+            for other in self.rows {
+                other.alpha = 1.0
+            }
+        })
+        BubblesAttachMenuOrder.save(visible: self.rows.map(\.kind))
     }
 
     /// The "+" button's frame in this view's space, as the chat's layout has it now.
@@ -310,8 +427,9 @@ private final class BubblesAttachMenuDisplayLinkTarget: NSObject {
         self.menu = menu
     }
 
-    @objc func tick() {
+    @objc func tick(_ link: CADisplayLink) {
         self.menu?.trackAnchor()
+        self.menu?.scrollWhileReordering(elapsed: CGFloat(link.targetTimestamp - link.timestamp))
     }
 }
 
@@ -329,7 +447,37 @@ private func bubblesAttachMenuBlurred(_ image: UIImage) -> UIImage {
     }
 }
 
+/// The order the user dragged the items into.
+enum BubblesAttachMenuOrder {
+    /// Every item, in the saved order. One the saved order does not know (added in an update) stands after its default
+    /// neighbour.
+    private static var all: [BubblesAttachMenuIcon] {
+        var result = BubblesTabSettings.attachMenuOrder.compactMap(BubblesAttachMenuIcon.init(rawValue:))
+        let defaults = BubblesAttachMenuIcon.allCases
+        for (index, kind) in defaults.enumerated() where !result.contains(kind) {
+            if index > 0, let previous = result.firstIndex(of: defaults[index - 1]) {
+                result.insert(kind, at: previous + 1)
+            } else {
+                result.insert(kind, at: 0)
+            }
+        }
+        return result
+    }
+
+    static func sorted(_ items: [BubblesAttachMenuView.Item]) -> [BubblesAttachMenuView.Item] {
+        return self.all.compactMap { kind in items.first(where: { $0.kind == kind }) }
+    }
+
+    /// The items this chat does not show keep their places; the shown ones share out the rest in their new order.
+    static func save(visible: [BubblesAttachMenuIcon]) {
+        var remaining = visible[...]
+        let order = self.all.map { visible.contains($0) ? (remaining.popFirst() ?? $0) : $0 }
+        BubblesTabSettings.attachMenuOrder = order.map(\.rawValue)
+    }
+}
+
 private final class BubblesAttachMenuRow: UIControl {
+    let kind: BubblesAttachMenuIcon
     private let iconBackground = UIView()
     private let iconView = UIImageView()
     private let titleLabel = UILabel()
@@ -338,6 +486,7 @@ private final class BubblesAttachMenuRow: UIControl {
     private let titleSpacing: CGFloat
 
     init(item: BubblesAttachMenuView.Item, iconSize: CGFloat, titleSpacing: CGFloat, titleFont: UIFont, textColor: UIColor, action: @escaping () -> Void) {
+        self.kind = item.kind
         self.action = action
         self.iconSize = iconSize
         self.titleSpacing = titleSpacing
@@ -346,7 +495,7 @@ private final class BubblesAttachMenuRow: UIControl {
         self.iconBackground.isUserInteractionEnabled = false
         self.addSubview(self.iconBackground)
 
-        self.iconView.image = item.icon
+        self.iconView.image = item.kind.image(size: iconSize)
         self.iconView.contentMode = .scaleAspectFit
         self.iconBackground.addSubview(self.iconView)
 
@@ -383,6 +532,32 @@ private final class BubblesAttachMenuRow: UIControl {
 }
 
 extension ChatControllerImpl {
+    /// What `presentAttachmentMenu` offers in this chat besides photos and files; keep the two in step.
+    private func bubblesAttachAvailability() -> (photos: Bool, stickers: Bool, polls: Bool, locationAndContact: Bool) {
+        if self.presentationInterfaceState.interfaceState.editMessage != nil {
+            return (false, false, false, false)
+        }
+        guard let peer = self.presentationInterfaceState.renderedPeer?.peer else {
+            return (true, true, false, true)
+        }
+        let canByPassRestrictions = canBypassRestrictions(chatPresentationInterfaceState: self.presentationInterfaceState)
+        if let user = peer as? TelegramUser {
+            return (true, true, user.botInfo != nil || user.id == self.context.account.peerId, true)
+        } else if peer is TelegramSecretChat {
+            return (true, true, false, true)
+        } else if let channel = peer as? TelegramChannel {
+            return (
+                channel.hasBannedPermission(.banSendPhotos, ignoreDefault: canByPassRestrictions) == nil,
+                channel.hasBannedPermission(.banSendStickers, ignoreDefault: canByPassRestrictions) == nil,
+                channel.hasBannedPermission(.banSendPolls, ignoreDefault: canByPassRestrictions) == nil && !channel.isMonoForum,
+                channel.hasBannedPermission(.banSendText, ignoreDefault: canByPassRestrictions) == nil
+            )
+        } else if let group = peer as? TelegramGroup {
+            return (!group.hasBannedPermission(.banSendPhotos), !group.hasBannedPermission(.banSendStickers), !group.hasBannedPermission(.banSendPolls), !group.hasBannedPermission(.banSendText))
+        }
+        return (true, true, true, true)
+    }
+
     func bubblesPresentAttachMenu() {
         guard self.isNodeLoaded, let anchor = self.chatDisplayNode.frameForAttachmentButton() else {
             self.presentAttachmentMenu(subject: .default)
@@ -407,30 +582,54 @@ extension ChatControllerImpl {
 
         let lang = strings.baseLanguageCode
         let isUkrainian = lang.hasPrefix("uk")
-        let iconSize = BubblesAttachMenuView.iconSize
         // Icons as Messages draws them: round badges that look like the iOS apps (BubblesAttachMenuIcon).
         var items: [BubblesAttachMenuView.Item] = [
-            BubblesAttachMenuView.Item(icon: BubblesAttachMenuIcon.camera.image(size: iconSize), title: isRussian ? "Камера" : "Camera", action: { [weak self] in
+            BubblesAttachMenuView.Item(kind: .camera, title: isRussian ? "Камера" : "Camera", action: { [weak self] in
                 self?.openCamera(entry: .placeholder)
             }),
-            BubblesAttachMenuView.Item(icon: BubblesAttachMenuIcon.photos.image(size: iconSize), title: strings.Attachment_Gallery, action: open(.gallery))
+            BubblesAttachMenuView.Item(kind: .photos, title: strings.Attachment_Gallery, action: open(.gallery))
         ]
         if self.presentationInterfaceState.interfaceState.editMessage == nil {
-            items.append(BubblesAttachMenuView.Item(icon: BubblesAttachMenuIcon.stickers.image(size: iconSize), title: isUkrainian ? "Стікери" : (isRussian ? "Стикеры" : "Stickers"), collapsesIntoButton: false, action: { [weak self] in
+            items.append(BubblesAttachMenuView.Item(kind: .stickers, title: isUkrainian ? "Стікери" : (isRussian ? "Стикеры" : "Stickers"), collapsesIntoButton: false, action: { [weak self] in
                 self?.chatDisplayNode.openStickers(beginWithEmoji: false)
             }))
         }
+        // Only what this chat takes: an item the sheet does not have would open the gallery instead.
+        let available = self.bubblesAttachAvailability()
+        if available.photos {
+            items.append(BubblesAttachMenuView.Item(kind: .drawing, title: isUkrainian ? "Малюнок" : (isRussian ? "Рисунок" : "Drawing"), action: { [weak self] in
+                self?.bubblesOpenDrawing()
+            }))
+            if BubblesImagePlayground.isAvailable {
+                items.append(BubblesAttachMenuView.Item(kind: .imagePlayground, title: "Image Playground", action: { [weak self] in
+                    self?.bubblesOpenImagePlayground(genmoji: false)
+                }))
+            }
+        }
+        if available.stickers && BubblesImagePlayground.isGenmojiAvailable {
+            items.append(BubblesAttachMenuView.Item(kind: .genmoji, title: "Genmoji", action: { [weak self] in
+                self?.bubblesOpenImagePlayground(genmoji: true)
+            }))
+        }
         items.append(contentsOf: [
-            BubblesAttachMenuView.Item(icon: BubblesAttachMenuIcon.files.image(size: iconSize), title: strings.Attachment_File, action: open(.file)),
-            BubblesAttachMenuView.Item(icon: BubblesAttachMenuIcon.location.image(size: iconSize), title: strings.Attachment_Location, action: open(.location)),
-            BubblesAttachMenuView.Item(icon: BubblesAttachMenuIcon.contact.image(size: iconSize), title: strings.Attachment_Contact, action: open(.contact)),
-            BubblesAttachMenuView.Item(icon: BubblesAttachMenuIcon.poll.image(size: iconSize), title: strings.Attachment_Poll, action: open(.poll)),
-            BubblesAttachMenuView.Item(icon: BubblesAttachMenuIcon.more.image(size: iconSize), title: isRussian ? "Ещё" : "More", action: { [weak self] in
+            BubblesAttachMenuView.Item(kind: .files, title: strings.Attachment_File, action: open(.file))
+        ])
+        if available.locationAndContact {
+            items.append(contentsOf: [
+                BubblesAttachMenuView.Item(kind: .location, title: strings.Attachment_Location, action: open(.location)),
+                BubblesAttachMenuView.Item(kind: .contact, title: strings.Attachment_Contact, action: open(.contact))
+            ])
+        }
+        if available.polls {
+            items.append(BubblesAttachMenuView.Item(kind: .poll, title: strings.Attachment_Poll, action: open(.poll)))
+        }
+        items.append(
+            BubblesAttachMenuView.Item(kind: .more, title: isRussian ? "Ещё" : "More", action: { [weak self] in
                 self?.presentAttachmentMenu(subject: .default)
             })
-        ])
+        )
 
-        let view = BubblesAttachMenuView(frame: self.view.bounds, isDark: presentationData.theme.overallDarkAppearance, items: items, anchor: anchor, anchorProvider: { [weak self] in
+        let view = BubblesAttachMenuView(frame: self.view.bounds, isDark: presentationData.theme.overallDarkAppearance, items: BubblesAttachMenuOrder.sorted(items), anchor: anchor, anchorProvider: { [weak self] in
             return self?.chatDisplayNode.frameForAttachmentButton()
         }, setButtonHidden: { [weak self] hidden in
             self?.chatDisplayNode.bubblesSetAttachmentButtonHidden(hidden)

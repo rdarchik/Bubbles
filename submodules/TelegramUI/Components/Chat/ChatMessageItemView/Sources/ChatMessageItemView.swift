@@ -1742,6 +1742,13 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         return self.bounds
     }
 
+    /// Bubbles: what winter snow settles on (`BubblesSnow`): the bubble's frame and the view it is in, which moves with
+    /// it. Nil for a message without a bubble. `room` is how
+    /// high the snow may pile before it covers what the message itself has above the bubble.
+    open func bubblesSnowSurface() -> (view: UIView, frame: CGRect, room: CGFloat)? {
+        return nil
+    }
+
     /// The bottom of everything the item draws for its message (in this node): `contentFrame()`'s, or lower where
     /// something hangs under it (the buttons under a bubble). A host laying the message out among its own content (the
     /// News tab's post row) makes room down to here.

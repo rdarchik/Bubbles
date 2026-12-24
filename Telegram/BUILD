@@ -331,7 +331,8 @@ filegroup(
 # Bubbles: Telegram's alternate icons are its logo, which a third-party client may not use.
 alternate_icon_folders = []
 
-composer_icon_folders = ["Bubbles"]
+# BubblesWinter: the snowy icon offered in Settings ▸ Bubbles in winter (`primary_app_icon` keeps Bubbles the main one).
+composer_icon_folders = ["Bubbles", "BubblesWinter"]
 
 [
     filegroup(
@@ -2039,6 +2040,7 @@ ios_application(
         ":UrlTypesInfoPlist",
     ],
     app_icons = [ ":{}_icon".format(name) for name in composer_icon_folders ],
+    primary_app_icon = "Bubbles",
     alternate_icons = [
         ":{}".format(name) for name in alternate_icon_folders
     ],

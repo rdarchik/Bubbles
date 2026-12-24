@@ -4,10 +4,14 @@ import Display
 
 /// Bubbles: the "+" menu's icons, round badges in the look of the iOS apps they stand for, as Messages has them.
 /// All are drawn here on a 100-point canvas and scaled to the size asked for.
-enum BubblesAttachMenuIcon {
+/// The cases stand in the menu's default order; the raw values are saved with the user's own order.
+enum BubblesAttachMenuIcon: String, CaseIterable {
     case camera
     case photos
     case stickers
+    case drawing
+    case imagePlayground
+    case genmoji
     case files
     case location
     case contact
@@ -28,6 +32,12 @@ enum BubblesAttachMenuIcon {
                 BubblesAttachMenuIcon.drawPhotos(context)
             case .stickers:
                 BubblesAttachMenuIcon.drawStickers(context)
+            case .drawing:
+                BubblesAttachMenuIcon.drawDrawing(context)
+            case .imagePlayground:
+                BubblesAttachMenuIcon.drawImagePlayground(context)
+            case .genmoji:
+                BubblesAttachMenuIcon.drawGenmoji(context)
             case .files:
                 BubblesAttachMenuIcon.drawFiles(context)
             case .location:
@@ -40,6 +50,10 @@ enum BubblesAttachMenuIcon {
                 BubblesAttachMenuIcon.drawMore(context)
             }
             context.restoreGState()
+            if case .stickers = self {
+                // Not a badge: the sticker has its own outline.
+                return
+            }
             // The thin rim iOS 26 icons have: light, with a hint of shade that keeps a white badge visible on white.
             context.setStrokeColor(UIColor(white: 0.0, alpha: 0.08).cgColor)
             context.setLineWidth(1.6)
@@ -145,29 +159,198 @@ enum BubblesAttachMenuIcon {
         context.restoreGState()
     }
 
-    /// A white sticker with a smile, its corner peeling off.
+    /// The Messages sticker: a round one, violet to blue, its top right corner peeled over.
     private static func drawStickers(_ context: CGContext) {
-        self.fill(context, self.canvas, 0xb58cff, 0x6d4dff)
-        let sticker = UIBezierPath()
-        sticker.move(to: CGPoint(x: 77.0, y: 54.0))
-        sticker.addArc(withCenter: CGPoint(x: 50.0, y: 50.0), radius: 27.5, startAngle: 0.145, endAngle: .pi * 0.5 - 0.145, clockwise: false)
-        sticker.addCurve(to: CGPoint(x: 77.0, y: 54.0), controlPoint1: CGPoint(x: 58.0, y: 62.0), controlPoint2: CGPoint(x: 62.0, y: 58.0))
-        sticker.close()
-        self.fillPath(context, sticker, 0xffffff, 0xf0eaff)
+        let top = CGPoint(x: 35.0, y: 3.4)
+        let right = CGPoint(x: 96.6, y: 65.0)
+        let center = CGPoint(x: 50.0, y: 50.0)
+        let radius: CGFloat = 48.96
+        func addFold(to path: UIBezierPath) {
+            path.addCurve(to: right, controlPoint1: CGPoint(x: 38.0, y: 33.0), controlPoint2: CGPoint(x: 63.0, y: 62.0))
+        }
+        func gradient(_ path: UIBezierPath, _ colors: [UInt32], _ start: CGPoint, _ end: CGPoint) {
+            guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors.map { UIColor(rgb: $0).cgColor } as CFArray, locations: nil) else {
+                return
+            }
+            context.saveGState()
+            context.addPath(path.cgPath)
+            context.clip()
+            context.drawLinearGradient(gradient, start: start, end: end, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            context.restoreGState()
+        }
+        let sheet = UIBezierPath()
+        sheet.move(to: top)
+        addFold(to: sheet)
+        sheet.addArc(withCenter: center, radius: radius, startAngle: atan2(right.y - center.y, right.x - center.x), endAngle: atan2(top.y - center.y, top.x - center.x), clockwise: true)
+        sheet.close()
+        gradient(sheet, [0xc79df0, 0xa79cf0, 0x68a4f0, 0x6fb4f4], CGPoint(x: 30.0, y: 8.0), CGPoint(x: 58.0, y: 98.0))
         let peel = UIBezierPath()
-        peel.move(to: CGPoint(x: 77.0, y: 54.0))
-        peel.addCurve(to: CGPoint(x: 54.0, y: 77.0), controlPoint1: CGPoint(x: 62.0, y: 58.0), controlPoint2: CGPoint(x: 58.0, y: 62.0))
-        peel.addQuadCurve(to: CGPoint(x: 77.0, y: 54.0), controlPoint: CGPoint(x: 69.0, y: 69.0))
+        peel.move(to: top)
+        addFold(to: peel)
         peel.close()
-        self.fillPath(context, peel, 0xe4d8ff, 0xc3aeff)
-        context.setFillColor(UIColor(rgb: 0x6a48f0).cgColor)
-        context.fillEllipse(in: CGRect(x: 37.0, y: 38.0, width: 7.0, height: 9.0))
-        context.fillEllipse(in: CGRect(x: 55.0, y: 38.0, width: 7.0, height: 9.0))
-        context.setStrokeColor(UIColor(rgb: 0x6a48f0).cgColor)
-        context.setLineWidth(4.5)
-        context.setLineCap(.round)
-        context.addPath(UIBezierPath(arcCenter: CGPoint(x: 48.0, y: 50.0), radius: 12.0, startAngle: .pi * 0.2, endAngle: .pi * 0.8, clockwise: true).cgPath)
+        gradient(peel, [0xf1dcfb, 0xcfa6f2, 0xe9dcfb], top, right)
+        context.setStrokeColor(UIColor(white: 1.0, alpha: 0.75).cgColor)
+        context.setLineWidth(1.8)
+        context.setLineJoin(.round)
+        context.addPath(sheet.cgPath)
+        context.addPath(peel.cgPath)
         context.strokePath()
+    }
+
+    /// Draws `content` at once, with a soft shadow under it; the shadow's sizes are the canvas's.
+    private static func shadowed(_ context: CGContext, offset: CGFloat, blur: CGFloat, color: UIColor, _ content: () -> Void) {
+        // Shadows ignore the context's scale.
+        let scale = abs(context.userSpaceToDeviceSpaceTransform.a)
+        context.saveGState()
+        context.setShadow(offset: CGSize(width: 0.0, height: offset * scale), blur: blur * scale, color: color.cgColor)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        content()
+        context.endTransparencyLayer()
+        context.restoreGState()
+    }
+
+    /// Messages' Drawing: a black brush line on white, thinner towards its end.
+    private static func drawDrawing(_ context: CGContext) {
+        self.fill(context, self.canvas, 0xffffff, 0xf1f1f3)
+        let points: [(CGFloat, CGFloat)] = [
+            (17.0, 55.5),
+            (27.0, 46.0), (42.0, 31.0), (51.0, 24.5),
+            (58.0, 19.5), (66.0, 23.0), (61.0, 32.0),
+            (55.0, 43.0), (45.0, 54.0), (39.0, 65.0),
+            (36.0, 72.0), (41.0, 75.0), (48.0, 70.0),
+            (55.0, 64.0), (62.0, 55.0), (69.0, 52.0),
+            (75.0, 49.5), (78.0, 54.0), (74.0, 60.0),
+            (70.0, 66.0), (67.0, 70.0), (68.0, 74.0),
+            (69.0, 78.0), (74.0, 76.0), (78.0, 71.5)
+        ]
+        let brush = UIBezierPath()
+        let segments = (points.count - 1) / 3
+        let steps = 60
+        for segment in 0 ..< segments {
+            let p = points[(segment * 3) ... (segment * 3 + 3)].map { $0 }
+            for step in 0 ... steps {
+                let t = CGFloat(step) / CGFloat(steps)
+                let u = 1.0 - t
+                let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t)
+                let progress = (CGFloat(segment) + t) / CGFloat(segments)
+                brush.append(self.circle(a * p[0].0 + b * p[1].0 + c * p[2].0 + d * p[3].0, a * p[0].1 + b * p[1].1 + c * p[2].1 + d * p[3].1, 4.5 - 2.6 * progress))
+            }
+        }
+        self.shadowed(context, offset: 2.0, blur: 4.0, color: UIColor(white: 0.0, alpha: 0.25)) {
+            self.fillPath(context, brush, 0x000000, 0x3a3a3c)
+        }
+    }
+
+    /// Image Playground: a night landscape in a soap bubble, a small bubble at its side, on black.
+    private static func drawImagePlayground(_ context: CGContext) {
+        self.fill(context, self.canvas, 0x2b2b2b, 0x0a0a0a)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        func rim(_ path: UIBezierPath, width: CGFloat, alpha: CGFloat) {
+            guard let gradient = CGGradient(colorsSpace: colorSpace, colors: ([0xf0a070, 0xd8c8e8, 0x5a78ff, 0xe8f2ff] as [UInt32]).map { UIColor(rgb: $0, alpha: alpha).cgColor } as CFArray, locations: [0.0, 0.4, 0.75, 1.0]) else {
+                return
+            }
+            context.saveGState()
+            context.addPath(path.cgPath)
+            context.setLineWidth(width)
+            context.replacePathWithStrokedPath()
+            context.clip()
+            context.drawLinearGradient(gradient, start: CGPoint(x: path.bounds.midX - 6.0, y: path.bounds.minY), end: CGPoint(x: path.bounds.midX + 6.0, y: path.bounds.maxY), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+            context.restoreGState()
+        }
+        let bubble = UIBezierPath(ovalIn: CGRect(x: 18.0, y: 17.5, width: 67.0, height: 60.5))
+        context.saveGState()
+        context.addPath(bubble.cgPath)
+        context.clip()
+        self.fill(context, bubble.bounds, 0x37334a, 0x3c3c5c)
+        self.shadowed(context, offset: 0.0, blur: 6.0, color: UIColor(white: 1.0, alpha: 0.8)) {
+            context.setFillColor(UIColor.white.cgColor)
+            context.addPath(self.circle(46.0, 36.0, 5.4).cgPath)
+            context.fillPath()
+        }
+        let right = UIBezierPath()
+        right.move(to: CGPoint(x: 42.0, y: 80.0))
+        right.addCurve(to: CGPoint(x: 66.0, y: 41.0), controlPoint1: CGPoint(x: 52.0, y: 56.0), controlPoint2: CGPoint(x: 60.0, y: 41.0))
+        right.addCurve(to: CGPoint(x: 88.0, y: 56.0), controlPoint1: CGPoint(x: 72.0, y: 41.0), controlPoint2: CGPoint(x: 78.0, y: 54.0))
+        right.addLine(to: CGPoint(x: 88.0, y: 80.0))
+        right.close()
+        self.fillPath(context, right, 0xa9a5ae, 0x5b5b86)
+        let left = UIBezierPath()
+        left.move(to: CGPoint(x: 14.0, y: 66.0))
+        left.addCurve(to: CGPoint(x: 38.0, y: 48.5), controlPoint1: CGPoint(x: 26.0, y: 58.0), controlPoint2: CGPoint(x: 32.0, y: 48.5))
+        left.addCurve(to: CGPoint(x: 64.0, y: 80.0), controlPoint1: CGPoint(x: 45.0, y: 48.5), controlPoint2: CGPoint(x: 52.0, y: 66.0))
+        left.addLine(to: CGPoint(x: 14.0, y: 80.0))
+        left.close()
+        self.fillPath(context, left, 0x9c98a4, 0x66668c)
+        // The blue light in the bubble's lower right.
+        if let glow = CGGradient(colorsSpace: colorSpace, colors: [UIColor(rgb: 0x3d5cff, alpha: 0.0).cgColor, UIColor(rgb: 0x3d5cff, alpha: 0.0).cgColor, UIColor(rgb: 0x4a68ff, alpha: 0.95).cgColor] as CFArray, locations: [0.0, 0.6, 1.0]) {
+            context.drawRadialGradient(glow, startCenter: CGPoint(x: 44.0, y: 38.0), startRadius: 0.0, endCenter: CGPoint(x: 44.0, y: 38.0), endRadius: 42.0, options: [.drawsAfterEndLocation])
+        }
+        rim(bubble, width: 9.0, alpha: 0.3)
+        rim(bubble, width: 3.6, alpha: 1.0)
+        context.restoreGState()
+
+        let small = self.circle(28.4, 71.0, 11.0)
+        context.setFillColor(UIColor(rgb: 0x5a5fc0, alpha: 0.45).cgColor)
+        context.addPath(small.cgPath)
+        context.fillPath()
+        rim(small, width: 1.8, alpha: 0.9)
+    }
+
+    /// Genmoji: a laughing face with a plus, navy going to warm and teal below, a rainbow glow under it.
+    private static func drawGenmoji(_ context: CGContext) {
+        self.fill(context, self.canvas, 0xffffff, 0xf4f4f6)
+        let center = CGPoint(x: 50.0, y: 50.7)
+        for (x, color) in [(38.0, 0xff9a62), (50.0, 0x8fd8c8), (62.0, 0x7fa8ff)] as [(CGFloat, UInt32)] {
+            guard let glow = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: [UIColor(rgb: color, alpha: 0.5).cgColor, UIColor(rgb: color, alpha: 0.0).cgColor] as CFArray, locations: [0.0, 1.0]) else {
+                continue
+            }
+            context.drawRadialGradient(glow, startCenter: CGPoint(x: x, y: 65.0), startRadius: 0.0, endCenter: CGPoint(x: x, y: 65.0), endRadius: 20.0, options: [])
+        }
+        // The face stays white over the glow.
+        context.setFillColor(UIColor(rgb: 0xfdfdfe).cgColor)
+        context.addPath(self.circle(center.x, center.y, 23.5).cgPath)
+        context.fillPath()
+
+        let shape = CGMutablePath()
+        func add(_ path: UIBezierPath, stroke width: CGFloat) {
+            shape.addPath(path.cgPath.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 1.0))
+        }
+        // Open at the top right, where the plus stands.
+        shape.addPath(UIBezierPath(arcCenter: center, radius: 24.0, startAngle: -.pi * 0.07, endAngle: -.pi * 0.39, clockwise: true).cgPath.copy(strokingWithWidth: 4.6, lineCap: .butt, lineJoin: .round, miterLimit: 1.0))
+        let plus = UIBezierPath()
+        plus.move(to: CGPoint(x: 63.8, y: 30.7))
+        plus.addLine(to: CGPoint(x: 80.2, y: 30.7))
+        add(plus, stroke: 4.2)
+        let plusVertical = UIBezierPath()
+        plusVertical.move(to: CGPoint(x: 72.0, y: 22.5))
+        plusVertical.addLine(to: CGPoint(x: 72.0, y: 38.9))
+        add(plusVertical, stroke: 4.2)
+        shape.addPath(self.circle(42.3, 45.0, 3.3).cgPath)
+        shape.addPath(self.circle(57.7, 45.0, 3.3).cgPath)
+        let mouth = UIBezierPath()
+        mouth.move(to: CGPoint(x: 35.0, y: 54.5))
+        mouth.addQuadCurve(to: CGPoint(x: 65.0, y: 54.5), controlPoint: CGPoint(x: 50.0, y: 57.5))
+        mouth.addCurve(to: CGPoint(x: 50.0, y: 69.0), controlPoint1: CGPoint(x: 64.0, y: 63.0), controlPoint2: CGPoint(x: 58.0, y: 69.0))
+        mouth.addCurve(to: CGPoint(x: 35.0, y: 54.5), controlPoint1: CGPoint(x: 42.0, y: 69.0), controlPoint2: CGPoint(x: 36.0, y: 63.0))
+        mouth.close()
+        add(mouth, stroke: 2.6)
+        // Under the teeth.
+        let inside = UIBezierPath()
+        inside.move(to: CGPoint(x: 37.5, y: 61.5))
+        inside.addQuadCurve(to: CGPoint(x: 62.5, y: 61.5), controlPoint: CGPoint(x: 50.0, y: 64.0))
+        inside.addQuadCurve(to: CGPoint(x: 50.0, y: 69.0), controlPoint: CGPoint(x: 58.0, y: 69.0))
+        inside.addQuadCurve(to: CGPoint(x: 37.5, y: 61.5), controlPoint: CGPoint(x: 42.0, y: 69.0))
+        inside.close()
+        shape.addPath(inside.cgPath)
+
+        guard let ink = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: ([0x14223f, 0x1b2a47, 0x7d8583, 0x93a09a] as [UInt32]).map { UIColor(rgb: $0).cgColor } as CFArray, locations: [0.0, 0.45, 0.85, 1.0]) else {
+            return
+        }
+        context.saveGState()
+        context.addPath(shape)
+        context.clip()
+        context.drawLinearGradient(ink, start: CGPoint(x: 50.0, y: 24.0), end: CGPoint(x: 50.0, y: 77.0), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        context.restoreGState()
     }
 
     /// The Files folder: blue on white.

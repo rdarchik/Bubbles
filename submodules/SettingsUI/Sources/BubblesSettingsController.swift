@@ -8,6 +8,7 @@ import TelegramUIPreferences
 import ItemListUI
 import PresentationDataUtils
 import AccountContext
+import WallpaperGridScreen
 
 /// Bubbles' own settings (Settings ▸ Bubbles): tabs, chat list, camera options and the About screen.
 private final class BubblesSettingsControllerArguments {
@@ -17,16 +18,18 @@ private final class BubblesSettingsControllerArguments {
     let openLink: (String) -> Void
     let openHiddenChats: () -> Void
     let openBrowser: () -> Void
+    let openWinterWallpapers: () -> Void
     let openNotifications: () -> Void
     let openReactions: () -> Void
     let openHomeScreen: () -> Void
     let openAbout: () -> Void
     let setMenuBlur: (Double) -> Void
 
-    init(setMenuBlur: @escaping (Double) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openNotifications: @escaping () -> Void, openReactions: @escaping () -> Void, openHomeScreen: @escaping () -> Void, openAbout: @escaping () -> Void) {
+    init(setMenuBlur: @escaping (Double) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openWinterWallpapers: @escaping () -> Void, openNotifications: @escaping () -> Void, openReactions: @escaping () -> Void, openHomeScreen: @escaping () -> Void, openAbout: @escaping () -> Void) {
         self.setMenuBlur = setMenuBlur
         self.openHiddenChats = openHiddenChats
         self.openBrowser = openBrowser
+        self.openWinterWallpapers = openWinterWallpapers
         self.openNotifications = openNotifications
         self.openReactions = openReactions
         self.openHomeScreen = openHomeScreen
@@ -69,6 +72,8 @@ enum BubblesSettingsToggle: Int32 {
     case hideBotBar
     case stickerButton
     case settingsHeader
+    case winterSnow
+    case winterIcon
 
     var value: Bool {
         switch self {
@@ -130,6 +135,10 @@ enum BubblesSettingsToggle: Int32 {
             return BubblesTabSettings.namesAboveBubbles
         case .chatListChecks:
             return BubblesTabSettings.chatListChecks
+        case .winterSnow:
+            return BubblesTabSettings.winterSnow
+        case .winterIcon:
+            return BubblesTabSettings.winterIcon
         }
     }
 
@@ -193,6 +202,10 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTabSettings.namesAboveBubbles = value
         case .chatListChecks:
             BubblesTabSettings.chatListChecks = value
+        case .winterSnow:
+            BubblesTabSettings.winterSnow = value
+        case .winterIcon:
+            BubblesTabSettings.winterIcon = value
         }
     }
 }
@@ -209,6 +222,7 @@ private enum BubblesSettingsSection: Int32 {
     case privacy
     case transfers
     case about
+    case winter
 }
 
 /// Picks the string for the interface language: Russian, Ukrainian, otherwise English.
@@ -233,6 +247,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
     case hiddenChats(Int32, String, String)
     case notifications(Int32, String, String)
     case browser(Int32, String)
+    case winterWallpapers(Int32, String)
     case about(Int32, String, String)
     case reactions(Int32, String, String)
     case homeScreen(Int32, String, String)
@@ -254,6 +269,8 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return BubblesSettingsSection.about.rawValue
         case .notifications:
             return BubblesSettingsSection.notifications.rawValue
+        case .winterWallpapers:
+            return BubblesSettingsSection.winter.rawValue
         case .browser, .reactions, .homeScreen:
             return BubblesSettingsSection.chats.rawValue
         case .menuBlur:
@@ -263,7 +280,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
 
     var stableId: Int32 {
         switch self {
-        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .notifications(id, _, _), let .browser(id, _), let .about(id, _, _), let .reactions(id, _, _), let .homeScreen(id, _, _), let .menuBlur(id, _, _, _, _):
+        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .notifications(id, _, _), let .browser(id, _), let .winterWallpapers(id, _), let .about(id, _, _), let .reactions(id, _, _), let .homeScreen(id, _, _), let .menuBlur(id, _, _, _, _):
             return id
         }
     }
@@ -307,6 +324,10 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.openHomeScreen()
             })
+        case let .winterWallpapers(_, title):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
+                arguments.openWinterWallpapers()
+            })
         case let .browser(_, title):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.openBrowser()
@@ -339,6 +360,17 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
     }
     func toggle(_ section: BubblesSettingsSection, _ toggle: BubblesSettingsToggle, _ title: String) {
         entries.append(.toggle(next(), section, toggle, title, toggle.value))
+    }
+
+    if BubblesWinter.isSeason {
+        entries.append(.header(next(), .winter, bubblesL(lang, "ЗИМА", "ЗИМА", "WINTER")))
+        toggle(.winter, .winterSnow, bubblesL(lang, "Снег в чатах", "Сніг у чатах", "Snow in Chats"))
+        toggle(.winter, .winterIcon, bubblesL(lang, "Снежная иконка", "Сніжна іконка", "Snowy App Icon"))
+        entries.append(.winterWallpapers(next(), bubblesL(lang, "Зимние обои", "Зимові шпалери", "Winter Wallpapers")))
+        entries.append(.footer(next(), .winter, bubblesL(lang,
+            "Только до 10 января, потом снег и иконка уберутся сами. Снег падает за сообщениями и собирается в сугробы на них и на поле ввода. Его нет в режиме энергосбережения и при «Уменьшении движения». Зимние обои — первые четыре в списке; выбранные останутся и после праздников.",
+            "Лише до 10 січня, потім сніг та іконка приберуться самі. Сніг падає за повідомленнями і збирається в кучугури на них і на полі введення. Його немає в режимі енергозбереження та при «Зменшенні руху». Зимові шпалери — перші чотири у списку; вибрані залишаться й після свят.",
+            "Until 10 January only; then the snow and the icon go away by themselves. Snow falls behind the messages and settles in drifts on them and on the input field. There is none in Low Power Mode or with Reduce Motion. The winter wallpapers are the first four in the list; one you set stays after the holidays.")))
     }
 
     entries.append(.header(next(), .tabs, bubblesL(lang, "ВКЛАДКИ", "ВКЛАДКИ", "TABS")))
@@ -462,6 +494,7 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     var openLinkImpl: ((String) -> Void)?
     var openHiddenChatsImpl: (() -> Void)?
     var openBrowserImpl: (() -> Void)?
+    var openWinterWallpapersImpl: (() -> Void)?
     var openNotificationsImpl: (() -> Void)?
     var openReactionsImpl: (() -> Void)?
     var openHomeScreenImpl: (() -> Void)?
@@ -481,6 +514,16 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
             toggle.set(value)
             currentRevision += 1
             revision.set(currentRevision)
+            if case .winterIcon = toggle {
+                context.sharedContext.applicationBindings.requestSetAlternateIconName(value ? BubblesWinter.iconName : nil, { success in
+                    if !success {
+                        // The switch tells which icon is on the Home Screen.
+                        Queue.mainQueue().async {
+                            BubblesTabSettings.winterIcon = !value
+                        }
+                    }
+                })
+            }
         },
         setDownloadBoost: { mode in
             BubblesTransferBoost.downloadMode = mode
@@ -495,6 +538,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         },
         openBrowser: {
             openBrowserImpl?()
+        },
+        openWinterWallpapers: {
+            openWinterWallpapersImpl?()
         },
         openNotifications: {
             openNotificationsImpl?()
@@ -550,6 +596,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     openLinkImpl = { [weak controller] url in
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         context.sharedContext.openExternalUrl(context: context, urlContext: .generic, url: url, forceExternal: false, presentationData: presentationData, navigationController: controller?.navigationController as? NavigationController, dismissInput: {})
+    }
+    openWinterWallpapersImpl = { [weak controller] in
+        controller?.push(ThemeColorsGridController(context: context))
     }
     openBrowserImpl = { [weak controller] in
         controller?.push(webBrowserSettingsController(context: context))

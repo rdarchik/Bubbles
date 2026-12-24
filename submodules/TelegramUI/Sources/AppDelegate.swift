@@ -2240,6 +2240,29 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         })
     }
 
+    /// Bubbles: the snowy icon leaves with the season (iOS tells the user that the icon changed). iOS refuses to change it
+    /// while the app is still coming on screen, so this waits a little and tries again.
+    private func bubblesRestoreIconAfterWinter(attempts: Int) {
+        guard attempts > 0, !BubblesWinter.isSeason, UIApplication.shared.alternateIconName == BubblesWinter.iconName else {
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0, execute: { [weak self] in
+            guard let self, self.isActiveValue, UIApplication.shared.alternateIconName == BubblesWinter.iconName else {
+                return
+            }
+            UIApplication.shared.setAlternateIconName(nil, completionHandler: { error in
+                DispatchQueue.main.async {
+                    if let error {
+                        Logger.shared.log("App \(self.episodeId)", "Bubbles: failed to restore the icon: \(error)")
+                        self.bubblesRestoreIconAfterWinter(attempts: attempts - 1)
+                    } else {
+                        BubblesTabSettings.winterIcon = false
+                    }
+                }
+            })
+        })
+    }
+
     func handleDidBecomeActive() {
         self.isInForegroundValue = true
         self.isInForegroundPromise.set(true)
@@ -2252,6 +2275,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         self.maybeCheckForUpdates()
 
         BubblesPushRelay.setAppIsOpen(true)
+
+        self.bubblesRestoreIconAfterWinter(attempts: 4)
 
         // Bubbles: keeps the Web Push subscription of the notification relay registered (at most twice a day).
         let _ = (self.context.get()
