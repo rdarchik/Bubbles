@@ -38,7 +38,7 @@ final class BubbleCornerImageTests: XCTestCase {
         XCTAssertEqual(tall.auxiliaryRadius, PresentationChatBubbleCorners.bubblesTallRadius)
         let chat = makeDefaultPresentationTheme(reference: .night, serviceBackgroundColor: nil).chat
         let image = messageBubbleImage(maxCornerRadius: tall.mainRadius, minCornerRadius: tall.auxiliaryRadius, incoming: false, fillColor: .red, strokeColor: .clear, neighbors: .extracted, theme: chat, wallpaper: .color(0x000000), knockout: false)
-        XCTAssertEqual(image.size, CGSize(width: 54.0, height: 48.0))
+        XCTAssertEqual(image.size, CGSize(width: 47.0, height: 41.0))
     }
 
     /// Corners picked smaller in Message Corners stay as picked, at any height.
