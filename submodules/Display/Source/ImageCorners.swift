@@ -139,3 +139,35 @@ public func addCorners(_ context: DrawingContext, arguments: TransformImageArgum
             }
     }
 }
+
+/// A mask that stretches with its layer and keeps the corners as they are. They sit in whole points: with a fractional
+/// radius (18.5) an image as high as the radius had no room for the corner, and the video was not cut at all.
+public func generateCornersMaskLayer(corners: ImageCorners) -> CALayer? {
+    let extendedEdges = corners.extendedEdges
+    let left = ceil(max(corners.topLeft.radius, corners.bottomLeft.radius))
+    let right = ceil(max(corners.topRight.radius, corners.bottomRight.radius))
+    let top = ceil(max(corners.topLeft.radius, corners.topRight.radius))
+    let bottom = ceil(max(corners.bottomLeft.radius, corners.bottomRight.radius))
+    
+    // One point between the corners is what stretches.
+    let boundingSize = CGSize(width: left + right + 1.0, height: top + bottom + 1.0)
+    let arguments = TransformImageArguments(corners: corners, imageSize: boundingSize, boundingSize: boundingSize, intrinsicInsets: UIEdgeInsets())
+    let size = arguments.drawingSize
+    guard let context = DrawingContext(size: size, clear: true) else {
+        return nil
+    }
+    context.withContext { c in
+        c.setFillColor(UIColor.black.cgColor)
+        c.fill(arguments.drawingRect)
+    }
+    addCorners(context, arguments: arguments)
+    guard let image = context.generateImage() else {
+        return nil
+    }
+    
+    let mask = CALayer()
+    mask.contents = image.cgImage
+    mask.contentsScale = image.scale
+    mask.contentsCenter = CGRect(x: (extendedEdges.left + left) / size.width, y: top / size.height, width: 1.0 / size.width, height: 1.0 / size.height)
+    return mask
+}
