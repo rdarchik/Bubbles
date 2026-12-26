@@ -88,6 +88,22 @@ public struct PresentationChatBubbleCorners: Equatable, Hashable {
     public init(settings: PresentationChatBubbleSettings) {
         self.init(mainRadius: CGFloat(settings.mainRadius), auxiliaryRadius: CGFloat(settings.auxiliaryRadius), mergeBubbleCorners: settings.mergeBubbleCorners, bubbleMode: settings.bubbleMode, serifMessageText: settings.serifMessageFont)
     }
+
+    /// Bubbles: the radius of a bubble taller than one line.
+    public static let bubblesTallRadius: CGFloat = 22.0
+
+    /// Bubbles: a one-line bubble ends in half circles, and a taller one is rounder than that, as in Messages. Smaller
+    /// corners picked in Message Corners stay as picked.
+    public func bubblesCorners(height: CGFloat) -> PresentationChatBubbleCorners {
+        let tallRadius = PresentationChatBubbleCorners.bubblesTallRadius
+        guard self.bubbleMode, self.mainRadius >= 18.0, self.mainRadius < tallRadius, self.auxiliaryRadius >= 18.0, height >= tallRadius * 2.0 else {
+            return self
+        }
+        var result = self
+        result.mainRadius = tallRadius
+        result.auxiliaryRadius = tallRadius
+        return result
+    }
 }
 
 public final class PresentationData: Equatable {

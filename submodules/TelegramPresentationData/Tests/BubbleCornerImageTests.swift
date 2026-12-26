@@ -29,4 +29,21 @@ final class BubbleCornerImageTests: XCTestCase {
         // 35 pt of bubble, 6 pt of tail column, 2 pt of inset on each side.
         XCTAssertEqual(image.size, CGSize(width: 45.0, height: 39.0))
     }
+
+    /// A one-line bubble keeps its half circles; a taller one gets the larger radius, and an image that fits it.
+    func testOnlyTallBubblesAreRounder() {
+        XCTAssertEqual(self.corners.bubblesCorners(height: 35.0), self.corners)
+        let tall = self.corners.bubblesCorners(height: 56.0)
+        XCTAssertEqual(tall.mainRadius, PresentationChatBubbleCorners.bubblesTallRadius)
+        XCTAssertEqual(tall.auxiliaryRadius, PresentationChatBubbleCorners.bubblesTallRadius)
+        let chat = makeDefaultPresentationTheme(reference: .night, serviceBackgroundColor: nil).chat
+        let image = messageBubbleImage(maxCornerRadius: tall.mainRadius, minCornerRadius: tall.auxiliaryRadius, incoming: false, fillColor: .red, strokeColor: .clear, neighbors: .extracted, theme: chat, wallpaper: .color(0x000000), knockout: false)
+        XCTAssertEqual(image.size, CGSize(width: 54.0, height: 48.0))
+    }
+
+    /// Corners picked smaller in Message Corners stay as picked, at any height.
+    func testPickedSmallCornersAreKept() {
+        let small = PresentationChatBubbleCorners(mainRadius: 10.0, auxiliaryRadius: 8.0, mergeBubbleCorners: true)
+        XCTAssertEqual(small.bubblesCorners(height: 200.0), small)
+    }
 }

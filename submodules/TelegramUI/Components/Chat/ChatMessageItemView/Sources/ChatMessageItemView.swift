@@ -27,8 +27,10 @@ public func chatMessageItemLayoutConstants(_ constants: (ChatMessageItemLayoutCo
     } else {
         result = constants.0
     }
-    result.image.defaultCornerRadius = max(0.0, presentationData.chatBubbleCorners.mainRadius - 1.0)
-    result.image.mergedCornerRadius = max(0.0, ((presentationData.chatBubbleCorners.mergeBubbleCorners && result.image.defaultCornerRadius >= 10.0) ? presentationData.chatBubbleCorners.auxiliaryRadius : presentationData.chatBubbleCorners.mainRadius) - 1.0)
+    // A bubble with a photo in it is always a tall one.
+    let mediaCorners = presentationData.chatBubbleCorners.bubblesCorners(height: .greatestFiniteMagnitude)
+    result.image.defaultCornerRadius = max(0.0, mediaCorners.mainRadius - 1.0)
+    result.image.mergedCornerRadius = max(0.0, ((mediaCorners.mergeBubbleCorners && result.image.defaultCornerRadius >= 10.0) ? mediaCorners.auxiliaryRadius : mediaCorners.mainRadius) - 1.0)
     let minRadius: CGFloat = 4.0
     let maxRadius: CGFloat = 16.0
     let radiusTransition = (presentationData.chatBubbleCorners.mainRadius - minRadius) / (maxRadius - minRadius)

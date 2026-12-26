@@ -8,6 +8,7 @@ import SwiftSignalKit
 import AccountContext
 import ChatMessageBubbleContentNode
 import ChatMessageDateAndStatusNode
+import ChatMessageItem
 import ChatMessageItemCommon
 import ChatControllerInteraction
 import InstantPageUI
@@ -1198,6 +1199,10 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
                 }
                 if item.bubbleStyle.hidesIncomingStatus {
                     // Without bubbles the time is in the author header.
+                    displayStatus = false
+                }
+                // Bubbles: no time in a plain message, as in the text node.
+                if displayStatus && item.bubbleStyle == .bubble && bubblesHidesMessageTime(context: item.context, message: item.message, presentationData: item.presentationData, associatedData: item.associatedData, attributes: item.attributes) {
                     displayStatus = false
                 }
                 

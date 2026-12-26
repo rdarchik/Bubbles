@@ -20,6 +20,7 @@ import ChatControllerInteraction
 import ShimmerEffect
 import ChatMessageDateAndStatusNode
 import ChatHistoryEntry
+import ChatMessageItem
 import ChatMessageItemCommon
 import ChatMessageBubbleContentNode
 import ChatMessageInteractiveInstantVideoNode
@@ -704,7 +705,7 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                     var mediaCorners = ImageCorners(radius: 4.0)
                     if bubblesLinkCard && !contentMediaInline {
                         // Edge to edge at the card's top, its top corners the bubble's.
-                        let radius = presentationData.chatBubbleCorners.mainRadius
+                        let radius = presentationData.chatBubbleCorners.bubblesCorners(height: .greatestFiniteMagnitude).mainRadius
                         mediaCorners = ImageCorners(topLeft: .Corner(radius), topRight: .Corner(radius), bottomLeft: .Corner(0.0), bottomRight: .Corner(0.0))
                         contentMediaTopSpacing = 0.0
                     }
@@ -780,6 +781,8 @@ public final class ChatMessageAttachedContentNode: ASDisplayNode {
                 } else if !presentationData.chatBubbleCorners.hasTails {
                 } else if bubbleStyle.hidesIncomingStatus {
                     // Without bubbles the time is in the author header.
+                } else if bubbleStyle == .bubble && bubblesHidesMessageTime(context: context, message: message, presentationData: presentationData, associatedData: associatedData, attributes: attributes) {
+                    // Bubbles: a message with a link preview carries no time either.
                 } else if case let .messageOptions(_, _, info) = associatedData.subject, case let .link(link) = info, link.isCentered {
                 } else if case let .linear(_, bottom) = position {
                     switch bottom {

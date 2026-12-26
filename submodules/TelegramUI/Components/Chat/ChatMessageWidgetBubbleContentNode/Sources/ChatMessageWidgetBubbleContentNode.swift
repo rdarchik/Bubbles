@@ -592,7 +592,7 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
                     // The bubble's own radii, as its background draws them (`messageBubbleImage`: a merged corner is the
                     // auxiliary radius when the setting merges corners), so the widget's edge is the bubble's; less the
                     // padding inside the bubble, so an inset widget's corners are concentric with the bubble's.
-                    let bubbleCorners = item.presentationData.chatBubbleCorners
+                    let bubbleCorners = item.presentationData.chatBubbleCorners.bubblesCorners(height: layoutSize.height)
                     let mergedRadius = (bubbleCorners.mergeBubbleCorners && bubbleCorners.mainRadius >= 10.0) ? bubbleCorners.auxiliaryRadius : bubbleCorners.mainRadius
                     let normalRadius = max(0.0, bubbleCorners.mainRadius - bubbleInsets.left)
                     let corners = chatMessageBubbleImageContentCorners(relativeContentPosition: position, normalRadius: normalRadius, mergedRadius: max(0.0, mergedRadius - bubbleInsets.left), mergedWithAnotherContentRadius: layoutConstants.image.contentMergedCornerRadius, layoutConstants: layoutConstants, chatPresentationData: item.presentationData)

@@ -237,7 +237,7 @@ public func bubblesHidesMessageTime(context: AccountContext, message: EngineRawM
             return false
         }
     }
-    if message.tags.contains(.pinned) || message.isSelfExpiring {
+    if message.tags.contains(.pinned) {
         return false
     }
     for attribute in message.attributes {

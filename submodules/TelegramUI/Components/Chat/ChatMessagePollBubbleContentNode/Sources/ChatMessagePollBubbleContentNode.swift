@@ -3908,7 +3908,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
             self.insertSubnode(questionBubbleNode, at: 0)
         }
         questionBubbleNode.backgroundColor = color
-        questionBubbleNode.cornerRadius = min(18.0, frame.height / 2.0)
+        questionBubbleNode.cornerRadius = min(PresentationChatBubbleCorners.bubblesTallRadius, frame.height / 2.0)
         questionBubbleNode.frame = frame
     }
 

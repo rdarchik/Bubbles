@@ -7648,6 +7648,8 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         super.viewWillAppear(animated)
         self.bubblesInstallChatLockIfNeeded()
         self.bubblesUpdateHeaderForLock()
+        // With the transition: snow that began after it was seen to come late.
+        self.chatDisplayNode.bubblesSnow.setIsVisible(true)
         self.forwardSideListAppearance(.willAppear, animated: animated)
 
         // The companion slides in with the chat, and out with it (hidden only once it is gone).
@@ -7825,6 +7827,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         super.viewDidAppear(animated)
         self.bubblesUpdateHeaderForLock()
         self.bubblesChatLockOverlay?.authenticate()
+        // Again: a cancelled swipe back may have stopped it.
         self.chatDisplayNode.bubblesSnow.setIsVisible(true)
         self.forwardSideListAppearance(.didAppear, animated: animated)
         self.prewarmSideListPanel()

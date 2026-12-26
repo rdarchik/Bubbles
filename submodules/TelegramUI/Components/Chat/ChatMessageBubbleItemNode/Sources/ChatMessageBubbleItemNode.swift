@@ -4457,7 +4457,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         
         let layout = ListViewItemNodeLayout(contentSize: layoutSize, insets: UIEdgeInsets())
         
-        let graphics = PresentationResourcesChat.principalGraphics(theme: item.presentationData.theme.theme, wallpaper: item.presentationData.theme.wallpaper, bubbleCorners: item.presentationData.chatBubbleCorners)
+        let graphics = PresentationResourcesChat.principalGraphics(theme: item.presentationData.theme.theme, wallpaper: item.presentationData.theme.wallpaper, bubbleCorners: item.presentationData.chatBubbleCorners.bubblesCorners(height: layoutBubbleSize.height))
         
         var updatedMergedTop = mergedBottom
         var updatedMergedBottom = mergedTop
@@ -8203,7 +8203,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             }
             
             if let backgroundType = self.backgroundType {
-                let graphics = PresentationResourcesChat.principalGraphics(theme: item.presentationData.theme.theme, wallpaper: item.presentationData.theme.wallpaper, bubbleCorners: item.presentationData.chatBubbleCorners)
+                let graphics = PresentationResourcesChat.principalGraphics(theme: item.presentationData.theme.theme, wallpaper: item.presentationData.theme.wallpaper, bubbleCorners: item.presentationData.chatBubbleCorners.bubblesCorners(height: self.backgroundNode.bounds.height))
                 
                 if self.highlightedState != nil, !hasCustomHighlight, !(self.backgroundNode.layer.mask is SimpleLayer) {
                     let backgroundHighlightNode: ChatMessageBackground
@@ -9251,6 +9251,10 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
 
     override public func bubblesSnowSurface() -> (view: UIView, frame: CGRect, room: CGFloat)? {
         guard let type = self.backgroundNode.type, type != .none, !self.backgroundNode.isHidden else {
+            return nil
+        }
+        // A round video has no flat top for a drift to lie on.
+        if self.contentNodes.contains(where: { $0 is ChatMessageInstantVideoBubbleContentNode }) {
             return nil
         }
         // The background's frame has room for the tail (7 pt) on its side, and a point on the other.

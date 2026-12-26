@@ -193,6 +193,10 @@ extension ChatControllerImpl {
                             return
                         }
                         
+                        // Bubbles: the preview's frames may still be coming (a minute of video takes a while), and each
+                        // put the draft back after the message was sent.
+                        self.recorderDataDisposable.set(nil)
+                        
                         let replyMessageSubject = self.presentationInterfaceState.interfaceState.replyMessageSubject
                         let correlationId = Int64.random(in: 0 ..< Int64.max)
                         message = message

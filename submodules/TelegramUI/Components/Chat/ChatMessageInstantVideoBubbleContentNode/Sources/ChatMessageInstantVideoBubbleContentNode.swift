@@ -348,13 +348,13 @@ public class ChatMessageInstantVideoBubbleContentNode: ChatMessageBubbleContentN
                             let topRightCornerRadius: CGFloat
                             let bottomLeftCornerRadius: CGFloat
                             let bottomRightCornerRadius: CGFloat
-                            if let bubbleCorners = strongSelf.bubbleBackgroundNode?.currentCorners(bubbleCorners: item.presentationData.chatBubbleCorners) {
+                            if let bubbleCorners = strongSelf.bubbleBackgroundNode?.currentCorners(bubbleCorners: item.presentationData.chatBubbleCorners.bubblesCorners(height: bubbleSize.height)) {
                                 topLeftCornerRadius = isExpanded ? bubbleCorners.topLeftRadius : radius
                                 topRightCornerRadius = isExpanded ? bubbleCorners.topRightRadius : radius
                                 bottomLeftCornerRadius = isExpanded ? bubbleCorners.bottomLeftRadius : radius
                                 bottomRightCornerRadius = isExpanded ? bubbleCorners.bottomRightRadius : radius
                             } else {
-                                let backdropRadius = isExpanded ? item.presentationData.chatBubbleCorners.mainRadius : radius
+                                let backdropRadius = isExpanded ? item.presentationData.chatBubbleCorners.bubblesCorners(height: bubbleSize.height).mainRadius : radius
                                 topLeftCornerRadius = backdropRadius
                                 topRightCornerRadius = backdropRadius
                                 bottomLeftCornerRadius = backdropRadius

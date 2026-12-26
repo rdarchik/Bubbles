@@ -347,6 +347,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
             
             let isFrontCamera = controller.cameraState.position == .back
             camera.togglePosition()
+            controller.node.bubblesResetZoom()
                                     
             self.hapticFeedback.impact(.veryLight)
             
@@ -1283,6 +1284,16 @@ public class VideoMessageCameraScreen: ViewController {
             let clamped = max(1.0, min(BubblesRoundZoomSliderView.maximumZoom, multiplier))
             self.bubblesZoomMultiplier = clamped
             self.camera?.setZoomLevel(CGFloat(clamped - 1.0))
+        }
+
+        /// Bubbles: the other camera starts at its own 1×, so the slider goes back there too.
+        fileprivate func bubblesResetZoom() {
+            guard let slider = self.bubblesZoomSlider else {
+                return
+            }
+            slider.reset()
+            // Runs after the switch on the camera's queue, so it is the new camera that goes to 1×: it may have been left zoomed.
+            self.bubblesSetZoom(1.0)
         }
 
         /// Bubbles: the zoom slider under the round preview while the camera shows (not over a recorded result).
@@ -2705,6 +2716,12 @@ final class BubblesRoundZoomSliderView: UIView {
         }
         let position = log(max(1.0, multiplier)) / log(BubblesRoundZoomSliderView.maximumZoom)
         self.slider.value = Float(max(0.0, min(1.0, position)))
+    }
+
+    func reset() {
+        // Drops a finger still on the slider, which would bring the old value back.
+        self.slider.cancelTracking(with: nil)
+        self.slider.setValue(0.0, animated: true)
     }
 
     @objc private func valueChanged() {

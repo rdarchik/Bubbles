@@ -4,6 +4,7 @@ import CoreMotion
 import Display
 import ChatMessageItemView
 import TelegramUIPreferences
+import TelegramPresentationData
 
 /// Bubbles: snow falling in a chat in winter (`BubblesWinter`), settling in drifts on the messages and the input field.
 ///
@@ -276,7 +277,7 @@ final class BubblesSnow {
             if drift.view.superview !== surface.host {
                 surface.host.addSubview(drift.view)
             }
-            drift.view.update(frame: surface.frame, cornerRadius: 18.0, depth: BubblesSnow.depth(snowfall: snowfall, limit: limit), onLight: onLight, duration: isNew || elapsed == 0.0 ? 0.0 : elapsed)
+            drift.view.update(frame: surface.frame, cornerRadius: PresentationChatBubbleCorners.bubblesTallRadius, depth: BubblesSnow.depth(snowfall: snowfall, limit: limit), onLight: onLight, duration: isNew || elapsed == 0.0 ? 0.0 : elapsed)
             updated[key] = drift
         }
         for (key, drift) in self.drifts where updated[key] == nil {

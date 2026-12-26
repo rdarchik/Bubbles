@@ -165,8 +165,11 @@ public func messageBubbleArguments(maxCornerRadius: CGFloat, minCornerRadius: CG
 public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloat, incoming: Bool, fillColor: UIColor, strokeColor: UIColor, neighbors: MessageBubbleImageNeighbors, shadow: PresentationThemeBubbleShadow?, wallpaper: TelegramWallpaper, knockout knockoutValue: Bool, mask: Bool = false, extendedEdges: Bool = false, onlyOutline: Bool = false, onlyShadow: Bool = false, alwaysFillColor: Bool = false, tail: Bool = true) -> UIImage {
     // Bubbles: two corners have to fit into the image, or their arcs cross and meet the straight edges with a kink.
     // The image grows up to the height of a one-line bubble (`ChatMessageItemBubbleLayoutConstants.minimumSize`), which
-    // then ends in a half circle; a larger radius is drawn as that half circle.
-    let fixedMainDiameter = min(35.0, max(33.0, maxCornerRadius * 2.0, minCornerRadius * 2.0))
+    // then ends in a half circle; a larger radius is drawn as that half circle. Only the radius of the taller bubbles
+    // (`PresentationChatBubbleCorners.bubblesCorners(height:)`) gets a larger image, which those are never smaller than.
+    let tallRadius = PresentationChatBubbleCorners.bubblesTallRadius
+    let maximumDiameter: CGFloat = maxCornerRadius == tallRadius && minCornerRadius == tallRadius ? tallRadius * 2.0 : 35.0
+    let fixedMainDiameter = min(maximumDiameter, max(33.0, maxCornerRadius * 2.0, minCornerRadius * 2.0))
     let maxCornerRadius = min(maxCornerRadius, fixedMainDiameter / 2.0)
     let minCornerRadius = min(minCornerRadius, fixedMainDiameter / 2.0)
     
