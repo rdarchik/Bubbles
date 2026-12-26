@@ -8,9 +8,6 @@
       "layers": [
         {
           "blend-mode": "normal",
-          "fill": {
-            "automatic-gradient": "extended-srgb:0.20392,0.78039,0.34902,1.00000"
-          },
           "glass": true,
           "image-name": "Plane.svg",
           "name": "Plane",
@@ -20,7 +17,37 @@
               46,
               -21
             ]
-          }
+          },
+          "fill-specializations": [
+            {
+              "value": {
+                "automatic-gradient": "extended-srgb:0.20392,0.78039,0.34902,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "display-p3:0.10746,0.44254,0.09167,1.00000",
+                  "display-p3:0.04888,0.45085,0.03375,1.00000"
+                ],
+                "orientation": {
+                  "start": {
+                    "x": 0.4999999999999998,
+                    "y": 0
+                  },
+                  "stop": {
+                    "x": 0.5,
+                    "y": 1
+                  }
+                }
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": "system-dark"
+            }
+          ]
         }
       ],
       "position": {
