@@ -34,6 +34,17 @@ final class CameraNeo: NSObject, CameraProtocol {
     private var isConfigured = false
     private var isInvalidated = false
 
+    /// Bubbles: the picture comes from `pushExternalVideoFrame`, and only the microphone is captured, by this session.
+    /// On the session queue.
+    private var externalAudioSession: AVCaptureSession?
+    private var isExternalVideoEnabled = false
+    /// On the media queue.
+    private var externalFramesEnabled = false
+    private var externalFramesClock: CMClock?
+    #if targetEnvironment(simulator)
+    private var simulatorAudio: SimulatorAudioSource?
+    #endif
+
     private var backDevice: AVCaptureDevice?
     private var frontDevice: AVCaptureDevice?
     private var singleVideoInput: AVCaptureDeviceInput?
@@ -141,6 +152,9 @@ final class CameraNeo: NSObject, CameraProtocol {
             self.primaryVideoOutput?.setSampleBufferDelegate(nil, queue: nil)
             self.secondaryVideoOutput?.setSampleBufferDelegate(nil, queue: nil)
             self.audioOutput?.setSampleBufferDelegate(nil, queue: nil)
+            if let externalAudioSession = self.externalAudioSession, externalAudioSession.isRunning {
+                externalAudioSession.stopRunning()
+            }
             if self.session.isRunning {
                 self.session.stopRunning()
             }
@@ -166,6 +180,10 @@ final class CameraNeo: NSObject, CameraProtocol {
                 return
             }
             self.wantsRunning = true
+            if self.isExternalVideoEnabled {
+                self.startExternalAudio(switchGeneration: nil)
+                return
+            }
             if !self.isConfigured {
                 self.configureSession()
             }
@@ -181,6 +199,7 @@ final class CameraNeo: NSObject, CameraProtocol {
                 return
             }
             self.wantsRunning = false
+            self.stopExternalAudio()
             if self.session.isRunning {
                 self.session.stopRunning()
             }
@@ -602,7 +621,7 @@ final class CameraNeo: NSObject, CameraProtocol {
 
     private func configureSession() {
         dispatchPrecondition(condition: .onQueue(self.sessionQueue))
-        guard !self.isConfigured, !self.isInvalidated else {
+        guard !self.isConfigured, !self.isInvalidated, !self.isExternalVideoEnabled else {
             return
         }
 
@@ -1164,6 +1183,9 @@ extension CameraNeo: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudi
         if !self.useMultiCam, !self.singleFramesEnabled {
             return
         }
+        if self.externalFramesEnabled {
+            return
+        }
 
         self.recorder?.appendVideoSampleBuffer(
             sampleBuffer,
@@ -1182,4 +1204,164 @@ extension CameraNeo: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudi
         }
     }
 
+}
+
+// MARK: - Bubbles: video from outside (a Memoji)
+
+extension CameraNeo: CameraExternalVideoSource {
+    func setExternalVideoEnabled(_ enabled: Bool, released: @escaping () -> Void) {
+        let generation = self.singleCameraSwitchGeneration.modify { $0 + 1 }
+        // The character stands in for the front camera, which is also what comes back after it.
+        let previousPosition = self.positionValue.swap(.front)
+        if previousPosition != .front {
+            self.positionPromise.set(.front)
+        }
+        self.mediaQueue.async { [weak self] in
+            guard let self else {
+                return
+            }
+            // As when one camera changes for the other: the microphone's gap is taken out of the recording.
+            self.recorder?.beginSingleCameraSwitch(generation: generation, from: .back, to: .front)
+            self.recorder?.beginPositionChange(to: .front)
+            self.singleMediaPosition = .front
+            self.externalFramesEnabled = false
+            if !self.useMultiCam {
+                self.singleFramesEnabled = false
+            }
+        }
+        self.sessionQueue.async { [weak self] in
+            guard let self, !self.isInvalidated else {
+                return
+            }
+            guard self.isExternalVideoEnabled != enabled else {
+                DispatchQueue.main.async(execute: released)
+                return
+            }
+            self.isExternalVideoEnabled = enabled
+            if enabled {
+                if self.session.isRunning {
+                    self.session.stopRunning()
+                }
+                self.tearDownSession()
+                let _ = self.captureInitializationStatus.modify { _ in .pending }
+                DispatchQueue.main.async(execute: released)
+                if self.wantsRunning {
+                    self.startExternalAudio(switchGeneration: generation)
+                }
+            } else {
+                self.stopExternalAudio()
+                let _ = self.captureInitializationStatus.modify { _ in .pending }
+                self.configureSession()
+                if self.wantsRunning && self.isConfigured {
+                    self.session.startRunning()
+                }
+                self.mediaQueue.async { [weak self] in
+                    self?.recorder?.noteSingleCameraSwitchCommitted(generation: generation)
+                    self?.singleFramesEnabled = true
+                }
+                DispatchQueue.main.async(execute: released)
+            }
+        }
+    }
+
+    func pushExternalVideoFrame(_ pixelBuffer: CVPixelBuffer) {
+        let hostTime = CMClockGetTime(CMClockGetHostTimeClock())
+        self.mediaQueue.async { [weak self] in
+            guard let self, self.externalFramesEnabled, let recorder = self.recorder else {
+                return
+            }
+            // The microphone's samples are timed by its session's clock.
+            var time = hostTime
+            if let clock = self.externalFramesClock {
+                time = CMSyncConvertTime(hostTime, from: CMClockGetHostTimeClock(), to: clock)
+            }
+            var formatDescription: CMVideoFormatDescription?
+            CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixelBuffer, formatDescriptionOut: &formatDescription)
+            guard let formatDescription else {
+                return
+            }
+            var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: time, decodeTimeStamp: .invalid)
+            var sampleBuffer: CMSampleBuffer?
+            CMSampleBufferCreateReadyWithImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: pixelBuffer, formatDescription: formatDescription, sampleTiming: &timing, sampleBufferOut: &sampleBuffer)
+            guard let sampleBuffer else {
+                return
+            }
+            // `landscapeLeft` is the front camera's sensor orientation: the frame is taken as it is, only mirrored.
+            recorder.appendVideoSampleBuffer(sampleBuffer, position: .front, orientation: .landscapeLeft)
+        }
+    }
+
+    private func startExternalAudio(switchGeneration: Int?) {
+        dispatchPrecondition(condition: .onQueue(self.sessionQueue))
+        let session: AVCaptureSession
+        if let current = self.externalAudioSession {
+            session = current
+        } else {
+            session = AVCaptureSession()
+            session.usesApplicationAudioSession = true
+            session.automaticallyConfiguresApplicationAudioSession = false
+            let output = AVCaptureAudioDataOutput()
+            output.setSampleBufferDelegate(self, queue: self.mediaQueue)
+            guard let device = AVCaptureDevice.default(for: .audio), let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input), session.canAddOutput(output) else {
+                self.log?("external video: the microphone was not added: \(CameraAudioRoute.current.description)")
+                let _ = self.captureInitializationStatus.modify { _ in .failed(.audioInitializationError) }
+                self.mediaQueue.async { [weak self] in
+                    self?.recorder?.failInitialization(.audioInitializationError)
+                }
+                return
+            }
+            session.addInput(input)
+            session.addOutput(output)
+            self.externalAudioSession = session
+            let _ = self.audioOutputIdentity.modify { _ in ObjectIdentifier(output) }
+        }
+        if !session.isRunning {
+            session.startRunning()
+        }
+        let _ = self.captureInitializationStatus.modify { _ in .ready }
+        let clock: CMClock?
+        if #available(iOS 15.4, *) {
+            clock = session.synchronizationClock
+        } else {
+            clock = session.masterClock
+        }
+        #if targetEnvironment(simulator)
+        if !session.isRunning && self.simulatorAudio == nil {
+            self.simulatorAudio = SimulatorAudioSource(queue: self.mediaQueue, output: { [weak self] sampleBuffer in
+                self?.recorder?.appendAudioSampleBuffer(sampleBuffer)
+            })
+        }
+        #endif
+        self.log?("external video: microphone running=\(session.isRunning), clock is host=\(clock.map { $0 === CMClockGetHostTimeClock() } ?? true)")
+        self.mediaQueue.async { [weak self] in
+            guard let self else {
+                return
+            }
+            self.externalFramesClock = clock
+            self.externalFramesEnabled = true
+            if let switchGeneration {
+                self.recorder?.noteSingleCameraSwitchCommitted(generation: switchGeneration)
+            }
+        }
+    }
+
+    private func stopExternalAudio() {
+        dispatchPrecondition(condition: .onQueue(self.sessionQueue))
+        guard let session = self.externalAudioSession else {
+            return
+        }
+        self.externalAudioSession = nil
+        #if targetEnvironment(simulator)
+        self.simulatorAudio = nil
+        #endif
+        for output in session.outputs {
+            (output as? AVCaptureAudioDataOutput)?.setSampleBufferDelegate(nil, queue: nil)
+        }
+        if session.isRunning {
+            session.stopRunning()
+        }
+        self.mediaQueue.async { [weak self] in
+            self?.externalFramesEnabled = false
+        }
+    }
 }

@@ -258,4 +258,11 @@ final class VideoMessageCameraLayoutTests: XCTestCase {
         XCTAssertEqual(videoMessageCameraInterfaceOrientation(windowScene: .landscapeRight, layout: .landscapeLeft), .landscapeRight)
         XCTAssertEqual(videoMessageCameraInterfaceOrientation(windowScene: .portrait, layout: nil), .portrait)
     }
+
+    func testTheMemojiRowGoesUnderThePreviewAndOverItAboveAKeyboard() {
+        let preview = CGRect(x: 12.0, y: 200.0, width: 369.0, height: 369.0)
+        XCTAssertEqual(videoMessageCameraMemojiPickerY(previewFrame: preview, height: 60.0, panelTop: 780.0, topInset: 59.0), 583.0)
+        XCTAssertEqual(videoMessageCameraMemojiPickerY(previewFrame: preview, height: 60.0, panelTop: 600.0, topInset: 59.0), 126.0)
+        XCTAssertNil(videoMessageCameraMemojiPickerY(previewFrame: preview.offsetBy(dx: 0.0, dy: -110.0), height: 60.0, panelTop: 480.0, topInset: 59.0))
+    }
 }
