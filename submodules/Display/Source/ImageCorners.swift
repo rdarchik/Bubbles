@@ -4,19 +4,18 @@ import CoreGraphics
 import SwiftSignalKit
 
 private enum Corner: Hashable {
-    case TopLeft(Int), TopRight(Int), BottomLeft(Int), BottomRight(Int)
+    case TopLeft(CGFloat), TopRight(CGFloat), BottomLeft(CGFloat), BottomRight(CGFloat)
     
-    var radius: Int {
+    var radius: CGFloat {
         switch self {
-        case let .TopLeft(radius):
-            return radius
-        case let .TopRight(radius):
-            return radius
-        case let .BottomLeft(radius):
-            return radius
-        case let .BottomRight(radius):
+        case let .TopLeft(radius), let .TopRight(radius), let .BottomLeft(radius), let .BottomRight(radius):
             return radius
         }
+    }
+    
+    /// The square the corner is cut in: whole points, so that a fractional radius (18.5) leaves no uncut strip at the edge.
+    var side: CGFloat {
+        return ceil(self.radius)
     }
 }
 
@@ -44,25 +43,25 @@ private func cornerContext(_ corner: Corner) -> DrawingContext {
     if let cached = cached {
         return cached
     } else {
-        let context = DrawingContext(size: CGSize(width: CGFloat(corner.radius), height: CGFloat(corner.radius)), clear: true)!
+        let side = corner.side
+        let context = DrawingContext(size: CGSize(width: side, height: side), clear: true)!
         
         context.withContext { c in
-            c.clear(CGRect(origin: CGPoint(), size: CGSize(width: CGFloat(corner.radius), height: CGFloat(corner.radius))))
+            c.clear(CGRect(origin: CGPoint(), size: CGSize(width: side, height: side)))
             c.setFillColor(UIColor.black.cgColor)
+            let origin: CGPoint
             switch corner {
-            case let .TopLeft(radius):
-                let rect = CGRect(origin: CGPoint(), size: CGSize(width: CGFloat(radius * 2), height: CGFloat(radius * 2)))
-                c.fillEllipse(in: rect)
-            case let .TopRight(radius):
-                let rect = CGRect(origin: CGPoint(x: -CGFloat(radius), y: 0.0), size: CGSize(width: CGFloat(radius * 2), height: CGFloat(radius * 2)))
-                c.fillEllipse(in: rect)
-            case let .BottomLeft(radius):
-                let rect = CGRect(origin: CGPoint(x: 0.0, y: -CGFloat(radius)), size: CGSize(width: CGFloat(radius * 2), height: CGFloat(radius * 2)))
-                c.fillEllipse(in: rect)
-            case let .BottomRight(radius):
-                let rect = CGRect(origin: CGPoint(x: -CGFloat(radius), y: -CGFloat(radius)), size: CGSize(width: CGFloat(radius * 2), height: CGFloat(radius * 2)))
-                c.fillEllipse(in: rect)
+            case .TopLeft:
+                origin = CGPoint()
+            case .TopRight:
+                origin = CGPoint(x: -side, y: 0.0)
+            case .BottomLeft:
+                origin = CGPoint(x: 0.0, y: -side)
+            case .BottomRight:
+                origin = CGPoint(x: -side, y: -side)
             }
+            c.addPath(CGPath(roundedRect: CGRect(origin: origin, size: CGSize(width: side * 2.0, height: side * 2.0)), cornerWidth: corner.radius, cornerHeight: corner.radius, transform: nil))
+            c.fillPath()
         }
         
         let _ = cachedCorners.modify { current in
@@ -79,20 +78,20 @@ public func addCorners(_ context: DrawingContext, arguments: TransformImageArgum
     let corners = arguments.corners
     let drawingRect = arguments.drawingRect
     if case let .Corner(radius) = corners.topLeft, radius > CGFloat.ulpOfOne {
-        let corner = cornerContext(.TopLeft(Int(radius)))
+        let corner = cornerContext(.TopLeft(radius))
         context.blt(corner, at: CGPoint(x: drawingRect.minX, y: drawingRect.minY))
     }
     
     if case let .Corner(radius) = corners.topRight, radius > CGFloat.ulpOfOne {
-        let corner = cornerContext(.TopRight(Int(radius)))
-        context.blt(corner, at: CGPoint(x: drawingRect.maxX - radius, y: drawingRect.minY))
+        let corner = cornerContext(.TopRight(radius))
+        context.blt(corner, at: CGPoint(x: drawingRect.maxX - corner.size.width, y: drawingRect.minY))
     }
     
     switch corners.bottomLeft {
         case let .Corner(radius):
             if radius > CGFloat.ulpOfOne {
-                let corner = cornerContext(.BottomLeft(Int(radius)))
-                context.blt(corner, at: CGPoint(x: drawingRect.minX, y: drawingRect.maxY - radius))
+                let corner = cornerContext(.BottomLeft(radius))
+                context.blt(corner, at: CGPoint(x: drawingRect.minX, y: drawingRect.maxY - corner.size.height))
             }
         case let .Tail(radius, image):
             if radius > CGFloat.ulpOfOne {
@@ -117,8 +116,8 @@ public func addCorners(_ context: DrawingContext, arguments: TransformImageArgum
     switch corners.bottomRight {
         case let .Corner(radius):
             if radius > CGFloat.ulpOfOne {
-                let corner = cornerContext(.BottomRight(Int(radius)))
-                context.blt(corner, at: CGPoint(x: drawingRect.maxX - radius, y: drawingRect.maxY - radius))
+                let corner = cornerContext(.BottomRight(radius))
+                context.blt(corner, at: CGPoint(x: drawingRect.maxX - corner.size.width, y: drawingRect.maxY - corner.size.height))
             }
         case let .Tail(radius, image):
             if radius > CGFloat.ulpOfOne {
