@@ -1441,6 +1441,10 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
             }
         }
         
+        self.textInputPanelNode?.bubblesUpdateHeight = { [weak self] transition in
+            self?.scheduleLayoutTransitionRequest(transition)
+        }
+        
         self.textInputPanelNode?.sendMessage = { [weak self] in
             if let self, let controller = self.controller {
                 if case .scheduledMessages = self.chatPresentationInterfaceState.subject, self.chatPresentationInterfaceState.editMessageState == nil {

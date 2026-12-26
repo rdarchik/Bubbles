@@ -179,7 +179,7 @@ extension ChatControllerImpl {
                 // the field already takes more room than the capsule will.
                 var cameraInputPanelFrame = currentInputPanelFrame
                 if self.presentationInterfaceState.bubbleCorners.bubbleMode && self.presentationInterfaceState.interfaceState.replyMessageSubject == nil {
-                    let growth = bubblesVoiceCapsuleHeight - 40.0
+                    let growth = bubblesVoiceCapsuleHeight - 40.0 - (self.chatDisplayNode.textInputPanelNode?.bubblesRecordingHintHeight ?? 0.0)
                     cameraInputPanelFrame.origin.y -= growth
                     cameraInputPanelFrame.size.height += growth
                 }

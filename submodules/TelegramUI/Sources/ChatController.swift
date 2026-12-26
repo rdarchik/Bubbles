@@ -10416,6 +10416,11 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         
         self.silentPostTooltipController?.dismiss()
         
+        // Bubbles: as in Messages, the field itself says it.
+        if self.chatDisplayNode.textInputPanelNode?.bubblesShowRecordingHint(text) == true {
+            return
+        }
+        
         if let tooltipController = self.mediaRecordingModeTooltipController {
             tooltipController.updateContent(.text(text), animated: true, extendTimer: true)
         } else if let rect {

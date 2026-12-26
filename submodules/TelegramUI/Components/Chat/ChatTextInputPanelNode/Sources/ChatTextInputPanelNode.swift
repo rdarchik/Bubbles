@@ -281,6 +281,11 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     /// as soon as its recorder is up, also when the finger has already lifted (the user, 2026-11-26).
     private var locksRecordingOnStart = false
     private var bubblesRecordingPill: BubblesRecordingPillView?
+    /// The field's frame before the layout under way: the recording pill grows out of it.
+    private var bubblesPreviousFieldFrame = CGRect()
+    private var bubblesRecordingHint: BubblesRecordingHint?
+    /// How much taller the panel stands for the hint in the field; it goes as a recording starts.
+    public private(set) var bubblesRecordingHintHeight: CGFloat = 0.0
     private var bubblesLiveTranscript: BubblesLiveTranscriptView?
     public var audioRecordingTimeNode: ChatTextInputAudioRecordingTimeNode?
     public var audioRecordingCancelIndicator: ChatTextInputAudioRecordingCancelIndicator?
@@ -331,6 +336,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     public var sendMessage: () -> Void = { }
     public var paste: (ChatTextInputPanelPasteData) -> Void = { _ in }
     public var updateHeight: (Bool) -> Void = { _ in }
+    /// Bubbles: lays the whole chat out for the panel's new height, on the given curve.
+    public var bubblesUpdateHeight: ((ContainedViewLayoutTransition) -> Void)?
     public var toggleExpandMediaInput: (() -> Void)?
     public var switchToTextInputIfNeeded: (() -> Void)?
     /// A tap on the panel's empty area, on none of its controls, dismisses input as a tap on the chat history does.
@@ -2992,7 +2999,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             leftButtonsWidth += settingsButtonSize.width + 6.0
         }
         
-        if !displayMediaButton || mediaRecordingState != nil {
+        // Bubbles: the "+" waits where it is, and the recording pill grows over it.
+        if !displayMediaButton || (mediaRecordingState != nil && !interfaceState.bubbleCorners.bubbleMode) {
             attachmentButtonX = -8.0 - leftButtonsWidth
         } else if let customLeftAction = self.customLeftAction, case let .toggleExpanded(isVisible, _, _) = customLeftAction, !isVisible {
             attachmentButtonX = -8.0 - leftButtonsWidth
@@ -3112,9 +3120,19 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         var bubblesHasVoiceCapsule = interfaceState.interfaceState.mediaDraftState != nil
         if bubblesRecordingPillSource(interfaceState)?.isLocked == true {
             bubblesHasVoiceCapsule = true
+        } else if case .waitingForPreview = mediaRecordingState, self.bubblesRecordingPill != nil {
+            bubblesHasVoiceCapsule = true
         }
         let bubblesVoiceDraftExtra: CGFloat = (interfaceState.bubbleCorners.bubbleMode && bubblesHasVoiceCapsule) ? bubblesVoiceCapsuleHeight - 40.0 : 0.0
         panelHeight += bubblesVoiceDraftExtra
+        if mediaRecordingState != nil || hasMediaDraft || inputHasText || !interfaceState.bubbleCorners.bubbleMode {
+            self.bubblesRemoveRecordingHint(animated: false)
+        }
+        // From the placeholder's edge to the microphone.
+        let bubblesHintWidth = max(100.0, baseWidth - 54.0 - 8.0 - 16.0 - 44.0)
+        let bubblesHintExtra = self.bubblesRecordingHint?.extraHeight(width: bubblesHintWidth) ?? 0.0
+        panelHeight += bubblesHintExtra
+        self.bubblesRecordingHintHeight = bubblesHintExtra
         if displayBotStartButton {
             panelHeight += 27.0
         }
@@ -3187,7 +3205,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
         }
 
-        if bubblesVoiceDraftExtra > 0.0 {
+        if bubblesVoiceDraftExtra > 0.0 && mediaRecordingState == nil {
             // Bubbles: the voice draft's cross is bigger (48), so its capsule starts further right.
             textFieldInsets.left += 8.0
             voiceDraftFieldInsets.left += 8.0
@@ -3330,6 +3348,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
                     self.mediaActionButtons.micButton.videoRecordingStatus = nil
                     hideInfo = true
                 }
+            case .waitingForPreview where self.bubblesRecordingPill != nil:
+                // Nothing of Telegram's recording controls shows behind the pill, so nothing has to stay for a moment.
+                self.mediaActionButtons.micButton.audioRecorder = nil
             case .waitingForPreview:
                 Queue.mainQueue().after(0.5, {
                     self.mediaActionButtons.micButton.audioRecorder = nil
@@ -3784,6 +3805,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         
         let previousTextInputContainerBackgroundFrame = self.textInputContainerBackgroundView.frame
+        self.bubblesPreviousFieldFrame = previousTextInputContainerBackgroundFrame
         let textInputContainerBackgroundFrame = CGRect(x: hideOffset.x + leftInset + textFieldInsets.left, y: hideOffset.y + textFieldInsets.top, width: textInputWidth, height: contentHeight)
         let textInputFrame = textInputContainerBackgroundFrame
         
@@ -4106,7 +4128,30 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             transition.updateAlpha(node: self.sendAsAvatarNode, alpha: 1.0)
         }
         
-        let textPlaceholderAlpha: CGFloat = audioRecordingItemsAlpha * placeholderColor.alpha
+        let textPlaceholderAlpha: CGFloat = self.bubblesRecordingHint != nil ? 0.0 : audioRecordingItemsAlpha * placeholderColor.alpha
+        if let hint = self.bubblesRecordingHint {
+            hint.label.textColor = interfaceState.theme.chat.inputPanel.panelControlColor
+            let hintSize = hint.size(width: bubblesHintWidth)
+            let hintFrame = CGRect(origin: CGPoint(x: textPlaceholderFrame.minX, y: floorToScreenPixels((textInputContainerBackgroundFrame.height - hintSize.height) / 2.0)), size: hintSize)
+            if hint.label.superview == nil {
+                hint.label.text = hint.text
+                self.textInputContainerBackgroundView.contentView.addSubview(hint.label)
+                hint.label.frame = CGRect(origin: CGPoint(x: hintFrame.minX, y: floorToScreenPixels((self.bubblesPreviousFieldFrame.height - hintSize.height) / 2.0)), size: hintSize)
+                hint.label.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.18)
+            } else if hint.label.text != hint.text {
+                if let snapshot = hint.label.snapshotView(afterScreenUpdates: false) {
+                    snapshot.frame = hint.label.frame
+                    hint.label.superview?.addSubview(snapshot)
+                    snapshot.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.18, removeOnCompletion: false, completion: { [weak snapshot] _ in
+                        snapshot?.removeFromSuperview()
+                    })
+                }
+                hint.label.text = hint.text
+                hint.label.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.18)
+            }
+            hint.label.bounds = CGRect(origin: CGPoint(), size: hintSize)
+            transition.updatePosition(layer: hint.label.layer, position: CGPoint(x: hintFrame.midX, y: hintFrame.midY))
+        }
         if isVoiceDraftReturning {
             self.textPlaceholderNode.layer.removeAnimation(forKey: "opacity")
             self.textPlaceholderNode.alpha = textPlaceholderAlpha
@@ -4138,7 +4183,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if isAgentLayout {
             mediaActionButtonsFrame.origin = CGPoint(x: textInputContainerBackgroundFrame.maxX - 25.0 - mediaActionButtonsSize.width * 0.5, y: floor(agentRowMidY - mediaActionButtonsSize.height * 0.5))
         } else if self.bubblesMicInField {
-            mediaActionButtonsFrame.origin = CGPoint(x: floorToScreenPixels(textInputContainerBackgroundFrame.maxX - sendActionButtonsSize.width * 0.5 - mediaActionButtonsSize.width * 0.5), y: floorToScreenPixels(textInputContainerBackgroundFrame.maxY - minimalInputHeight * 0.5 - mediaActionButtonsSize.height * 0.5))
+            mediaActionButtonsFrame.origin = CGPoint(x: floorToScreenPixels(textInputContainerBackgroundFrame.maxX - sendActionButtonsSize.width * 0.5 - mediaActionButtonsSize.width * 0.5), y: floorToScreenPixels(textInputContainerBackgroundFrame.maxY - bubblesHintExtra - minimalInputHeight * 0.5 - mediaActionButtonsSize.height * 0.5))
         } else if mediaActionButtonsHidden {
             mediaActionButtonsFrame.origin.x = width + 8.0
         }
@@ -4718,7 +4763,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
         }
 
-        self.bubblesUpdateRecordingPill(interfaceState: interfaceState, fieldFrame: textInputContainerBackgroundFrame, leftX: leftInset + leftMenuInset + 8.0)
+        self.bubblesUpdateRecordingPill(interfaceState: interfaceState, fieldFrame: textInputContainerBackgroundFrame, leftX: leftInset + leftMenuInset + 8.0, transition: transition)
 
         let containerFrame = CGRect(origin: CGPoint(), size: CGSize(width: width, height: contentHeight + 64.0))
         transition.updateFrame(view: self.glassBackgroundContainer, frame: containerFrame)
@@ -4747,58 +4792,134 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     /// Bubbles: while a voice message or a round video records, a Messages pill (waveform, time, stop) covers the composer and
     /// stands in for Telegram's big circle, its lock and its "cancel" line. Stop leaves the recording as a draft to play
     /// back, send or delete.
-    private func bubblesUpdateRecordingPill(interfaceState: ChatPresentationInterfaceState, fieldFrame: CGRect, leftX: CGFloat) {
+    private func bubblesUpdateRecordingPill(interfaceState: ChatPresentationInterfaceState, fieldFrame: CGRect, leftX: CGFloat, transition: ContainedViewLayoutTransition) {
+        let height = max(fieldFrame.height, bubblesVoiceCapsuleHeight)
+        let pillFrame = CGRect(x: leftX, y: fieldFrame.maxY - height, width: fieldFrame.maxX - leftX, height: height)
         guard let (source, isLocked) = bubblesRecordingPillSource(interfaceState) else {
-            self.mediaActionButtons.micButton.bubblesHidesPresentation = false
-            self.bubblesSetComposerHidden(false)
             self.bubblesRemoveLiveTranscript()
             if let pill = self.bubblesRecordingPill {
+                if case .waitingForPreview = interfaceState.inputTextPanelState.mediaRecordingState {
+                    // Stopped, and the draft is a moment away: the pill holds its place until it comes.
+                    pill.freeze()
+                    transition.updateFrame(view: pill, frame: pillFrame)
+                    return
+                }
                 self.bubblesRecordingPill = nil
-                pill.animateOut(completion: { [weak pill] in
-                    pill?.removeFromSuperview()
-                })
+                if interfaceState.interfaceState.mediaDraftState != nil {
+                    let waveformFrame = CGRect(x: fieldFrame.minX - pillFrame.minX + 72.0, y: 0.0, width: max(40.0, fieldFrame.width - 72.0 - 145.0), height: pillFrame.height)
+                    pill.animateIntoDraft(waveformFrame: waveformFrame, completion: { [weak pill] in
+                        pill?.removeFromSuperview()
+                    })
+                    if let draftNode = self.mediaPreviewPanelNode {
+                        chatInputDictationAnimateBlur(layer: draftNode.view.layer, from: 6.0, to: 0.0, duration: 0.3)
+                    }
+                    self.bubblesSetComposerHidden(false, animated: false)
+                } else {
+                    pill.animateOut(to: fieldFrame.offsetBy(dx: -pill.frame.minX, dy: -pill.frame.minY), completion: { [weak pill] in
+                        pill?.removeFromSuperview()
+                    })
+                    self.bubblesSetComposerHidden(false, animated: true)
+                }
+            } else {
+                self.bubblesSetComposerHidden(false, animated: false)
             }
+            self.mediaActionButtons.micButton.bubblesHidesPresentation = false
             return
         }
         // Telegram's big circle never shows: the pill stands in for it. The held press still works as Telegram's
         // (release sends, up locks, left cancels) — the mic button tracks it, not the circle — and once locked the
         // pill's own stop takes over.
         self.mediaActionButtons.micButton.bubblesHidesPresentation = true
-        let pill: BubblesRecordingPillView
-        var isNew = false
-        if let current = self.bubblesRecordingPill {
-            pill = current
-        } else {
-            pill = BubblesRecordingPillView()
-            pill.stop = { [weak self] in
-                self?.mediaActionButtons.micButton.micButtonInteractionStopped()
-            }
-            self.bubblesRecordingPill = pill
-            // In the glass container, so it merges and refracts as the field it replaces.
-            self.glassBackgroundContainer.contentView.addSubview(pill)
-            isNew = true
-        }
         let glassTint: GlassBackgroundView.TintColor
         if case .clear = interfaceState.preferredGlassType {
             glassTint = .init(kind: .clear)
         } else {
             glassTint = .init(kind: .panel)
         }
-        pill.update(source: source, showsStop: isLocked, isDark: interfaceState.theme.overallDarkAppearance, tintColor: glassTint)
-        let height = max(fieldFrame.height, bubblesVoiceCapsuleHeight)
-        let rightX = fieldFrame.maxX
-        pill.frame = CGRect(x: leftX, y: fieldFrame.maxY - height, width: rightX - leftX, height: height)
-        self.glassBackgroundContainer.contentView.bringSubviewToFront(pill)
+        let textColor = interfaceState.theme.chat.inputPanel.panelControlColor
+        if let pill = self.bubblesRecordingPill {
+            pill.update(source: source, isLocked: isLocked, isDark: interfaceState.theme.overallDarkAppearance, tintColor: glassTint, textColor: textColor)
+            // With the panel, which grows once the recording is locked.
+            transition.updateFrame(view: pill, frame: pillFrame)
+            self.glassBackgroundContainer.contentView.bringSubviewToFront(pill)
+        } else {
+            let pill = BubblesRecordingPillView()
+            pill.stop = { [weak self] in
+                self?.mediaActionButtons.micButton.micButtonInteractionStopped()
+            }
+            self.bubblesRecordingPill = pill
+            // In the glass container, so it merges and refracts as the field it replaces.
+            self.glassBackgroundContainer.contentView.addSubview(pill)
+            pill.update(source: source, isLocked: isLocked, isDark: interfaceState.theme.overallDarkAppearance, tintColor: glassTint, textColor: textColor)
+            pill.frame = pillFrame
+
+            var icon: (view: UIView, center: CGPoint)?
+            let micButton = self.mediaActionButtons.micButton
+            let startFrame = self.bubblesPreviousFieldFrame.width > 0.0 ? self.bubblesPreviousFieldFrame : fieldFrame
+            if !self.textInputContainerBackgroundView.isHidden, let snapshot = micButton.snapshotView(afterScreenUpdates: false) {
+                icon = (snapshot, CGPoint(x: startFrame.width - 20.0, y: startFrame.height - 20.0))
+            }
+            var placeholder: (text: NSAttributedString, color: UIColor, origin: CGPoint)?
+            if let text = self.textPlaceholderNode.attributedText, !self.textPlaceholderNode.isHidden {
+                placeholder = (text, interfaceState.theme.chat.inputPanel.inputPlaceholderColor, self.textPlaceholderNode.frame.origin)
+            }
+            pill.animateIn(from: startFrame.offsetBy(dx: -pillFrame.minX, dy: -pillFrame.minY), placeholder: placeholder, icon: icon)
+        }
         if case let .audio(recorder) = source, !isLocked {
-            self.bubblesUpdateLiveTranscript(interfaceState: interfaceState, recorder: recorder, pillFrame: pill.frame, glassTint: glassTint)
+            self.bubblesUpdateLiveTranscript(interfaceState: interfaceState, recorder: recorder, pillFrame: pillFrame, glassTint: glassTint)
         } else {
             // Telegram's live card has the words now.
             self.bubblesRemoveLiveTranscript()
         }
         // The pill is the composer now: the field, "+" and Telegram's dot, time and "slide to cancel" step aside.
-        self.bubblesSetComposerHidden(true)
-        if isNew {
-            pill.animateIn()
+        self.bubblesSetComposerHidden(true, animated: true)
+    }
+
+    /// Bubbles: says in the field what the microphone does. False where there is no field to say it in.
+    public func bubblesShowRecordingHint(_ text: String) -> Bool {
+        guard let interfaceState = self.presentationInterfaceState, interfaceState.bubbleCorners.bubbleMode, self.bubblesMicInField, !self.bubblesInputHasText, interfaceState.inputTextPanelState.mediaRecordingState == nil, interfaceState.interfaceState.mediaDraftState == nil else {
+            return false
+        }
+        let hint: BubblesRecordingHint
+        if let current = self.bubblesRecordingHint {
+            hint = current
+            hint.text = text
+        } else {
+            hint = BubblesRecordingHint(text: text)
+            self.bubblesRecordingHint = hint
+        }
+        hint.restart(finished: { [weak self] in
+            self?.bubblesRemoveRecordingHint(animated: true)
+        })
+        self.bubblesLayoutForRecordingHint()
+        UIAccessibility.post(notification: .announcement, argument: text)
+        return true
+    }
+
+    private var bubblesInputHasText: Bool {
+        return !(self.richTextInputNode?.inputContentIsEmpty ?? true)
+    }
+
+    private func bubblesRemoveRecordingHint(animated: Bool) {
+        guard let hint = self.bubblesRecordingHint else {
+            return
+        }
+        self.bubblesRecordingHint = nil
+        let label = hint.label
+        label.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.18, removeOnCompletion: false, completion: { [weak label] _ in
+            label?.removeFromSuperview()
+        })
+        if animated {
+            self.bubblesLayoutForRecordingHint()
+        }
+    }
+
+    /// The panel's height changes with the hint, so the chat has to follow, not the panel's contents alone.
+    private func bubblesLayoutForRecordingHint() {
+        if let bubblesUpdateHeight = self.bubblesUpdateHeight {
+            bubblesUpdateHeight(.animated(duration: 0.35, curve: .spring))
+        } else {
+            self.updateHeight(true)
         }
     }
 
@@ -4860,9 +4981,30 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
     }
 
-    private func bubblesSetComposerHidden(_ hidden: Bool) {
+    private func bubblesSetComposerHidden(_ hidden: Bool, animated: Bool) {
+        let wasHidden = self.textInputContainerBackgroundView.isHidden
         self.textInputContainerBackgroundView.isHidden = hidden
-        self.attachmentButtonBackground.isHidden = hidden || self.bubblesAttachMenuHidesButton
+        if wasHidden && !hidden && animated {
+            self.textInputContainerBackgroundView.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.2)
+        }
+        let button = self.attachmentButtonBackground
+        if hidden && !wasHidden && animated && !button.isHidden {
+            // The growing pill takes the "+" in.
+            button.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, delay: 0.05, removeOnCompletion: false, completion: { [weak self, weak button] _ in
+                guard let self, let button, self.textInputContainerBackgroundView.isHidden else {
+                    return
+                }
+                button.isHidden = true
+                button.layer.removeAnimation(forKey: "opacity")
+            })
+        } else if !hidden || !animated {
+            button.isHidden = hidden || self.bubblesAttachMenuHidesButton
+            if wasHidden && !hidden {
+                button.layer.removeAnimation(forKey: "opacity")
+                button.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.25)
+                button.layer.animateScale(from: 0.7, to: 1.0, duration: 0.25)
+            }
+        }
         self.audioRecordingInfoContainerNode?.view.isHidden = hidden
         self.audioRecordingDotView?.isHidden = hidden
     }
