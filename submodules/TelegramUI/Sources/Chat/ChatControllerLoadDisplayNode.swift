@@ -2824,7 +2824,12 @@ extension ChatControllerImpl {
             guard let self else {
                 return
             }
-            self.resumeMediaRecorder()
+            if let videoRecorder = self.videoRecorderValue {
+                // The camera starts first and then asks for the panel's recording state itself (`onResume`).
+                videoRecorder.bubblesResumeVideoRecording()
+            } else {
+                self.resumeMediaRecorder()
+            }
         }, deleteRecordedMedia: { [weak self] in
             self?.deleteMediaRecording()
         }, sendRecordedMedia: { [weak self] silentPosting, viewOnce in

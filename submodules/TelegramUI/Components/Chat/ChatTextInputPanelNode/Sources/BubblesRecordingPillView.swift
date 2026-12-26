@@ -3,6 +3,7 @@ import UIKit
 import Display
 import SwiftSignalKit
 import AccountContext
+import ChatPresentationInterfaceState
 import ComponentFlow
 import GlassBackgroundComponent
 
@@ -16,12 +17,27 @@ final class BubblesRecordingPillView: UIView {
     private let stopBackground = UIView()
     private let stopSquare = UIView()
 
+    /// What is being recorded: a voice message or a round video.
+    enum Source {
+        case audio(ManagedAudioRecorder)
+        case video(InstantVideoControllerRecordingStatus)
+
+        fileprivate var object: AnyObject {
+            switch self {
+            case let .audio(recorder):
+                return recorder
+            case let .video(status):
+                return status
+            }
+        }
+    }
+
     var stop: (() -> Void)?
     private var showsStop = true
 
     private let levelDisposable = MetaDisposable()
     private let stateDisposable = MetaDisposable()
-    private weak var recorder: ManagedAudioRecorder?
+    private weak var sourceObject: AnyObject?
 
     static let tint = UIColor(rgb: 0xeb5545)
 
@@ -67,7 +83,7 @@ final class BubblesRecordingPillView: UIView {
 
     private var glassParams: (isDark: Bool, tintColor: GlassBackgroundView.TintColor)?
 
-    func update(recorder: ManagedAudioRecorder?, showsStop: Bool, isDark: Bool, tintColor: GlassBackgroundView.TintColor) {
+    func update(source: Source?, showsStop: Bool, isDark: Bool, tintColor: GlassBackgroundView.TintColor) {
         if self.showsStop != showsStop {
             self.showsStop = showsStop
             UIView.animate(withDuration: 0.2, animations: {
@@ -76,38 +92,49 @@ final class BubblesRecordingPillView: UIView {
             self.stopButton.isUserInteractionEnabled = showsStop
         }
         self.glassParams = (isDark, tintColor)
-        if recorder !== self.recorder {
-            self.recorder = recorder
+        if source?.object !== self.sourceObject {
+            self.sourceObject = source?.object
             self.waveformView.reset()
-            if let recorder {
-                self.levelDisposable.set((recorder.micLevel
-                |> deliverOnMainQueue).startStrict(next: { [weak self] level in
-                    self?.waveformView.push(level: CGFloat(level))
-                }))
-                self.stateDisposable.set((recorder.recordingState
-                |> deliverOnMainQueue).startStrict(next: { [weak self] state in
-                    guard let self else {
-                        return
-                    }
-                    let duration: Double
+            switch source {
+            case let .audio(recorder):
+                self.observe(micLevel: recorder.micLevel, duration: recorder.recordingState
+                |> mapToSignal { state -> Signal<Double, NoError> in
                     switch state {
                     case let .paused(value):
-                        duration = value
+                        return .single(value)
                     case let .recording(value, _):
-                        duration = value
+                        return .single(value)
                     case .stopped:
-                        return
+                        return .complete()
                     }
-                    let seconds = Int(duration)
-                    self.timeLabel.text = String(format: "%d:%02d", seconds / 60, seconds % 60)
-                    self.setNeedsLayout()
-                }))
-            } else {
+                })
+            case let .video(status):
+                self.observe(micLevel: status.micLevel, duration: status.duration)
+            case nil:
                 self.levelDisposable.set(nil)
                 self.stateDisposable.set(nil)
             }
         }
         self.setNeedsLayout()
+    }
+
+    private func observe(micLevel: Signal<Float, NoError>, duration: Signal<Double, NoError>) {
+        self.levelDisposable.set((micLevel
+        |> deliverOnMainQueue).startStrict(next: { [weak self] level in
+            self?.waveformView.push(level: CGFloat(level))
+        }))
+        self.stateDisposable.set((duration
+        |> deliverOnMainQueue).startStrict(next: { [weak self] duration in
+            guard let self else {
+                return
+            }
+            let seconds = Int(duration)
+            let text = String(format: "%d:%02d", seconds / 60, seconds % 60)
+            if self.timeLabel.text != text {
+                self.timeLabel.text = text
+                self.setNeedsLayout()
+            }
+        }))
     }
 
     override func layoutSubviews() {

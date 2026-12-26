@@ -2107,7 +2107,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             // Bubbles: the voice recording pill is the composer at its own height, as in Messages. The reply panel
             // steps aside while it records (the reply itself stays and is sent with the voice message) instead of
             // making the field, and with it the pill, twice as tall.
-            if case .audio = interfaceState.inputTextPanelState.mediaRecordingState, interfaceState.voiceMessagesAvailable {
+            if bubblesRecordingPillSource(interfaceState) != nil {
                 accessoryPanel = nil
             }
             contextPanelNode = self.textInputContextPanel?(
@@ -3110,7 +3110,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         // A recording that runs without a finger on it (locked) already takes that height, so the chat clears the pill and
         // nothing moves when it stops. Not while the button is held: it must stay under the finger.
         var bubblesHasVoiceCapsule = interfaceState.interfaceState.mediaDraftState != nil
-        if case let .audio(_, isLocked) = interfaceState.inputTextPanelState.mediaRecordingState, isLocked, interfaceState.voiceMessagesAvailable {
+        if bubblesRecordingPillSource(interfaceState)?.isLocked == true {
             bubblesHasVoiceCapsule = true
         }
         let bubblesVoiceDraftExtra: CGFloat = (interfaceState.bubbleCorners.bubbleMode && bubblesHasVoiceCapsule) ? bubblesVoiceCapsuleHeight - 40.0 : 0.0
@@ -3536,7 +3536,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             
             if let audioRecordingCancelIndicator = self.audioRecordingCancelIndicator {
                 self.audioRecordingCancelIndicator = nil
-                if transition.isAnimated {
+                // Bubbles: the recording pill covered it, so it must not show while the field comes back.
+                if transition.isAnimated && self.bubblesRecordingPill == nil {
                     audioRecordingCancelIndicator.layer.animateAlpha(from: audioRecordingCancelIndicator.alpha, to: 0.0, duration: 0.25, removeOnCompletion: false, completion: { [weak audioRecordingCancelIndicator] _ in
                         audioRecordingCancelIndicator?.removeFromSuperview()
                     })
@@ -4743,17 +4744,11 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         return contentHeight + self.bubblesFormattingToolbarHeight
     }
     
-    /// Bubbles: while a voice message records, a Messages pill (waveform, time, stop) covers the composer and
+    /// Bubbles: while a voice message or a round video records, a Messages pill (waveform, time, stop) covers the composer and
     /// stands in for Telegram's big circle, its lock and its "cancel" line. Stop leaves the recording as a draft to play
     /// back, send or delete.
     private func bubblesUpdateRecordingPill(interfaceState: ChatPresentationInterfaceState, fieldFrame: CGRect, leftX: CGFloat) {
-        var recorder: ManagedAudioRecorder?
-        var isLocked = false
-        if case let .audio(value, locked) = interfaceState.inputTextPanelState.mediaRecordingState, interfaceState.voiceMessagesAvailable {
-            recorder = value
-            isLocked = locked
-        }
-        guard let recorder else {
+        guard let (source, isLocked) = bubblesRecordingPillSource(interfaceState) else {
             self.mediaActionButtons.micButton.bubblesHidesPresentation = false
             self.bubblesSetComposerHidden(false)
             self.bubblesRemoveLiveTranscript()
@@ -4768,7 +4763,6 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         // Telegram's big circle never shows: the pill stands in for it. The held press still works as Telegram's
         // (release sends, up locks, left cancels) — the mic button tracks it, not the circle — and once locked the
         // pill's own stop takes over.
-        let _ = isLocked
         self.mediaActionButtons.micButton.bubblesHidesPresentation = true
         let pill: BubblesRecordingPillView
         var isNew = false
@@ -4790,16 +4784,16 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         } else {
             glassTint = .init(kind: .panel)
         }
-        pill.update(recorder: recorder, showsStop: isLocked, isDark: interfaceState.theme.overallDarkAppearance, tintColor: glassTint)
+        pill.update(source: source, showsStop: isLocked, isDark: interfaceState.theme.overallDarkAppearance, tintColor: glassTint)
         let height = max(fieldFrame.height, bubblesVoiceCapsuleHeight)
         let rightX = fieldFrame.maxX
         pill.frame = CGRect(x: leftX, y: fieldFrame.maxY - height, width: rightX - leftX, height: height)
         self.glassBackgroundContainer.contentView.bringSubviewToFront(pill)
-        if isLocked {
+        if case let .audio(recorder) = source, !isLocked {
+            self.bubblesUpdateLiveTranscript(interfaceState: interfaceState, recorder: recorder, pillFrame: pill.frame, glassTint: glassTint)
+        } else {
             // Telegram's live card has the words now.
             self.bubblesRemoveLiveTranscript()
-        } else {
-            self.bubblesUpdateLiveTranscript(interfaceState: interfaceState, recorder: recorder, pillFrame: pill.frame, glassTint: glassTint)
         }
         // The pill is the composer now: the field, "+" and Telegram's dot, time and "slide to cancel" step aside.
         self.bubblesSetComposerHidden(true)
@@ -7784,8 +7778,20 @@ private func bubblesEffectiveRecordingMode(_ mode: ChatTextInputMediaRecordingBu
     return mode
 }
 
-/// Bubbles: the capsule a voice message is recorded in and then waits in, as tall as Messages' own.
-private let bubblesVoiceCapsuleHeight: CGFloat = 66.0
+/// Bubbles: the capsule a voice message or a round video is recorded in and then waits in, as tall as Messages' own.
+public let bubblesVoiceCapsuleHeight: CGFloat = 66.0
+
+/// Bubbles: what the recording pill shows, if it is what the chat's panel shows now. A round video has it with bubbles only.
+private func bubblesRecordingPillSource(_ interfaceState: ChatPresentationInterfaceState) -> (source: BubblesRecordingPillView.Source, isLocked: Bool)? {
+    switch interfaceState.inputTextPanelState.mediaRecordingState {
+    case let .audio(recorder, isLocked):
+        return interfaceState.voiceMessagesAvailable ? (.audio(recorder), isLocked) : nil
+    case let .video(.recording(status), isLocked):
+        return interfaceState.bubbleCorners.bubbleMode ? (.video(status), isLocked) : nil
+    default:
+        return nil
+    }
+}
 
 /// The left button over a recorded voice message: Messages' cross with bubbles, Telegram's bin without.
 private func bubblesVoiceDraftDiscardIcon(bubbleMode: Bool) -> UIImage? {

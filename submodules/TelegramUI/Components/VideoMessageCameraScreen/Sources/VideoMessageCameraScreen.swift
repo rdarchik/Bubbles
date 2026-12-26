@@ -148,6 +148,8 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
     let totalDuration: Double
     let isMemojiAvailable: Bool
     let isMemojiEnabled: Bool
+    /// Bubbles: the chat's panel is the tall capsule of voice messages, with stop and "+ 0:10" in it.
+    let usesRecordingCapsule: Bool
     let getController: () -> VideoMessageCameraScreen?
     let present: (ViewController) -> Void
     let push: (ViewController) -> Void
@@ -169,6 +171,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
         totalDuration: Double,
         isMemojiAvailable: Bool,
         isMemojiEnabled: Bool,
+        usesRecordingCapsule: Bool,
         getController: @escaping () -> VideoMessageCameraScreen?,
         present: @escaping (ViewController) -> Void,
         push: @escaping (ViewController) -> Void,
@@ -189,6 +192,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
         self.totalDuration = totalDuration
         self.isMemojiAvailable = isMemojiAvailable
         self.isMemojiEnabled = isMemojiEnabled
+        self.usesRecordingCapsule = usesRecordingCapsule
         self.getController = getController
         self.present = present
         self.push = push
@@ -229,7 +233,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
         if lhs.totalDuration != rhs.totalDuration {
             return false
         }
-        if lhs.isMemojiAvailable != rhs.isMemojiAvailable || lhs.isMemojiEnabled != rhs.isMemojiEnabled {
+        if lhs.isMemojiAvailable != rhs.isMemojiAvailable || lhs.isMemojiEnabled != rhs.isMemojiEnabled || lhs.usesRecordingCapsule != rhs.usesRecordingCapsule {
             return false
         }
         return true
@@ -707,6 +711,11 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                 showViewOnce = true
             }
             
+            if component.usesRecordingCapsule {
+                showRecordMore = false
+                viewOnceOffset = 0.0
+            }
+            
             if let controller = component.getController() {
                 if controller.scheduledLock {
                     showViewOnce = true
@@ -1097,6 +1106,7 @@ public class VideoMessageCameraScreen: ViewController {
         fileprivate private(set) var bubblesIsMemojiEnabled: Bool
         private var bubblesMemojiView: BubblesMemojiCameraView?
         private var bubblesMemojiPicker: BubblesMemojiPickerView?
+        private let bubblesMicLevelDisposable = MetaDisposable()
         private var bubblesLastMemojiToggle: Double = 0.0
         /// Waits for the recording to pause (or the screen to go) to open the Memoji editor.
         private var bubblesMemojiEditorRequest: (() -> Void)?
@@ -1287,6 +1297,7 @@ public class VideoMessageCameraScreen: ViewController {
         }
         
         deinit {
+            self.bubblesMicLevelDisposable.dispose()
             self.cameraStateDisposable?.dispose()
             self.idleTimerExtensionDisposable.dispose()
             self.backgroundView.removeFromSuperview()
@@ -1369,6 +1380,10 @@ public class VideoMessageCameraScreen: ViewController {
             
             camera.focus(at: CGPoint(x: 0.5, y: 0.5), autoFocus: true)
             self.camera = camera
+            self.bubblesMicLevelDisposable.set((camera.audioLevel
+            |> deliverOnMainQueue).startStrict(next: { [weak self] level in
+                self?.controller?.micLevelValue.set(level)
+            }))
             if self.bubblesIsMemojiEnabled {
                 self.bubblesConnectMemojiView()
             }
@@ -2114,6 +2129,7 @@ public class VideoMessageCameraScreen: ViewController {
             }
             
             self.progressView.frame = previewBounds
+            self.progressView.isOverWhite = self.bubblesIsMemojiEnabled
             self.progressView.value = CGFloat(self.cameraState.duration / 60.0)
             if !self.animatingIn {
                 self.bubblesUpdateZoomSlider(previewFrame: previewFrame, containerSize: layout.size)
@@ -2151,6 +2167,7 @@ public class VideoMessageCameraScreen: ViewController {
                         totalDuration: self.previewState?.composition.duration.seconds ?? 0.0,
                         isMemojiAvailable: self.bubblesIsMemojiAvailable,
                         isMemojiEnabled: self.bubblesIsMemojiEnabled,
+                        usesRecordingCapsule: self.presentationData.chatBubbleCorners.bubbleMode,
                         getController: { [weak self] in
                             return self?.controller
                         },
@@ -2269,7 +2286,7 @@ public class VideoMessageCameraScreen: ViewController {
         }
     }
     
-    private let micLevelValue = ValuePromise<Float>(0.0)
+    fileprivate let micLevelValue = ValuePromise<Float>(0.0)
     private let durationValue = ValuePromise<TimeInterval>(0.0)
     public let recordingStatus: RecordingStatus
 
@@ -2699,6 +2716,15 @@ public class VideoMessageCameraScreen: ViewController {
         }
         
         self.node.maybePresentTooltips()
+    }
+    
+    /// Bubbles: "+ 0:10" in the chat's panel records on after a pause.
+    public func bubblesResumeVideoRecording() {
+        guard !self.didSend, self.node.previewState != nil else {
+            return
+        }
+        self.scheduledLock = true
+        self.node.startRecording.invoke(Void())
     }
     
     public func discardVideo() {

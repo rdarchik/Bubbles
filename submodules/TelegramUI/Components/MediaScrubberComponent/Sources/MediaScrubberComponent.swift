@@ -1919,8 +1919,10 @@ public class TrimView: UIView {
             effectiveHandleWidth = 16.0
             fullTrackHeight = 33.0
             capsuleOffset = 10.0
-            color = theme.chat.inputPanel.panelControlAccentColor
-            highlightColor = theme.chat.inputPanel.panelControlAccentColor
+            // Bubbles: the outgoing bubbles' blue. The accent is black or white here, and white handles are lost on a
+            // Memoji's white frames, with their white grips.
+            color = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? theme.chat.inputPanel.panelControlAccentColor
+            highlightColor = color
             
             if isFirstTime {
                 let handleImage = generateImage(CGSize(width: effectiveHandleWidth, height: fullTrackHeight), rotatedContext: { size, context in

@@ -272,6 +272,11 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
     public var bubblesHidesPresentation: Bool = false {
         didSet {
             if self.bubblesHidesPresentation != oldValue {
+                // A recording that is over fades its circle out: hidden so far, it stays hidden, unless the circle flies
+                // to the sent message.
+                if !self.bubblesHidesPresentation && !self.hasRecorder && !self.isDecorationFlying {
+                    return
+                }
                 self.currentPresenter?.alpha = self.bubblesHidesPresentation ? 0.0 : 1.0
             }
         }

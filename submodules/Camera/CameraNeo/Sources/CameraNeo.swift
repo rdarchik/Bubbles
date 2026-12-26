@@ -38,6 +38,8 @@ final class CameraNeo: NSObject, CameraProtocol {
     /// On the session queue.
     private var externalAudioSession: AVCaptureSession?
     private var isExternalVideoEnabled = false
+    /// Bubbles: how loud the recorded microphone is, on the scale of a voice message's recorder.
+    private let audioLevelPipe = ValuePipe<Float>()
     /// On the media queue.
     private var externalFramesEnabled = false
     private var externalFramesClock: CMClock?
@@ -600,7 +602,7 @@ final class CameraNeo: NSObject, CameraProtocol {
     }
 
     var audioLevel: Signal<Float, NoError> {
-        return .never()
+        return self.audioLevelPipe.signal()
     }
 
     var transitionImage: Signal<UIImage?, NoError> {
@@ -1165,7 +1167,7 @@ extension CameraNeo: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudi
 
         let outputIdentity = ObjectIdentifier(output)
         if self.audioOutputIdentity.with({ $0 }) == outputIdentity {
-            self.recorder?.appendAudioSampleBuffer(sampleBuffer)
+            self.appendAudio(sampleBuffer)
             return
         }
 
@@ -1291,6 +1293,16 @@ extension CameraNeo: CameraExternalVideoSource {
         }
     }
 
+    private func appendAudio(_ sampleBuffer: CMSampleBuffer) {
+        guard let recorder = self.recorder else {
+            return
+        }
+        recorder.appendAudioSampleBuffer(sampleBuffer)
+        if let level = cameraAudioLevel(sampleBuffer) {
+            self.audioLevelPipe.putNext(level)
+        }
+    }
+
     private func startExternalAudio(switchGeneration: Int?) {
         dispatchPrecondition(condition: .onQueue(self.sessionQueue))
         let session: AVCaptureSession
@@ -1328,7 +1340,7 @@ extension CameraNeo: CameraExternalVideoSource {
         #if targetEnvironment(simulator)
         if !session.isRunning && self.simulatorAudio == nil {
             self.simulatorAudio = SimulatorAudioSource(queue: self.mediaQueue, output: { [weak self] sampleBuffer in
-                self?.recorder?.appendAudioSampleBuffer(sampleBuffer)
+                self?.appendAudio(sampleBuffer)
             })
         }
         #endif

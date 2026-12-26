@@ -48,6 +48,7 @@ import SettingsUI
 import UrlWhitelist
 import TelegramIntents
 import TooltipUI
+import ChatTextInputPanelNode
 import StatisticsUI
 import MediaResources
 import LocalMediaResources
@@ -174,12 +175,21 @@ extension ChatControllerImpl {
                     isBot = true
                 }
                 
+                // Bubbles: the panel grows into the recording capsule; the camera's buttons stand above that. A reply over
+                // the field already takes more room than the capsule will.
+                var cameraInputPanelFrame = currentInputPanelFrame
+                if self.presentationInterfaceState.bubbleCorners.bubbleMode && self.presentationInterfaceState.interfaceState.replyMessageSubject == nil {
+                    let growth = bubblesVoiceCapsuleHeight - 40.0
+                    cameraInputPanelFrame.origin.y -= growth
+                    cameraInputPanelFrame.size.height += growth
+                }
+                
                 let controller = VideoMessageCameraScreen(
                     context: self.context,
                     updatedPresentationData: self.updatedPresentationData,
                     allowLiveUpload: allowLiveUpload,
                     viewOnceAvailable: viewOnceAvailable,
-                    inputPanelFrame: (currentInputPanelFrame, self.chatDisplayNode.inputNode != nil),
+                    inputPanelFrame: (cameraInputPanelFrame, self.chatDisplayNode.inputNode != nil),
                     chatNode: self.chatDisplayNode,
                     completion: { [weak self] message, silentPosting, scheduleTime, repeatPeriod in
                         guard let self, let videoController = self.videoRecorderValue else {

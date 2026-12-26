@@ -41,7 +41,7 @@ public final class BubblesMemojiCameraView: UIView, ARSessionDelegate {
 
     private static let frameSide = 480
     private static let framesPerSecond = 30
-    private static let backgroundRgb: (CGFloat, CGFloat, CGFloat) = (0.02, 0.56, 1.0)
+    private static let backgroundRgb: (CGFloat, CGFloat, CGFloat) = (1.0, 1.0, 1.0)
     private static let loadQueue = DispatchQueue(label: "BubblesMemoji.Load", qos: .userInitiated)
 
     /// The character's picture for the recorder, `frameSide` square and NV12, mirrored left to right (the recorder
