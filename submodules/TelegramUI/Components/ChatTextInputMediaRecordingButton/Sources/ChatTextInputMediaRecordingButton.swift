@@ -247,29 +247,6 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
         }
     }
     private var bubblesIconView: UIImageView?
-    private var bubblesIconAlpha: CGFloat = 1.0
-    private var bubblesIsIconHidden = false
-
-    /// Hides the icon alone: the button keeps taking touches.
-    public func bubblesSetIconHidden(_ isHidden: Bool, animated: Bool) {
-        guard self.bubblesIsIconHidden != isHidden else {
-            return
-        }
-        self.bubblesIsIconHidden = isHidden
-        guard let iconView = self.bubblesIconView else {
-            return
-        }
-        let alpha = isHidden ? 0.0 : self.bubblesIconAlpha
-        if animated {
-            UIView.animate(withDuration: 0.2, delay: 0.0, options: [.beginFromCurrentState], animations: {
-                iconView.alpha = alpha
-            })
-        } else {
-            iconView.layer.removeAnimation(forKey: "opacity")
-            iconView.alpha = alpha
-        }
-    }
-
     public var animationOutput: UIImageView? {
         didSet {
             if let view = self.animationView.view as? LottieComponent.View {
@@ -613,8 +590,7 @@ public final class ChatTextInputMediaRecordingButton: TGModernConversationInputM
                 }
                 let controlColor = self.theme.chat.inputPanel.inputControlColor
                 iconView.tintColor = controlColor.withAlphaComponent(1.0)
-                self.bubblesIconAlpha = controlColor.alpha
-                iconView.alpha = self.bubblesIsIconHidden ? 0.0 : controlColor.alpha
+                iconView.alpha = controlColor.alpha
                 iconView.frame = CGRect(origin: CGPoint(), size: animationFrame.size)
             } else if let iconView = self.bubblesIconView {
                 self.bubblesIconView = nil

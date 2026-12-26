@@ -3128,8 +3128,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if mediaRecordingState != nil || hasMediaDraft || inputHasText || !interfaceState.bubbleCorners.bubbleMode {
             self.bubblesRemoveRecordingHint(animated: false)
         }
-        // From the placeholder's edge to the field's: its buttons step aside for the hint.
-        let bubblesHintWidth = max(100.0, baseWidth - 54.0 - 8.0 - 16.0 - 26.0)
+        // From the placeholder's edge to the microphone's icon: the buttons before it step aside for the hint.
+        let bubblesHintWidth = max(100.0, baseWidth - 54.0 - 8.0 - 16.0 - 42.0)
         let bubblesHintExtra = self.bubblesRecordingHint?.extraHeight(width: bubblesHintWidth) ?? 0.0
         panelHeight += bubblesHintExtra
         self.bubblesRecordingHintHeight = bubblesHintExtra
@@ -3572,9 +3572,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             transition.updateAlpha(node: richTextInputNode.asNode, alpha: audioRecordingItemsAlpha)
         }
         // While dictating, the stop button takes the accessory buttons' place.
-        // So does the hint about the microphone, which hides its icon too; a tap there still changes the mode.
+        // So does the hint about the microphone, whose own icon stays: it shows the mode the hint is about.
         let accessoryItemsAlpha: CGFloat = isDictating || self.bubblesRecordingHint != nil ? 0.0 : audioRecordingItemsAlpha
-        self.mediaActionButtons.micButton.bubblesSetIconHidden(self.bubblesRecordingHint != nil, animated: transition.isAnimated)
         for (_, button) in self.accessoryItemButtons {
             if transition.isAnimated, button.superview != nil, (button.alpha == 0.0) != (accessoryItemsAlpha == 0.0) {
                 // It comes and goes out of focus, with a little give, as the field changes round it (a voice draft,
@@ -4134,11 +4133,13 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if let hint = self.bubblesRecordingHint {
             hint.label.textColor = interfaceState.theme.chat.inputPanel.panelControlColor
             let hintSize = hint.size(width: bubblesHintWidth)
-            let hintFrame = CGRect(origin: CGPoint(x: textPlaceholderFrame.minX, y: floorToScreenPixels((textInputContainerBackgroundFrame.height - hintSize.height) / 2.0)), size: hintSize)
+            // In the row of the text, which is the field's last: a reply's panel stands above it.
+            let hintRowHeight = minimalInputHeight + bubblesHintExtra
+            let hintFrame = CGRect(origin: CGPoint(x: textPlaceholderFrame.minX, y: floorToScreenPixels(textInputContainerBackgroundFrame.height - (hintRowHeight + hintSize.height) / 2.0)), size: hintSize)
             if hint.label.superview == nil {
                 hint.label.text = hint.text
                 self.textInputContainerBackgroundView.contentView.addSubview(hint.label)
-                hint.label.frame = CGRect(origin: CGPoint(x: hintFrame.minX, y: floorToScreenPixels((self.bubblesPreviousFieldFrame.height - hintSize.height) / 2.0)), size: hintSize)
+                hint.label.frame = CGRect(origin: CGPoint(x: hintFrame.minX, y: floorToScreenPixels(self.bubblesPreviousFieldFrame.height - (minimalInputHeight + hintSize.height) / 2.0)), size: hintSize)
                 hint.label.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.18)
             } else if hint.label.text != hint.text {
                 if let snapshot = hint.label.snapshotView(afterScreenUpdates: false) {
@@ -4185,7 +4186,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if isAgentLayout {
             mediaActionButtonsFrame.origin = CGPoint(x: textInputContainerBackgroundFrame.maxX - 25.0 - mediaActionButtonsSize.width * 0.5, y: floor(agentRowMidY - mediaActionButtonsSize.height * 0.5))
         } else if self.bubblesMicInField {
-            mediaActionButtonsFrame.origin = CGPoint(x: floorToScreenPixels(textInputContainerBackgroundFrame.maxX - sendActionButtonsSize.width * 0.5 - mediaActionButtonsSize.width * 0.5), y: floorToScreenPixels(textInputContainerBackgroundFrame.maxY - bubblesHintExtra - minimalInputHeight * 0.5 - mediaActionButtonsSize.height * 0.5))
+            mediaActionButtonsFrame.origin = CGPoint(x: floorToScreenPixels(textInputContainerBackgroundFrame.maxX - sendActionButtonsSize.width * 0.5 - mediaActionButtonsSize.width * 0.5), y: floorToScreenPixels(textInputContainerBackgroundFrame.maxY - bubblesHintExtra * 0.5 - minimalInputHeight * 0.5 - mediaActionButtonsSize.height * 0.5))
         } else if mediaActionButtonsHidden {
             mediaActionButtonsFrame.origin.x = width + 8.0
         }
