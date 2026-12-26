@@ -52,6 +52,12 @@ public final class BubblesMemojiStore {
         set { self.defaults.set(newValue, forKey: "bubbles.memoji.roundVideo") }
     }
 
+    /// Whether the character was last worn as a mask over the camera's picture.
+    public var isMaskEnabledForRoundVideo: Bool {
+        get { return self.defaults.bool(forKey: "bubbles.memoji.mask") }
+        set { self.defaults.set(newValue, forKey: "bubbles.memoji.mask") }
+    }
+
     public var selected: BubblesMemojiCharacter {
         get {
             if let character = self.defaults.string(forKey: "bubbles.memoji.selected").flatMap(BubblesMemojiCharacter.init(rawValue:)) {

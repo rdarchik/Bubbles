@@ -22,6 +22,12 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)showAvatar:(id)avatar inView:(UIView *)view;
 /// `weights` are ARKit's blend shapes by their own names.
 + (BOOL)poseAvatar:(id)avatar weights:(NSDictionary<NSString *, NSNumber *> *)weights head:(simd_quatf)head NS_SWIFT_NAME(pose(_:weights:head:));
+/// Where the view's camera stands among the characters, whose heads are some 28 units tall, and its vertical field of view
+/// in degrees.
++ (BOOL)cameraOfView:(UIView *)view transform:(simd_float4x4 *)transform fieldOfView:(float *)fieldOfView;
+/// The unposed head's bounds and the point it turns about, in the same units.
++ (BOOL)headOfAvatar:(id)avatar min:(simd_float3 *)min max:(simd_float3 *)max neck:(simd_float3 *)neck;
+/// The background is transparent.
 + (nullable UIImage *)snapshotOfView:(UIView *)view side:(CGFloat)side;
 
 /// Apple's own Memoji editor, saving into `directory` rather than the system's store, which does not answer other apps

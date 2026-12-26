@@ -156,6 +156,67 @@ static id _Nullable bubblesClass(NSString *name, NSString *classMethod) {
     }
 }
 
+/// The node's place in the world. `worldTransform` is a simd matrix in AvatarKit's newer engine and SceneKit's own in the
+/// older one, which returns another way: only the one that is checked is called.
+static BOOL bubblesWorldTransform(id node, simd_float4x4 *result) {
+    SEL simd = bubblesSelector(@"simdWorldTransform");
+    SEL plain = bubblesSelector(@"worldTransform");
+    SEL selector = NULL;
+    if ([node respondsToSelector:simd]) {
+        selector = simd;
+    } else if ([node respondsToSelector:plain]) {
+        const char *type = method_getTypeEncoding(class_getInstanceMethod([node class], plain));
+        if (type && strncmp(type, "{?=[4]", 6) == 0) {
+            selector = plain;
+        }
+    }
+    if (!selector) {
+        return NO;
+    }
+    *result = BUBBLES_SEND(simd_float4x4)(node, selector);
+    return YES;
+}
+
++ (BOOL)cameraOfView:(UIView *)view transform:(simd_float4x4 *)transform fieldOfView:(float *)fieldOfView {
+    @try {
+        SEL pointOfView = bubblesSelector(@"pointOfView");
+        id node = [view respondsToSelector:pointOfView] ? BUBBLES_SEND(id)(view, pointOfView) : nil;
+        id camera = [node respondsToSelector:bubblesSelector(@"camera")] ? BUBBLES_SEND(id)(node, bubblesSelector(@"camera")) : nil;
+        if (!camera || !bubblesWorldTransform(node, transform)) {
+            return NO;
+        }
+        *fieldOfView = [[camera valueForKey:@"fieldOfView"] floatValue];
+        return *fieldOfView > 1.0f && *fieldOfView < 170.0f;
+    } @catch (NSException *e) {
+        return NO;
+    }
+}
+
++ (BOOL)headOfAvatar:(id)avatar min:(simd_float3 *)min max:(simd_float3 *)max neck:(simd_float3 *)neck {
+    @try {
+        SEL headNode = bubblesSelector(@"headNode");
+        SEL neckNode = bubblesSelector(@"neckNode");
+        SEL bounds = bubblesSelector(@"getBoundingBoxMin:max:");
+        if (![avatar respondsToSelector:headNode] || ![avatar respondsToSelector:neckNode]) {
+            return NO;
+        }
+        id head = BUBBLES_SEND(id)(avatar, headNode);
+        Method method = head ? class_getInstanceMethod([head class], bounds) : NULL;
+        simd_float4x4 neckTransform;
+        // SceneKit's vectors are three floats, the newer engine's a simd vector: only the latter is read.
+        if (!method || !strstr(method_getTypeEncoding(method), "^16^") || strstr(method_getTypeEncoding(method), "SCNVector3") || !bubblesWorldTransform(BUBBLES_SEND(id)(avatar, neckNode), &neckTransform)) {
+            return NO;
+        }
+        if (!BUBBLES_SEND(BOOL, simd_float3 *, simd_float3 *)(head, bounds, min, max)) {
+            return NO;
+        }
+        *neck = neckTransform.columns[3].xyz;
+        return YES;
+    } @catch (NSException *e) {
+        return NO;
+    }
+}
+
 + (UIImage *)snapshotOfView:(UIView *)view side:(CGFloat)side {
     @try {
         id image = BUBBLES_SEND(id, CGSize, float)(view, bubblesSelector(@"snapshotWithSize:scaleFactor:"), CGSizeMake(side, side), 1.0f);

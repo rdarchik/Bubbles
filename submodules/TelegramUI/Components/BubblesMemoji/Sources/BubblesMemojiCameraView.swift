@@ -27,7 +27,8 @@ func bubblesMirroredBlendShapes(_ weights: [String: Double]) -> [String: Double]
     return result
 }
 
-/// A character that repeats the user's face, in place of the front camera's picture, and its frames for the recorder.
+/// A character that repeats the user's face, and its frames for the recorder: in place of the front camera's picture, or
+/// as a mask on the face in it.
 /// ARKit owns the camera while it tracks, so nothing else may be capturing video then.
 public final class BubblesMemojiCameraView: UIView, ARSessionDelegate {
     /// Whether this device can track a face. The simulator cannot: there a debug build moves the character by itself.
@@ -49,6 +50,23 @@ public final class BubblesMemojiCameraView: UIView, ARSessionDelegate {
     public var frameOutput: ((CVPixelBuffer) -> Void)?
     /// The character cannot be shown at all (AvatarKit changed); on the main thread.
     public var failed: (() -> Void)?
+
+    /// Whether the character is worn as a mask over the camera's picture.
+    public var isMask: Bool {
+        didSet {
+            if self.isMask != oldValue {
+                self.updateIsMask()
+            }
+        }
+    }
+    /// The mask's picture, the camera's with the character on it. The character's own view stays under it, drawing.
+    private let maskPictureView = UIImageView()
+    private var model = BubblesMemojiModel.standard
+    private var cameraPicture: CVPixelBuffer?
+    private var firstCameraPictureTime: Double?
+    /// The mask stays where the face was last seen for a moment, so that it does not blink.
+    private var lastPlacement: (placement: BubblesMemojiMaskPlacement, time: Double)?
+    private static let maskHoldDuration = 1.0
 
     private let store: BubblesMemojiStore
     private var avatarView: UIView?
@@ -73,12 +91,30 @@ public final class BubblesMemojiCameraView: UIView, ARSessionDelegate {
     private let frameConverter = BubblesMemojiFrameConverter(side: frameSide, background: backgroundRgb)
     private let isConverting = Atomic<Bool>(value: false)
 
-    public init(store: BubblesMemojiStore = .shared) {
+    public init(isMask: Bool = false, store: BubblesMemojiStore = .shared) {
+        self.isMask = isMask
         self.store = store
         super.init(frame: CGRect())
-        let (red, green, blue) = BubblesMemojiCameraView.backgroundRgb
-        self.backgroundColor = UIColor(red: red, green: green, blue: blue, alpha: 1.0)
         self.isUserInteractionEnabled = false
+        // The recorder's frames are not mirrored.
+        self.maskPictureView.transform = CGAffineTransform(scaleX: -1.0, y: 1.0)
+        self.addSubview(self.maskPictureView)
+        self.updateIsMask()
+    }
+
+    private func updateIsMask() {
+        let (red, green, blue) = BubblesMemojiCameraView.backgroundRgb
+        // Until the mask has a picture, what is under this view shows.
+        self.backgroundColor = self.isMask ? .clear : UIColor(red: red, green: green, blue: blue, alpha: 1.0)
+        self.maskPictureView.isHidden = !self.isMask
+        self.maskPictureView.image = nil
+        self.avatarView?.alpha = self.isMask ? 0.0 : 1.0
+        self.cameraPicture = nil
+        self.firstCameraPictureTime = nil
+        self.lastPlacement = nil
+        #if targetEnvironment(simulator)
+        self.simulatorPicture?.view.isHidden = self.isMask
+        #endif
     }
 
     required init?(coder: NSCoder) {
@@ -93,6 +129,8 @@ public final class BubblesMemojiCameraView: UIView, ARSessionDelegate {
     override public func layoutSubviews() {
         super.layoutSubviews()
         self.avatarView?.frame = self.bounds
+        self.maskPictureView.bounds = CGRect(origin: CGPoint(), size: self.bounds.size)
+        self.maskPictureView.center = CGPoint(x: self.bounds.midX, y: self.bounds.midY)
     }
 
     /// Shows the character and sends its frames. The face is followed once `startTracking` says the camera is free.
@@ -137,6 +175,9 @@ public final class BubblesMemojiCameraView: UIView, ARSessionDelegate {
         self.session?.pause()
         self.displayLink?.invalidate()
         self.displayLink = nil
+        self.cameraPicture = nil
+        self.firstCameraPictureTime = nil
+        self.lastPlacement = nil
         self.readyPromise.set(false)
     }
 
@@ -174,7 +215,8 @@ public final class BubblesMemojiCameraView: UIView, ARSessionDelegate {
             view.backgroundColor = .clear
             view.isUserInteractionEnabled = false
             view.frame = self.bounds
-            self.addSubview(view)
+            view.alpha = self.isMask ? 0.0 : 1.0
+            self.insertSubview(view, belowSubview: self.maskPictureView)
             self.avatarView = view
         }
         guard let avatar, let avatarView = self.avatarView, BubblesAvatarKit.showAvatar(avatar, in: avatarView) else {
@@ -186,18 +228,58 @@ public final class BubblesMemojiCameraView: UIView, ARSessionDelegate {
         }
         self.avatar = avatar
         self.framesSinceShown = 0
+        self.model = BubblesMemojiCameraView.model(avatar: avatar, view: avatarView)
+    }
+
+    private static func model(avatar: Any, view: UIView) -> BubblesMemojiModel {
+        var model = BubblesMemojiModel.standard
+        var transform = simd_float4x4()
+        var fieldOfView: Float = 0.0
+        if BubblesAvatarKit.camera(of: view, transform: &transform, fieldOfView: &fieldOfView) {
+            model.cameraTransform = transform
+            model.fieldOfView = fieldOfView
+        }
+        var headMin = SIMD3<Float>()
+        var headMax = SIMD3<Float>()
+        var neck = SIMD3<Float>()
+        if BubblesAvatarKit.head(ofAvatar: avatar, min: &headMin, max: &headMax, neck: &neck) {
+            model.headMin = headMin
+            model.headMax = headMax
+            model.neck = neck
+        }
+        return model
     }
 
     public func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        guard self.isRunning, let avatar = self.avatar, let face = frame.anchors.lazy.compactMap({ $0 as? ARFaceAnchor }).first, face.isTracked else {
+        guard self.isRunning, let avatar = self.avatar else {
+            return
+        }
+        if self.isMask {
+            self.cameraPicture = frame.capturedImage
+        }
+        guard let face = frame.anchors.lazy.compactMap({ $0 as? ARFaceAnchor }).first, face.isTracked else {
             return
         }
         var weights: [String: Double] = [:]
         for (location, value) in face.blendShapes {
             weights[location.rawValue] = value.doubleValue
         }
-        let head = simd_quatf(simd_mul(frame.camera.viewMatrix(for: .portrait), face.transform)).vector
-        let _ = BubblesAvatarKit.pose(avatar, weights: bubblesMirroredBlendShapes(weights).mapValues { NSNumber(value: $0) }, head: simd_quatf(ix: head.x, iy: -head.y, iz: -head.z, r: head.w))
+        let faceVector = simd_quatf(simd_mul(frame.camera.viewMatrix(for: .portrait), face.transform)).vector
+        var head = simd_quatf(ix: faceVector.x, iy: -faceVector.y, iz: -faceVector.z, r: faceVector.w)
+        if self.isMask {
+            let intrinsics = frame.camera.intrinsics
+            let place = BubblesMemojiFace(
+                faceToCamera: simd_mul(frame.camera.transform.inverse, face.transform),
+                focalLength: SIMD2<Float>(intrinsics.columns.0.x, intrinsics.columns.1.y),
+                principalPoint: SIMD2<Float>(intrinsics.columns.2.x, intrinsics.columns.2.y),
+                pictureSize: SIMD2<Float>(Float(frame.camera.imageResolution.width), Float(frame.camera.imageResolution.height))
+            )
+            if let result = bubblesMemojiMaskPlacement(face: place, model: self.model) {
+                head = result.head
+                self.lastPlacement = (result.placement, CACurrentMediaTime())
+            }
+        }
+        let _ = BubblesAvatarKit.pose(avatar, weights: bubblesMirroredBlendShapes(weights).mapValues { NSNumber(value: $0) }, head: head)
     }
 
     public func sessionInterruptionEnded(_ session: ARSession) {
@@ -218,6 +300,10 @@ public final class BubblesMemojiCameraView: UIView, ARSessionDelegate {
         #endif
 
         self.framesSinceShown += 1
+        if self.isMask {
+            self.tickMask(avatarView: avatarView)
+            return
+        }
         if self.framesSinceShown == 3 {
             self.readyPromise.set(true)
         }
@@ -245,7 +331,65 @@ public final class BubblesMemojiCameraView: UIView, ARSessionDelegate {
         }
     }
 
+    private func tickMask(avatarView: UIView) {
+        let time = CACurrentMediaTime()
+        #if targetEnvironment(simulator)
+        let simulated = BubblesMemojiSimulatorCamera.frame(time: time - self.startTime)
+        self.cameraPicture = simulated.picture
+        self.lastPlacement = bubblesMemojiMaskPlacement(face: simulated.face, model: self.model).map { ($0.placement, time) }
+        #endif
+        guard let picture = self.cameraPicture, !self.isConverting.swap(true) else {
+            return
+        }
+        self.cameraPicture = nil
+        let firstPictureTime = self.firstCameraPictureTime ?? time
+        self.firstCameraPictureTime = firstPictureTime
+
+        var mask: (image: CGImage, placement: BubblesMemojiMaskPlacement)?
+        if let lastPlacement = self.lastPlacement, time - lastPlacement.time < BubblesMemojiCameraView.maskHoldDuration {
+            #if targetEnvironment(simulator)
+            let snapshot = self.simulatorMaskSnapshot()
+            #else
+            let snapshot = BubblesAvatarKit.snapshot(of: avatarView, side: CGFloat(BubblesMemojiCameraView.frameSide))
+            #endif
+            if let image = snapshot?.cgImage {
+                mask = (image, lastPlacement.placement)
+            }
+        }
+        let frameOutput = self.frameOutput
+        // A recording starts with the mask on, unless there is no face to put it on.
+        let isReady = mask != nil || time - firstPictureTime > 1.0
+        self.frameQueue.async { [weak self, frameConverter, isConverting] in
+            let result = frameConverter?.convert(camera: picture, mask: mask)
+            if let result {
+                frameOutput?(result.frame)
+            }
+            let _ = isConverting.swap(false)
+            DispatchQueue.main.async {
+                guard let self, self.isRunning, self.isMask, let result else {
+                    return
+                }
+                self.maskPictureView.image = UIImage(cgImage: result.preview)
+                if isReady {
+                    self.readyPromise.set(true)
+                }
+            }
+        }
+    }
+
     #if targetEnvironment(simulator)
+    /// The character's still picture where the renderer would draw it.
+    private func simulatorMaskSnapshot() -> UIImage? {
+        guard case let .animoji(name)? = self.character, let image = BubblesAvatarKit.thumbnail(forAnimojiNamed: name) else {
+            return nil
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        return UIGraphicsImageRenderer(size: CGSize(width: 480.0, height: 480.0), format: format).image { _ in
+            image.draw(in: CGRect(x: 44.0, y: 16.0, width: 392.0, height: 392.0))
+        }
+    }
+
     private var simulatorPicture: (character: BubblesMemojiCharacter, view: UIImageView)?
 
     /// AvatarKit draws nothing in the simulator: the character's still picture stands in, moving from side to side.
@@ -303,7 +447,8 @@ private final class BubblesMemojiDisplayLinkTarget: NSObject {
     }
 }
 
-/// Draws a picture over the background, mirrored, and turns it into the NV12 the round video recorder takes.
+/// Draws a picture over the background or the camera's frame, mirrored, and turns it into the NV12 the round video
+/// recorder takes.
 /// Used on one queue at a time.
 final class BubblesMemojiFrameConverter {
     private let side: Int
@@ -311,6 +456,9 @@ final class BubblesMemojiFrameConverter {
     private let bgraPool: CVPixelBufferPool
     private let outputPool: CVPixelBufferPool
     private var conversion: vImage_ARGBToYpCbCr
+    private var cameraConversions: [String: vImage_YpCbCrToARGB] = [:]
+    /// The camera's planes, scaled and then turned upright.
+    private let scratch: [UnsafeMutableRawPointer]
 
     init?(side: Int, background: (CGFloat, CGFloat, CGFloat)) {
         func makePool(_ format: OSType) -> CVPixelBufferPool? {
@@ -338,9 +486,107 @@ final class BubblesMemojiFrameConverter {
         self.bgraPool = bgraPool
         self.outputPool = outputPool
         self.conversion = conversion
+        self.scratch = [side * side, side * side / 2, side * side, side * side / 2].map { UnsafeMutableRawPointer.allocate(byteCount: $0, alignment: 64) }
+    }
+
+    deinit {
+        self.scratch.forEach { $0.deallocate() }
     }
 
     func convert(_ image: CGImage) -> CVPixelBuffer? {
+        return self.convert(preview: false, draw: { context, rect, _ in
+            context.setFillColor(red: self.background.0, green: self.background.1, blue: self.background.2, alpha: 1.0)
+            context.fill(rect)
+            context.translateBy(x: rect.width, y: 0.0)
+            context.scaleBy(x: -1.0, y: 1.0)
+            context.draw(image, in: rect)
+            return true
+        })?.frame
+    }
+
+    /// `camera` is NV12 on its side, as the sensor gives it. The preview is the frame's picture.
+    func convert(camera: CVPixelBuffer, mask: (image: CGImage, placement: BubblesMemojiMaskPlacement)?) -> (frame: CVPixelBuffer, preview: CGImage)? {
+        guard let result = self.convert(preview: true, draw: { context, rect, buffer in
+            guard self.drawCamera(camera, into: buffer) else {
+                return false
+            }
+            if let mask {
+                let side = rect.width
+                let placement = mask.placement
+                context.interpolationQuality = .medium
+                context.translateBy(x: side, y: 0.0)
+                context.scaleBy(x: -1.0, y: 1.0)
+                context.translateBy(x: placement.center.x * side, y: (1.0 - placement.center.y) * side)
+                context.rotate(by: placement.angle)
+                context.scaleBy(x: placement.scale, y: placement.scale)
+                context.translateBy(x: -placement.anchor.x * side, y: -(1.0 - placement.anchor.y) * side)
+                context.draw(mask.image, in: rect)
+            }
+            return true
+        }), let preview = result.preview else {
+            return nil
+        }
+        return (result.frame, preview)
+    }
+
+    /// The middle square of the camera's frame, turned upright, into the BGRA `target`.
+    private func drawCamera(_ camera: CVPixelBuffer, into target: vImage_Buffer) -> Bool {
+        let format = CVPixelBufferGetPixelFormatType(camera)
+        guard format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange else {
+            return false
+        }
+        CVPixelBufferLockBaseAddress(camera, .readOnly)
+        defer {
+            CVPixelBufferUnlockBaseAddress(camera, .readOnly)
+        }
+        let width = CVPixelBufferGetWidth(camera)
+        let height = CVPixelBufferGetHeight(camera)
+        let cropSide = min(width, height) & ~1
+        let cropX = ((width - cropSide) / 2) & ~1
+        let cropY = ((height - cropSide) / 2) & ~1
+        guard let lumaBase = CVPixelBufferGetBaseAddressOfPlane(camera, 0), let chromaBase = CVPixelBufferGetBaseAddressOfPlane(camera, 1) else {
+            return false
+        }
+        let lumaBytes = CVPixelBufferGetBytesPerRowOfPlane(camera, 0)
+        let chromaBytes = CVPixelBufferGetBytesPerRowOfPlane(camera, 1)
+        var luma = vImage_Buffer(data: lumaBase + cropY * lumaBytes + cropX, height: vImagePixelCount(cropSide), width: vImagePixelCount(cropSide), rowBytes: lumaBytes)
+        var chroma = vImage_Buffer(data: chromaBase + cropY / 2 * chromaBytes + cropX, height: vImagePixelCount(cropSide / 2), width: vImagePixelCount(cropSide / 2), rowBytes: chromaBytes)
+
+        let side = self.side
+        var buffers: [vImage_Buffer] = []
+        for (index, planeSide) in [side, side / 2, side, side / 2].enumerated() {
+            buffers.append(vImage_Buffer(data: self.scratch[index], height: vImagePixelCount(planeSide), width: vImagePixelCount(planeSide), rowBytes: side))
+        }
+        let flags = vImage_Flags(kvImageNoFlags)
+        guard vImageScale_Planar8(&luma, &buffers[0], nil, flags) == kvImageNoError,
+              vImageScale_CbCr8(&chroma, &buffers[1], nil, flags) == kvImageNoError,
+              vImageRotate90_Planar8(&buffers[0], &buffers[2], UInt8(kRotate90DegreesClockwise), 0, flags) == kvImageNoError,
+              vImageRotate90_Planar16U(&buffers[1], &buffers[3], UInt8(kRotate90DegreesClockwise), 0, flags) == kvImageNoError else {
+            return false
+        }
+
+        let matrixName = CVBufferCopyAttachment(camera, kCVImageBufferYCbCrMatrixKey, nil) as? String
+        let is709 = matrixName == kCVImageBufferYCbCrMatrix_ITU_R_709_2 as String
+        let isFullRange = format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+        let conversionKey = "\(is709) \(isFullRange)"
+        if self.cameraConversions[conversionKey] == nil {
+            var range = isFullRange
+                ? vImage_YpCbCrPixelRange(Yp_bias: 0, CbCr_bias: 128, YpRangeMax: 255, CbCrRangeMax: 255, YpMax: 255, YpMin: 0, CbCrMax: 255, CbCrMin: 0)
+                : vImage_YpCbCrPixelRange(Yp_bias: 16, CbCr_bias: 128, YpRangeMax: 235, CbCrRangeMax: 240, YpMax: 235, YpMin: 16, CbCrMax: 240, CbCrMin: 16)
+            var conversion = vImage_YpCbCrToARGB()
+            guard vImageConvert_YpCbCrToARGB_GenerateConversion(is709 ? kvImage_YpCbCrToARGBMatrix_ITU_R_709_2 : kvImage_YpCbCrToARGBMatrix_ITU_R_601_4, &range, &conversion, kvImage420Yp8_CbCr8, kvImageARGB8888, flags) == kvImageNoError else {
+                return false
+            }
+            self.cameraConversions[conversionKey] = conversion
+        }
+        guard var conversion = self.cameraConversions[conversionKey] else {
+            return false
+        }
+        var target = target
+        return vImageConvert_420Yp8_CbCr8ToARGB8888(&buffers[2], &buffers[3], &target, &conversion, [3, 2, 1, 0], 255, flags) == kvImageNoError
+    }
+
+    private func convert(preview: Bool, draw: (CGContext, CGRect, vImage_Buffer) -> Bool) -> (frame: CVPixelBuffer, preview: CGImage?)? {
         var bgra: CVPixelBuffer?
         var output: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, self.bgraPool, &bgra)
@@ -358,13 +604,10 @@ final class BubblesMemojiFrameConverter {
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         )
+        var source = vImage_Buffer(data: CVPixelBufferGetBaseAddress(bgra), height: vImagePixelCount(self.side), width: vImagePixelCount(self.side), rowBytes: CVPixelBufferGetBytesPerRow(bgra))
+        var isDrawn = false
         if let context {
-            let rect = CGRect(x: 0.0, y: 0.0, width: CGFloat(self.side), height: CGFloat(self.side))
-            context.setFillColor(red: self.background.0, green: self.background.1, blue: self.background.2, alpha: 1.0)
-            context.fill(rect)
-            context.translateBy(x: rect.width, y: 0.0)
-            context.scaleBy(x: -1.0, y: 1.0)
-            context.draw(image, in: rect)
+            isDrawn = draw(context, CGRect(x: 0.0, y: 0.0, width: CGFloat(self.side), height: CGFloat(self.side)), source)
         }
         CVPixelBufferLockBaseAddress(output, [])
         defer {
@@ -378,19 +621,18 @@ final class BubblesMemojiFrameConverter {
         ] {
             CVBufferSetAttachment(output, key, value, .shouldPropagate)
         }
-        guard context != nil else {
+        guard isDrawn else {
             return nil
         }
         func plane(_ index: Int) -> vImage_Buffer {
             return vImage_Buffer(data: CVPixelBufferGetBaseAddressOfPlane(output, index), height: vImagePixelCount(CVPixelBufferGetHeightOfPlane(output, index)), width: vImagePixelCount(CVPixelBufferGetWidthOfPlane(output, index)), rowBytes: CVPixelBufferGetBytesPerRowOfPlane(output, index))
         }
-        var source = vImage_Buffer(data: CVPixelBufferGetBaseAddress(bgra), height: vImagePixelCount(self.side), width: vImagePixelCount(self.side), rowBytes: CVPixelBufferGetBytesPerRow(bgra))
         var luma = plane(0)
         var chroma = plane(1)
         // The bytes are B, G, R, A; vImage counts them as A, R, G, B.
         guard vImageConvert_ARGB8888To420Yp8_CbCr8(&source, &luma, &chroma, &self.conversion, [3, 2, 1, 0], vImage_Flags(kvImageNoFlags)) == kvImageNoError else {
             return nil
         }
-        return output
+        return (output, preview ? context?.makeImage() : nil)
     }
 }

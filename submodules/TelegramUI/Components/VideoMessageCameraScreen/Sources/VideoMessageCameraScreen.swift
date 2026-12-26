@@ -148,6 +148,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
     let totalDuration: Double
     let isMemojiAvailable: Bool
     let isMemojiEnabled: Bool
+    let isMemojiMask: Bool
     /// Bubbles: the chat's panel is the tall capsule of voice messages, with stop and "+ 0:10" in it.
     let usesRecordingCapsule: Bool
     let getController: () -> VideoMessageCameraScreen?
@@ -171,6 +172,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
         totalDuration: Double,
         isMemojiAvailable: Bool,
         isMemojiEnabled: Bool,
+        isMemojiMask: Bool,
         usesRecordingCapsule: Bool,
         getController: @escaping () -> VideoMessageCameraScreen?,
         present: @escaping (ViewController) -> Void,
@@ -192,6 +194,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
         self.totalDuration = totalDuration
         self.isMemojiAvailable = isMemojiAvailable
         self.isMemojiEnabled = isMemojiEnabled
+        self.isMemojiMask = isMemojiMask
         self.usesRecordingCapsule = usesRecordingCapsule
         self.getController = getController
         self.present = present
@@ -233,7 +236,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
         if lhs.totalDuration != rhs.totalDuration {
             return false
         }
-        if lhs.isMemojiAvailable != rhs.isMemojiAvailable || lhs.isMemojiEnabled != rhs.isMemojiEnabled || lhs.usesRecordingCapsule != rhs.usesRecordingCapsule {
+        if lhs.isMemojiAvailable != rhs.isMemojiAvailable || lhs.isMemojiEnabled != rhs.isMemojiEnabled || lhs.isMemojiMask != rhs.isMemojiMask || lhs.usesRecordingCapsule != rhs.usesRecordingCapsule {
             return false
         }
         return true
@@ -245,6 +248,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
             case flash
             case flashImage
             case memoji
+            case mask
             case camera
         }
         private var cachedImages: [ImageKey: UIImage] = [:]
@@ -258,8 +262,16 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                     image = UIImage(bundleImageName: "Camera/VideoMessageFlip")!.withRenderingMode(.alwaysTemplate)
                 case .flash:
                     image = UIImage(bundleImageName: "Camera/VideoMessageFlash")!.withRenderingMode(.alwaysTemplate)
-                case .memoji, .camera:
-                    let name = key == .memoji ? "face.smiling" : "camera"
+                case .memoji, .mask, .camera:
+                    let name: String
+                    switch key {
+                    case .memoji:
+                        name = "face.smiling"
+                    case .mask:
+                        name = "theatermasks"
+                    default:
+                        name = "camera"
+                    }
                     image = (UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 20.0, weight: .regular)) ?? UIImage()).withRenderingMode(.alwaysTemplate)
                 case .flashImage:
                     image = generateImage(CGSize(width: 393.0, height: 852.0), rotatedContext: { size, context in
@@ -392,6 +404,14 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                 camera.setFlashMode(.off)
                 self.updateScreenBrightness(isFlashOn: false)
             }
+        }
+        
+        /// Bubbles: the character over the camera's picture, or on its own.
+        func toggleMemojiMask() {
+            guard let controller = self.getController(), controller.node.bubblesToggleMemojiMask() else {
+                return
+            }
+            self.hapticFeedback.impact(.light)
         }
         
         func toggleFlashMode() {
@@ -674,6 +694,8 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
         let flashButton = Child(CameraButton.self)
         let memojiButtonBackground = Child(GlassBackgroundComponent.self)
         let memojiButton = Child(CameraButton.self)
+        let memojiMaskButtonBackground = Child(GlassBackgroundComponent.self)
+        let memojiMaskButton = Child(CameraButton.self)
         
         let viewOnceButton = Child(PlainButtonComponent.self)
         let recordMoreButton = Child(PlainButtonComponent.self)
@@ -858,6 +880,52 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                     )
                     context.add(memojiButton
                         .position(memojiCenter)
+                        .appear(.default(scale: true, alpha: true))
+                        .disappear(.default(scale: true, alpha: true))
+                    )
+                }
+                
+                if component.isMemojiEnabled {
+                    let maskCenter = CGPoint(x: flipFrame.midX, y: flipFrame.midY - 51.0)
+                    let maskImage = state.image(component.isMemojiMask ? .memoji : .mask, theme: environment.theme)
+                    let memojiMaskButtonBackground = memojiMaskButtonBackground.update(
+                        component: GlassBackgroundComponent(
+                            size: CGSize(width: 40.0, height: 40.0),
+                            cornerRadius: 40.0 * 0.5,
+                            isDark: environment.theme.overallDarkAppearance,
+                            tintColor: .init(kind: .panel)
+                        ),
+                        availableSize: CGSize(width: 40.0, height: 40.0),
+                        transition: .immediate
+                    )
+                    let memojiMaskButton = memojiMaskButton.update(
+                        component: CameraButton(
+                            content: AnyComponentWithIdentity(
+                                id: component.isMemojiMask ? "memoji" : "mask",
+                                component: AnyComponent(
+                                    Image(
+                                        image: maskImage,
+                                        tintColor: environment.theme.chat.inputPanel.panelControlColor,
+                                        size: maskImage.size
+                                    )
+                                )
+                            ),
+                            minSize: CGSize(width: 40.0, height: 40.0),
+                            isExclusive: false,
+                            action: { [weak state] in
+                                state?.toggleMemojiMask()
+                            }
+                        ),
+                        availableSize: availableSize,
+                        transition: context.transition
+                    )
+                    context.add(memojiMaskButtonBackground
+                        .position(maskCenter)
+                        .appear(.default(scale: true, alpha: true))
+                        .disappear(.default(scale: true, alpha: true))
+                    )
+                    context.add(memojiMaskButton
+                        .position(maskCenter)
                         .appear(.default(scale: true, alpha: true))
                         .disappear(.default(scale: true, alpha: true))
                     )
@@ -1104,6 +1172,7 @@ public class VideoMessageCameraScreen: ViewController {
         /// Bubbles: a Memoji in place of the camera's picture, and the row to choose it from.
         fileprivate let bubblesIsMemojiAvailable: Bool
         fileprivate private(set) var bubblesIsMemojiEnabled: Bool
+        fileprivate private(set) var bubblesIsMemojiMask: Bool
         private var bubblesMemojiView: BubblesMemojiCameraView?
         private var bubblesMemojiPicker: BubblesMemojiPickerView?
         private let bubblesMicLevelDisposable = MetaDisposable()
@@ -1205,6 +1274,7 @@ public class VideoMessageCameraScreen: ViewController {
             }
             self.bubblesIsMemojiAvailable = mode != nil && BubblesMemojiCameraView.isSupported
             self.bubblesIsMemojiEnabled = self.bubblesIsMemojiAvailable && BubblesMemojiStore.shared.isEnabledForRoundVideo
+            self.bubblesIsMemojiMask = BubblesMemojiStore.shared.isMaskEnabledForRoundVideo
             self.updateState = ActionSlot<CameraState>()
             
             self.presentationData = controller.updatedPresentationData?.initial ?? self.context.sharedContext.currentPresentationData.with { $0 }
@@ -1398,7 +1468,7 @@ public class VideoMessageCameraScreen: ViewController {
             if self.bubblesMemojiView != nil {
                 return
             }
-            let memojiView = BubblesMemojiCameraView()
+            let memojiView = BubblesMemojiCameraView(isMask: self.bubblesIsMemojiMask)
             memojiView.failed = { [weak self] in
                 Logger.shared.log("VideoMessageCamera", "the Memoji could not be shown, back to the camera")
                 self?.bubblesDisableMemoji()
@@ -1428,6 +1498,18 @@ public class VideoMessageCameraScreen: ViewController {
         
         fileprivate func bubblesStopMemoji() {
             self.bubblesMemojiView?.stop()
+        }
+        
+        /// Whether it switched. The camera stays ARKit's, so the recording does not notice.
+        fileprivate func bubblesToggleMemojiMask() -> Bool {
+            guard self.bubblesIsMemojiEnabled, let memojiView = self.bubblesMemojiView, self.previewState == nil, !self.transitioningToPreview else {
+                return false
+            }
+            self.bubblesIsMemojiMask = !self.bubblesIsMemojiMask
+            BubblesMemojiStore.shared.isMaskEnabledForRoundVideo = self.bubblesIsMemojiMask
+            memojiView.isMask = self.bubblesIsMemojiMask
+            self.requestUpdateLayout(transition: .spring(duration: 0.4))
+            return true
         }
         
         /// Whether it switched.
@@ -2129,7 +2211,7 @@ public class VideoMessageCameraScreen: ViewController {
             }
             
             self.progressView.frame = previewBounds
-            self.progressView.isOverWhite = self.bubblesIsMemojiEnabled
+            self.progressView.isOverWhite = self.bubblesIsMemojiEnabled && !self.bubblesIsMemojiMask
             self.progressView.value = CGFloat(self.cameraState.duration / 60.0)
             if !self.animatingIn {
                 self.bubblesUpdateZoomSlider(previewFrame: previewFrame, containerSize: layout.size)
@@ -2167,6 +2249,7 @@ public class VideoMessageCameraScreen: ViewController {
                         totalDuration: self.previewState?.composition.duration.seconds ?? 0.0,
                         isMemojiAvailable: self.bubblesIsMemojiAvailable,
                         isMemojiEnabled: self.bubblesIsMemojiEnabled,
+                        isMemojiMask: self.bubblesIsMemojiMask,
                         usesRecordingCapsule: self.presentationData.chatBubbleCorners.bubbleMode,
                         getController: { [weak self] in
                             return self?.controller
