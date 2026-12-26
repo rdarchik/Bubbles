@@ -25,7 +25,6 @@ final class BubblesMemojiStoreTests: XCTestCase {
     func testStartsWithTheFoxAndTheCamera() {
         let store = self.makeStore()
         XCTAssertEqual(store.selected, .animoji("fox"))
-        XCTAssertFalse(store.isEnabledForRoundVideo)
         XCTAssertEqual(store.own, [])
     }
 

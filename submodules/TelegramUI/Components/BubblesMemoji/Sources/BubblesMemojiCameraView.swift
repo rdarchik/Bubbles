@@ -264,8 +264,8 @@ public final class BubblesMemojiCameraView: UIView, ARSessionDelegate {
         for (location, value) in face.blendShapes {
             weights[location.rawValue] = value.doubleValue
         }
-        let faceVector = simd_quatf(simd_mul(frame.camera.viewMatrix(for: .portrait), face.transform)).vector
-        var head = simd_quatf(ix: faceVector.x, iy: -faceVector.y, iz: -faceVector.z, r: faceVector.w)
+        // ARKit's picture is mirrored, and the face's turn is the one seen in it; the shapes are named by the face's own sides.
+        var head = simd_quatf(simd_mul(frame.camera.viewMatrix(for: .portrait), face.transform))
         if self.isMask {
             let intrinsics = frame.camera.intrinsics
             let place = BubblesMemojiFace(
@@ -457,7 +457,7 @@ final class BubblesMemojiFrameConverter {
     private let outputPool: CVPixelBufferPool
     private var conversion: vImage_ARGBToYpCbCr
     private var cameraConversions: [String: vImage_YpCbCrToARGB] = [:]
-    /// The camera's planes, scaled and then turned upright.
+    /// The camera's planes, scaled and then flipped; turned upright, they go back to the first two.
     private let scratch: [UnsafeMutableRawPointer]
 
     init?(side: Int, background: (CGFloat, CGFloat, CGFloat)) {
@@ -504,7 +504,7 @@ final class BubblesMemojiFrameConverter {
         })?.frame
     }
 
-    /// `camera` is NV12 on its side, as the sensor gives it. The preview is the frame's picture.
+    /// `camera` is NV12 on its side and mirrored, as ARKit gives the front camera's. The preview is the frame's picture.
     func convert(camera: CVPixelBuffer, mask: (image: CGImage, placement: BubblesMemojiMaskPlacement)?) -> (frame: CVPixelBuffer, preview: CGImage)? {
         guard let result = self.convert(preview: true, draw: { context, rect, buffer in
             guard self.drawCamera(camera, into: buffer) else {
@@ -529,7 +529,7 @@ final class BubblesMemojiFrameConverter {
         return (result.frame, preview)
     }
 
-    /// The middle square of the camera's frame, turned upright, into the BGRA `target`.
+    /// The middle square of the camera's frame, turned upright and no longer mirrored, into the BGRA `target`.
     private func drawCamera(_ camera: CVPixelBuffer, into target: vImage_Buffer) -> Bool {
         let format = CVPixelBufferGetPixelFormatType(camera)
         guard format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || format == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange else {
@@ -560,8 +560,10 @@ final class BubblesMemojiFrameConverter {
         let flags = vImage_Flags(kvImageNoFlags)
         guard vImageScale_Planar8(&luma, &buffers[0], nil, flags) == kvImageNoError,
               vImageScale_CbCr8(&chroma, &buffers[1], nil, flags) == kvImageNoError,
-              vImageRotate90_Planar8(&buffers[0], &buffers[2], UInt8(kRotate90DegreesClockwise), 0, flags) == kvImageNoError,
-              vImageRotate90_Planar16U(&buffers[1], &buffers[3], UInt8(kRotate90DegreesClockwise), 0, flags) == kvImageNoError else {
+              vImageVerticalReflect_Planar8(&buffers[0], &buffers[2], flags) == kvImageNoError,
+              vImageVerticalReflect_Planar16U(&buffers[1], &buffers[3], flags) == kvImageNoError,
+              vImageRotate90_Planar8(&buffers[2], &buffers[0], UInt8(kRotate90DegreesClockwise), 0, flags) == kvImageNoError,
+              vImageRotate90_Planar16U(&buffers[3], &buffers[1], UInt8(kRotate90DegreesClockwise), 0, flags) == kvImageNoError else {
             return false
         }
 
@@ -583,7 +585,7 @@ final class BubblesMemojiFrameConverter {
             return false
         }
         var target = target
-        return vImageConvert_420Yp8_CbCr8ToARGB8888(&buffers[2], &buffers[3], &target, &conversion, [3, 2, 1, 0], 255, flags) == kvImageNoError
+        return vImageConvert_420Yp8_CbCr8ToARGB8888(&buffers[0], &buffers[1], &target, &conversion, [3, 2, 1, 0], 255, flags) == kvImageNoError
     }
 
     private func convert(preview: Bool, draw: (CGContext, CGRect, vImage_Buffer) -> Bool) -> (frame: CVPixelBuffer, preview: CGImage?)? {

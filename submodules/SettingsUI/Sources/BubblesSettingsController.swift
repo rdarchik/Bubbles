@@ -9,6 +9,7 @@ import ItemListUI
 import PresentationDataUtils
 import AccountContext
 import WallpaperGridScreen
+import BubblesMemoji
 
 /// Bubbles' own settings (Settings ▸ Bubbles): tabs, chat list, camera options and the About screen.
 private final class BubblesSettingsControllerArguments {
@@ -74,6 +75,7 @@ enum BubblesSettingsToggle: Int32 {
     case settingsHeader
     case winterSnow
     case winterIcon
+    case startWithMemoji
 
     var value: Bool {
         switch self {
@@ -139,6 +141,8 @@ enum BubblesSettingsToggle: Int32 {
             return BubblesTabSettings.winterSnow
         case .winterIcon:
             return BubblesTabSettings.winterIcon
+        case .startWithMemoji:
+            return BubblesTabSettings.startRoundVideosWithMemoji
         }
     }
 
@@ -206,6 +210,8 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTabSettings.winterSnow = value
         case .winterIcon:
             BubblesTabSettings.winterIcon = value
+        case .startWithMemoji:
+            BubblesTabSettings.startRoundVideosWithMemoji = value
         }
     }
 }
@@ -442,11 +448,14 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
 
     entries.append(.header(next(), .camera, bubblesL(lang, "КАМЕРА", "КАМЕРА", "CAMERA")))
     toggle(.camera, .roundZoom, bubblesL(lang, "Зум при записи кружков", "Зум під час запису кружечків", "Zoom for Video Messages"))
+    if BubblesMemojiCameraView.isSupported {
+        toggle(.camera, .startWithMemoji, bubblesL(lang, "Начинать кружки с Memoji", "Починати кружечки з Memoji", "Start Video Messages with Memoji"))
+    }
     toggle(.camera, .cameraPreview, bubblesL(lang, "Предпросмотр камеры", "Попередній перегляд камери", "Camera Preview"))
     entries.append(.footer(next(), .camera, bubblesL(lang,
-        "Зум — полоска под кружком во время записи. Без предпросмотра в меню вложений вместо живой камеры кнопка.",
-        "Зум — смужка під кружечком під час запису. Без перегляду в меню вкладень замість живої камери кнопка.",
-        "Zoom is a slider under the round video while it records. Without the preview, the attachment menu shows a camera button instead of the live camera.")))
+        "Зум — полоска под кружком во время записи. Memoji можно включить и выключить и во время записи, кнопкой сбоку. Без предпросмотра в меню вложений вместо живой камеры кнопка.",
+        "Зум — смужка під кружечком під час запису. Memoji можна увімкнути й вимкнути і під час запису, кнопкою збоку. Без перегляду в меню вкладень замість живої камери кнопка.",
+        "Zoom is a slider under the round video while it records. A Memoji can also be turned on and off while recording, with the button at the side. Without the preview, the attachment menu shows a camera button instead of the live camera.")))
 
     entries.append(.header(next(), .voice, bubblesL(lang, "ГОЛОСОВЫЕ", "ГОЛОСОВІ", "VOICE MESSAGES")))
     toggle(.voice, .autoTranscribe, bubblesL(lang, "Авторасшифровка", "Авторозшифровка", "Auto-Transcribe"))

@@ -46,12 +46,6 @@ public final class BubblesMemojiStore {
         self.defaults = defaults
     }
 
-    /// Whether round videos were last recorded with a character: the camera opens the way it was left.
-    public var isEnabledForRoundVideo: Bool {
-        get { return self.defaults.bool(forKey: "bubbles.memoji.roundVideo") }
-        set { self.defaults.set(newValue, forKey: "bubbles.memoji.roundVideo") }
-    }
-
     /// Whether the character was last worn as a mask over the camera's picture.
     public var isMaskEnabledForRoundVideo: Bool {
         get { return self.defaults.bool(forKey: "bubbles.memoji.mask") }

@@ -34,7 +34,8 @@ struct BubblesMemojiModel {
     }
 }
 
-/// Where the face is in the camera's picture.
+/// Where the face is in the camera's picture. ARKit mirrors the front camera's picture before it looks for the face, so
+/// both are already as in a mirror.
 struct BubblesMemojiFace {
     /// From the face to the camera, whose x runs along the picture as it comes from the sensor, on its side.
     var faceToCamera: simd_float4x4
@@ -76,13 +77,11 @@ func bubblesMemojiMaskPlacement(face: BubblesMemojiFace, model: BubblesMemojiMod
     let x = (face.principalPoint.x + face.focalLength.x * center.x / distance - (face.pictureSize.x - pictureSide) / 2.0) / pictureSide
     let y = (face.principalPoint.y - face.focalLength.y * center.y / distance - (face.pictureSize.y - pictureSide) / 2.0) / pictureSide
 
-    // The phone is upright and the picture on its side; upright and mirrored, x and y change places.
-    let turned = simd_quatf(face.faceToCamera)
-    let upright = simd_quatf(angle: -.pi / 2.0, axis: SIMD3<Float>(0.0, 0.0, 1.0)) * turned
-    let mirrored = simd_quatf(ix: upright.imag.x, iy: -upright.imag.y, iz: -upright.imag.z, r: upright.real)
+    // The phone is upright and the picture on its side.
+    let upright = simd_quatf(angle: -.pi / 2.0, axis: SIMD3<Float>(0.0, 0.0, 1.0)) * simd_quatf(face.faceToCamera)
     // Away from the middle the camera sees the face from the side, while the renderer looks straight at its character.
-    let direction = simd_normalize(SIMD3<Float>(-center.y, -center.x, center.z))
-    let seen = simd_quatf(from: direction, to: SIMD3<Float>(0.0, 0.0, -1.0)) * mirrored
+    let direction = simd_normalize(SIMD3<Float>(center.y, -center.x, center.z))
+    let seen = simd_quatf(from: direction, to: SIMD3<Float>(0.0, 0.0, -1.0)) * upright
     let up = seen.act(SIMD3<Float>(0.0, 1.0, 0.0))
     let angle = atan2(-up.x, up.y)
     let head = simd_quatf(angle: -angle, axis: SIMD3<Float>(0.0, 0.0, 1.0)) * seen
@@ -97,7 +96,7 @@ func bubblesMemojiMaskPlacement(face: BubblesMemojiFace, model: BubblesMemojiMod
     let metre = face.focalLength.x / distance / pictureSide
     return (head, BubblesMemojiMaskPlacement(
         anchor: CGPoint(x: CGFloat(0.5 + rendered.x * unit), y: CGFloat(0.5 - rendered.y * unit)),
-        center: CGPoint(x: CGFloat(y), y: CGFloat(x)),
+        center: CGPoint(x: CGFloat(1.0 - y), y: CGFloat(x)),
         scale: CGFloat(metre * model.metresPerUnit / unit),
         angle: CGFloat(angle)
     ))

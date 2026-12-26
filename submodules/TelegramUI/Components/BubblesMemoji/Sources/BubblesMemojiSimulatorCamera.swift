@@ -5,7 +5,8 @@ import Accelerate
 import CoreVideo
 import simd
 
-/// The simulator has no camera: a drawn room with a head that moves, comes closer and tilts, as ARKit would give it.
+/// The simulator has no camera: a drawn room with a head that moves, comes closer and tilts, as ARKit would give it: on
+/// its side and mirrored.
 enum BubblesMemojiSimulatorCamera {
     private static let width = 640
     private static let height = 480
@@ -23,8 +24,11 @@ enum BubblesMemojiSimulatorCamera {
             SIMD4<Float>(position.x, position.y, position.z, 1.0)
         )), simd_float4x4(simd_quatf(angle: tilt, axis: SIMD3<Float>(0.0, 0.0, 1.0))))
         let onItsSide = simd_float4x4(simd_quatf(angle: .pi / 2.0, axis: SIMD3<Float>(0.0, 0.0, 1.0)))
+        // Mirrored, the picture's y and the face's x turn round.
+        let flippedPicture = simd_float4x4(diagonal: SIMD4<Float>(1.0, -1.0, 1.0, 1.0))
+        let flippedFace = simd_float4x4(diagonal: SIMD4<Float>(-1.0, 1.0, 1.0, 1.0))
         let face = BubblesMemojiFace(
-            faceToCamera: simd_mul(onItsSide, upright),
+            faceToCamera: simd_mul(flippedPicture, simd_mul(simd_mul(onItsSide, upright), flippedFace)),
             focalLength: SIMD2<Float>(460.0, 460.0),
             principalPoint: SIMD2<Float>(Float(self.width) / 2.0, Float(self.height) / 2.0),
             pictureSize: SIMD2<Float>(Float(self.width), Float(self.height))
@@ -49,6 +53,7 @@ enum BubblesMemojiSimulatorCamera {
         }
         // From the camera's own axes, y up, with the origin in the middle, to upright ones.
         context.translateBy(x: CGFloat(self.width) / 2.0, y: CGFloat(self.height) / 2.0)
+        context.scaleBy(x: 1.0, y: -1.0)
         context.rotate(by: .pi / 2.0)
         context.setFillColor(UIColor(red: 0.35, green: 0.45, blue: 0.55, alpha: 1.0).cgColor)
         context.fill(CGRect(x: -400.0, y: -400.0, width: 800.0, height: 800.0))

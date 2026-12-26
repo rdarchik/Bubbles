@@ -1273,7 +1273,7 @@ public class VideoMessageCameraScreen: ViewController {
                 self.cameraImpl = LegacyCameraImpl.shared
             }
             self.bubblesIsMemojiAvailable = mode != nil && BubblesMemojiCameraView.isSupported
-            self.bubblesIsMemojiEnabled = self.bubblesIsMemojiAvailable && BubblesMemojiStore.shared.isEnabledForRoundVideo
+            self.bubblesIsMemojiEnabled = self.bubblesIsMemojiAvailable && BubblesTabSettings.startRoundVideosWithMemoji
             self.bubblesIsMemojiMask = BubblesMemojiStore.shared.isMaskEnabledForRoundVideo
             self.updateState = ActionSlot<CameraState>()
             
@@ -1523,7 +1523,6 @@ public class VideoMessageCameraScreen: ViewController {
                 return false
             }
             self.bubblesLastMemojiToggle = timestamp
-            BubblesMemojiStore.shared.isEnabledForRoundVideo = isEnabled
             if isEnabled {
                 self.bubblesIsMemojiEnabled = true
                 self.bubblesShowMemojiView()

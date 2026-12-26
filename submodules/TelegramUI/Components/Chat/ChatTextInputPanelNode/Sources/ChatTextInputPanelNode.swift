@@ -3128,8 +3128,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if mediaRecordingState != nil || hasMediaDraft || inputHasText || !interfaceState.bubbleCorners.bubbleMode {
             self.bubblesRemoveRecordingHint(animated: false)
         }
-        // From the placeholder's edge to the microphone.
-        let bubblesHintWidth = max(100.0, baseWidth - 54.0 - 8.0 - 16.0 - 44.0)
+        // From the placeholder's edge to the field's: its buttons step aside for the hint.
+        let bubblesHintWidth = max(100.0, baseWidth - 54.0 - 8.0 - 16.0 - 26.0)
         let bubblesHintExtra = self.bubblesRecordingHint?.extraHeight(width: bubblesHintWidth) ?? 0.0
         panelHeight += bubblesHintExtra
         self.bubblesRecordingHintHeight = bubblesHintExtra
@@ -3572,7 +3572,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             transition.updateAlpha(node: richTextInputNode.asNode, alpha: audioRecordingItemsAlpha)
         }
         // While dictating, the stop button takes the accessory buttons' place.
-        let accessoryItemsAlpha: CGFloat = isDictating ? 0.0 : audioRecordingItemsAlpha
+        // So does the hint about the microphone, which hides its icon too; a tap there still changes the mode.
+        let accessoryItemsAlpha: CGFloat = isDictating || self.bubblesRecordingHint != nil ? 0.0 : audioRecordingItemsAlpha
+        self.mediaActionButtons.micButton.bubblesSetIconHidden(self.bubblesRecordingHint != nil, animated: transition.isAnimated)
         for (_, button) in self.accessoryItemButtons {
             if transition.isAnimated, button.superview != nil, (button.alpha == 0.0) != (accessoryItemsAlpha == 0.0) {
                 // It comes and goes out of focus, with a little give, as the field changes round it (a voice draft,
