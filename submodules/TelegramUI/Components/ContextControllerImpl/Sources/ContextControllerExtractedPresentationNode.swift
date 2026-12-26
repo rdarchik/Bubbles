@@ -419,6 +419,10 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
     private var reactionContextNode: ReactionContextNode?
     private var reactionPreviewView: ReactionPreviewView?
     private var reactionContextNodeIsAnimatingOut: Bool = false
+    /// Bubbles: the card at the top of the screen (who reacted).
+    private var topCardView: ContextControllerTopCardView?
+    private var topCardIsMade: Bool = false
+    private var topCardPresentationData: PresentationData?
     
     private var itemContentNode: ItemContentNode?
     private var controllerContentNode: ControllerContentNode?
@@ -545,6 +549,9 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
     
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if self.bounds.contains(point) {
+            if let topCardView = self.topCardView, topCardView.alpha > 0.0, topCardView.bounds.contains(self.view.convert(point, to: topCardView)) {
+                return topCardView.hitTest(self.view.convert(point, to: topCardView), with: event) ?? topCardView
+            }
             if let reactionContextNode = self.reactionContextNode {
                 if let result = reactionContextNode.hitTest(self.view.convert(point, to: reactionContextNode.view), with: event) {
                     return result
@@ -725,6 +732,21 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
         return self.scrollNode.bounds.minY
     }
     
+    /// The card in the middle at the top, out of the way of the emoji picker the bar opens into and of a submenu.
+    private func updateTopCard(transition: ContainedViewLayoutTransition) {
+        guard let topCardView = self.topCardView, let layout = self.validLayout, let presentationData = self.topCardPresentationData else {
+            return
+        }
+        let isFirstLayout = topCardView.bounds.isEmpty
+        let cardTransition: ContainedViewLayoutTransition = isFirstLayout ? .immediate : transition
+        let sideInset = max(layout.safeInsets.left, layout.safeInsets.right) + 12.0
+        let size = topCardView.update(presentationData: presentationData, maxWidth: layout.size.width - sideInset * 2.0, transition: cardTransition)
+        cardTransition.updateFrame(view: topCardView, frame: CGRect(origin: CGPoint(x: floorToScreenPixels((layout.size.width - size.width) * 0.5), y: layout.insets(options: .statusBar).top + 4.0), size: size))
+        let isVisible = self.reactionContextNode != nil && self.reactionContextNode?.isExpanded != true
+        transition.updateAlpha(layer: topCardView.layer, alpha: isVisible ? 1.0 : 0.0)
+        self.view.bringSubviewToFront(topCardView)
+    }
+    
     private func getActionsStackPositionLock() -> CGFloat? {
         switch self.source {
         case .location, .reference:
@@ -752,6 +774,7 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
         stateTransition: ContextControllerPresentationNodeStateTransition?
     ) {
         self.validLayout = layout
+        self.topCardPresentationData = presentationData
         
         var contentActionsSpacing: CGFloat = 7.0
         let actionsEdgeInset: CGFloat
@@ -961,6 +984,23 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
         } else if let reactionContextNode = self.reactionContextNode {
             self.reactionContextNode = nil
             removedReactionContextNode = reactionContextNode
+        }
+        
+        let topCardSpacing: CGFloat = 8.0
+        if case .extracted = self.source, self.reactionContextNode != nil {
+            if !self.topCardIsMade, let makeTopCard = self.actionsStackNode.topReactionItems?.makeTopCard {
+                self.topCardIsMade = true
+                if let topCardView = makeTopCard() {
+                    topCardView.requestUpdate = { [weak self] transition in
+                        self?.updateTopCard(transition: transition)
+                    }
+                    self.topCardView = topCardView
+                    self.view.addSubview(topCardView)
+                }
+            }
+            if let topCardView = self.topCardView {
+                contentTopInset += topCardView.restingHeight + topCardSpacing
+            }
         }
         
         let reactionPreviewSize = CGSize(width: 100.0, height: 100.0)
@@ -1360,6 +1400,8 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
                     removedReactionContextNode?.removeFromSupernode()
                 })
             }
+            
+            self.updateTopCard(transition: transition)
             
             if let removedReactionPreviewView {
                 transition.updateAlpha(layer: removedReactionPreviewView.layer, alpha: 0.0, completion: { [weak removedReactionPreviewView] _ in
@@ -1916,6 +1958,7 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
                 )
                 reactionContextNode.animateIn(from: currentContentScreenFrame)
             }
+            self.topCardView?.animateIn()
             
             if let contentNode = itemContentNode {
                 contentNode.containingItem.isExtractedToContextPreview = true
@@ -2351,6 +2394,7 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
                 )
             }
             
+            self.topCardView?.animateOut()
             if let reactionContextNode = self.reactionContextNode {
                 reactionContextNode.animateOut(to: currentContentScreenFrame, animatingOutToReaction: self.reactionContextNodeIsAnimatingOut)
             }

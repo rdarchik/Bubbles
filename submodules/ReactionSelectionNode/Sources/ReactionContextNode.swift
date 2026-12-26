@@ -470,6 +470,8 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
     private var horizontalExpandDistance: CGFloat = 0.0
     
     private var animateInInfo: (centerX: CGFloat, width: CGFloat)?
+    /// Brings the emoji in once the bar opens over them.
+    private var bubblesItemsWait: (() -> Void)?
     
     private var availableReactions: AvailableReactions?
     private var availableReactionsDisposable: Disposable?
@@ -1663,7 +1665,10 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
         }
         
         if let animateInFromAnchorRect = animateInFromAnchorRect, !self.reduceMotion {
-            let sourceBackgroundFrame = self.calculateBackgroundFrame(containerSize: size, insets: backgroundInsets, anchorRect: animateInFromAnchorRect, contentSize: CGSize(width: visualBackgroundFrame.height, height: contentHeight), centerAligned: false).0
+            var sourceBackgroundFrame = self.calculateBackgroundFrame(containerSize: size, insets: backgroundInsets, anchorRect: animateInFromAnchorRect, contentSize: CGSize(width: visualBackgroundFrame.height, height: contentHeight), centerAligned: false).0
+            if self.backgroundNode.bubblesComesAsDrop, let centerX = self.backgroundNode.bubblesBarCircleCenterX {
+                sourceBackgroundFrame = CGRect(x: visualBackgroundFrame.minX + centerX - visualBackgroundFrame.height * 0.5, y: visualBackgroundFrame.minY, width: visualBackgroundFrame.height, height: visualBackgroundFrame.height)
+            }
             
             // The content opens on its own just after the bar's scheduled start, on the bar's spring, and restarts on the
             // bar's own animation if the bar starts before that. It never waits for the bar longer: a main queue busy past
@@ -1674,6 +1679,13 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
             let contentClipDelay = reactionContextContentClipDelay(barGrowthDelay: ReactionContextBackgroundNode.glassBarGrowthDelay)
             let contentClipStart = CACurrentMediaTime() + contentClipDelay * UIView.animationDurationFactor()
             self.backgroundNode.animateInFromAnchorRect(size: visualBackgroundFrame.size, sourceBackgroundFrame: sourceBackgroundFrame.offsetBy(dx: -visualBackgroundFrame.minX, dy: -visualBackgroundFrame.minY), barStartsGrowing: { [weak self] in
+                if let self, let bubblesItemsWait = self.bubblesItemsWait {
+                    // The emoji are not there before the bar is, however late it starts.
+                    self.bubblesItemsWait = nil
+                    self.animateContentClipIn(from: sourceBackgroundFrame, to: visualBackgroundFrame, duration: barGrowth.duration, delay: 0.0, stiffness: barGrowth.stiffness, damping: barGrowth.damping)
+                    bubblesItemsWait()
+                    return
+                }
                 guard let self, reactionContextContentClipFollowsBar(barStart: CACurrentMediaTime(), contentClipStart: contentClipStart) else {
                     return
                 }
@@ -2519,7 +2531,8 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
     }
     
     public func animateIn(from sourceAnchorRect: CGRect) {
-        self.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.15)
+        let comesAsDrop = self.backgroundNode.bubblesComesAsDrop && !self.presentationData.reduceMotion && !self.reduceMotion
+        self.layer.animateAlpha(from: 0.0, to: 1.0, duration: comesAsDrop ? 0.05 : 0.15)
         
         if let (size, insets, anchorRect, isCoveredByInput, centerAligned) = self.validLayout {
             self.updateLayout(size: size, insets: insets, anchorRect: anchorRect, centerAligned: centerAligned, isCoveredByInput: isCoveredByInput, isAnimatingOut: false, transition: .immediate, animateInFromAnchorRect: sourceAnchorRect, animateOutToAnchorRect: nil)
@@ -2533,7 +2546,21 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
         
         self.didAnimateIn = true
         
-        if !self.presentationData.reduceMotion && !self.reduceMotion {
+        if comesAsDrop {
+            self.contentContainer.alpha = 0.0
+            self.contentTintContainer.alpha = 0.0
+            for (_, itemNode) in self.visibleItemNodes {
+                itemNode.appear(animated: false)
+            }
+            self.bubblesItemsWait = { [weak self] in
+                guard let self else {
+                    return
+                }
+                self.contentContainer.alpha = 1.0
+                self.contentTintContainer.alpha = 1.0
+                self.bubblesAnimateItemsIn()
+            }
+        } else if !self.presentationData.reduceMotion && !self.reduceMotion {
             for i in 0 ..< self.items.count {
                 guard let itemNode = self.visibleItemNodes[i] else {
                     continue
@@ -2586,8 +2613,58 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
         }
     }
     
+    /// Bubbles, as in Messages: the emoji come into focus one after another as the bar opens over them, each turning and
+    /// springing into place.
+    private func bubblesAnimateItemsIn() {
+        func animate(_ layer: CALayer, index: Int, turns: Bool) {
+            let delay = 0.02 + Double(index) * 0.022
+            layer.animateAlpha(from: 0.0, to: CGFloat(layer.opacity), duration: 0.14, delay: delay)
+            layer.animateSpring(from: 0.3 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.6, delay: delay, damping: 66.0)
+            layer.animateSpring(from: NSValue(cgPoint: CGPoint(x: 0.0, y: 10.0)), to: NSValue(cgPoint: CGPoint()), keyPath: "position", duration: 0.5, delay: delay, damping: 80.0, additive: true)
+            if turns {
+                layer.animateSpring(from: (index % 2 == 0 ? -0.55 : 0.55) as NSNumber, to: 0.0 as NSNumber, keyPath: "transform.rotation.z", duration: 0.65, delay: delay, damping: 66.0)
+            }
+            layer.bubblesAnimateBlur(from: 7.0, to: 0.0, duration: 0.2, delay: delay)
+        }
+        var index = 0
+        for i in 0 ..< self.items.count {
+            guard let itemNode = self.visibleItemNodes[i] else {
+                continue
+            }
+            animate(itemNode.layer, index: index, turns: itemNode is ReactionNode)
+            for view in [itemNode.selectionView, itemNode.selectionTintView] {
+                if let view {
+                    animate(view.layer, index: index, turns: false)
+                }
+            }
+            index += 1
+        }
+        if let expandItemView = self.expandItemView {
+            animate(expandItemView.layer, index: index, turns: false)
+            animate(expandItemView.tintView.layer, index: index, turns: false)
+        }
+    }
+    
     public func animateOut(to targetAnchorRect: CGRect?, animatingOutToReaction: Bool) {
         self.isAnimatingOut = true
+        
+        let goesAsDrop = self.backgroundNode.bubblesComesAsDrop && !self.isExpanded
+        let itemsDuration: Double = goesAsDrop ? 0.1 : 0.2
+        if goesAsDrop {
+            for (_, itemNode) in self.visibleItemNodes where !itemNode.isExtracted {
+                itemNode.layer.bubblesAnimateBlur(from: 0.0, to: 7.0, duration: itemsDuration)
+            }
+            // The chosen emoji flies out of the bar: then the content is not cut to it.
+            if !animatingOutToReaction, let centerX = self.backgroundNode.bubblesBarCircleCenterX {
+                for layer in [self.contentContainer.layer, self.contentTintContainer.layer] {
+                    let bounds = layer.bounds
+                    let circle = CGRect(x: bounds.minX + centerX - bounds.height * 0.5, y: bounds.minY, width: bounds.height, height: bounds.height)
+                    let duration = ReactionContextBackgroundNode.bubblesGatherDuration
+                    layer.animateBounds(from: bounds, to: circle, duration: duration, timingFunction: CAMediaTimingFunctionName.easeInEaseOut.rawValue, removeOnCompletion: false)
+                    layer.animatePosition(from: CGPoint(), to: CGPoint(x: circle.midX - bounds.midX, y: 0.0), duration: duration, timingFunction: CAMediaTimingFunctionName.easeInEaseOut.rawValue, removeOnCompletion: false, additive: true)
+                }
+            }
+        }
         
         self.backgroundNode.animateOut()
         
@@ -2595,12 +2672,12 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
             if itemNode.isExtracted {
                 continue
             }
-            itemNode.layer.animateAlpha(from: itemNode.alpha, to: 0.0, duration: 0.2, removeOnCompletion: false)
+            itemNode.layer.animateAlpha(from: itemNode.alpha, to: 0.0, duration: itemsDuration, removeOnCompletion: false)
             if let selectionView = itemNode.selectionView {
-                selectionView.layer.animateAlpha(from: selectionView.alpha, to: 0.0, duration: 0.2, removeOnCompletion: false)
+                selectionView.layer.animateAlpha(from: selectionView.alpha, to: 0.0, duration: itemsDuration, removeOnCompletion: false)
             }
             if let selectionTintView = itemNode.selectionTintView {
-                selectionTintView.layer.animateAlpha(from: selectionTintView.alpha, to: 0.0, duration: 0.2, removeOnCompletion: false)
+                selectionTintView.layer.animateAlpha(from: selectionTintView.alpha, to: 0.0, duration: itemsDuration, removeOnCompletion: false)
             }
         }
         
@@ -2614,9 +2691,9 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
         }
         if let expandItemView = self.expandItemView {
             expandItemView.alpha = 0.0
-            expandItemView.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2)
+            expandItemView.layer.animateAlpha(from: 1.0, to: 0.0, duration: itemsDuration)
             expandItemView.tintView.alpha = 0.0
-            expandItemView.tintView.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2)
+            expandItemView.tintView.layer.animateAlpha(from: 1.0, to: 0.0, duration: itemsDuration)
         }
         
         if let targetAnchorRect = targetAnchorRect, let (size, insets, anchorRect, isCoveredByInput, centerAligned) = self.validLayout {

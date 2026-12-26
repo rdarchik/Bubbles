@@ -19,6 +19,7 @@ import TopMessageReactions
 import TelegramNotices
 import PresentationDataUtils
 import ChatPresentationInterfaceState
+import BubblesReactionPeople
 
 extension ChatControllerImpl {
     func openMessageContextMenu(message: EngineMessage, selectAll: Bool, node: ASDisplayNode, frame: CGRect, anyRecognizer: UIGestureRecognizer?, location: CGPoint?) -> Void {
@@ -331,11 +332,28 @@ extension ChatControllerImpl {
                 }
                 
                 let isSecret = self.presentationInterfaceState.copyProtectionEnabled || self.presentationInterfaceState.myCopyProtectionEnabled || self.chatLocation.peerId?.namespace == Namespaces.Peer.SecretChat
+                // Bubbles: who reacted, over the message, as in Messages.
+                weak var bubblesMenuController: ContextControllerProtocol?
+                if self.presentationInterfaceState.bubbleCorners.bubbleMode, !message.areReactionsTags(accountPeerId: self.context.account.peerId), canViewMessageReactionList(message: message) {
+                    let accountPeer = message.enginePeers[self.context.account.peerId]
+                    actions.makeTopCard = { [weak self] in
+                        guard let self else {
+                            return nil
+                        }
+                        return BubblesReactionPeopleView(context: self.context, message: message, accountPeer: accountPeer, openPeer: { [weak self] peer in
+                            bubblesMenuController?.dismiss(completion: {
+                                self?.openPeer(peer: peer, navigation: .default, fromMessage: MessageReference(message._asMessage()), fromReactionMessageId: message.id)
+                            })
+                        })
+                    }
+                }
+                
                 let controller = makeContextController(presentationData: self.presentationData, source: source, items: .single(actions), recognizer: recognizer, gesture: gesture, disableScreenshots: isSecret, hideReactionPanelTail: hideReactionPanelTail)
                 controller.dismissed = { [weak self] in
                     self?.canReadHistory.set(true)
                 }
                 self.currentContextController = controller
+                bubblesMenuController = controller
                 
                 controller.premiumReactionsSelected = { [weak self, weak controller] in
                     guard let self else {

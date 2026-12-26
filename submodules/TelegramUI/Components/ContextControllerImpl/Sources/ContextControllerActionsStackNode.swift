@@ -1415,6 +1415,7 @@ func makeContextControllerActionsStackItem(items: ContextController.Items) -> [C
             allPresetReactionsAreAvailable: items.allPresetReactionsAreAvailable,
             getEmojiContent: items.getEmojiContent
         )
+        reactionItems?.makeTopCard = items.makeTopCard
     }
     var previewReaction: ContextControllerPreviewReaction?
     if let context = items.context, let file = items.previewReaction {

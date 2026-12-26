@@ -565,6 +565,8 @@ public struct ContextControllerItems {
     public var dismissed: (() -> Void)?
     public var usesClearGlass: Bool
     public var glassBlurRadius: CGFloat?
+    /// Bubbles: makes the card that stands at the top of the screen while these are the menu's items (with reactions).
+    public var makeTopCard: (() -> ContextControllerTopCardView?)?
     /// A list menu is at least 220pt wide; a menu of short items can lower that floor. It still fits its widest item.
     public var minimumListWidth: CGFloat?
     /// Widens a list menu by this much: its floor (220pt, or `minimumListWidth`) and the 240pt its items are laid out
@@ -889,6 +891,18 @@ public protocol ContextControllerActionsStackItem: AnyObject {
     var dismissed: (() -> Void)? { get }
 }
 
+/// Bubbles: a card over a message's menu, at the top of the screen. It sizes itself and is placed by the menu.
+public protocol ContextControllerTopCardView: UIView {
+    /// The room the menu leaves for it. It may grow past that over the menu.
+    var restingHeight: CGFloat { get }
+    /// Asks the menu to place it again at its new size.
+    var requestUpdate: ((ContainedViewLayoutTransition) -> Void)? { get set }
+    
+    func update(presentationData: PresentationData, maxWidth: CGFloat, transition: ContainedViewLayoutTransition) -> CGSize
+    func animateIn()
+    func animateOut()
+}
+
 public struct ContextControllerReactionItems {
     public var context: AccountContext
     public var reactionItems: [ReactionContextItem]
@@ -899,6 +913,7 @@ public struct ContextControllerReactionItems {
     public var alwaysAllowPremiumReactions: Bool
     public var allPresetReactionsAreAvailable: Bool
     public var getEmojiContent: ((AnimationCache, MultiAnimationRenderer) -> Signal<EmojiPagerContentComponent, NoError>)?
+    public var makeTopCard: (() -> ContextControllerTopCardView?)?
     
     public init(context: AccountContext, reactionItems: [ReactionContextItem], selectedReactionItems: Set<MessageReaction.Reaction>, reactionsTitle: String?, reactionsLocked: Bool, animationCache: AnimationCache, alwaysAllowPremiumReactions: Bool, allPresetReactionsAreAvailable: Bool, getEmojiContent: ((AnimationCache, MultiAnimationRenderer) -> Signal<EmojiPagerContentComponent, NoError>)?) {
         self.context = context

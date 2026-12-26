@@ -330,15 +330,19 @@ final class ReactionContextBackgroundNode: ASDisplayNode {
         if let glass = self.glass, let glassBackgroundView = self.glassBackgroundView {
             var glassBackgroundFrame = contentBounds.insetBy(dx: 10.0, dy: 10.0)
             glassBackgroundFrame.size.height -= 8.0
-            transition.updateFrame(view: glassBackgroundView.container, frame: glassBackgroundFrame, beginWithCurrentState: true)
-            transition.updateFrame(view: glassBackgroundView.view, frame: CGRect(origin: CGPoint(), size: glassBackgroundFrame.size), beginWithCurrentState: true)
+            if self.glassTailViews == nil {
+                transition.updateFrame(view: glassBackgroundView.container, frame: glassBackgroundFrame, beginWithCurrentState: true)
+                transition.updateFrame(view: glassBackgroundView.view, frame: CGRect(origin: CGPoint(), size: glassBackgroundFrame.size), beginWithCurrentState: true)
+            }
             let glassTintColor: GlassBackgroundView.TintColor
             if let glass = self.glass, glass.isTinted {
                 glassTintColor = .init(kind: .custom(style: .default, color: UIColor(rgb: 0x25272e, alpha: 0.72)))
             } else {
                 glassTintColor = .init(kind: .panel)
             }
-            if self.glassTailViews != nil {
+            if self.glassTailViews != nil && self.glassTailIsDismissed {
+                // Gathering into its drop: a layout on the way out would put the bar back at its full width.
+            } else if self.glassTailViews != nil {
                 // The container spans the large drop as well; the bar sits in it where it would otherwise be.
                 let glassContainerFrame = glassBackgroundFrame.union(largeCircleFrame)
                 transition.updateFrame(view: glassBackgroundView.container, frame: glassContainerFrame, beginWithCurrentState: true)
@@ -441,24 +445,30 @@ final class ReactionContextBackgroundNode: ASDisplayNode {
         func point(_ frame: CGRect) -> CGRect {
             return CGRect(x: frame.midX - 0.5, y: frame.midY - 0.5, width: 1.0, height: 1.0)
         }
-        // As the blurred bar: the source gives the circle's horizontal centre and size, on the bar's own line (it was laid
-        // out for the anchor before the message lifted).
+        // Bubbles, as in Messages: a drop comes up off the message at the tail, swells into a circle on the bar's own line
+        // and stretches into the bar; the tail's drops come out of the bar once it is there.
         let sourceFrame = CGRect(x: sourceBackgroundFrame.midX - sourceBackgroundFrame.width * 0.5, y: layout.barFrame.minY, width: min(sourceBackgroundFrame.width, layout.barFrame.width), height: layout.barFrame.height)
         self.glassBarSourceFrame = sourceFrame
         self.glassDropsAreGrowing = true
-        self.updateGlassBar(frame: sourceFrame, isVisible: false, transition: .immediate)
+        self.updateGlassBar(frame: self.bubblesDropFrame(layout: layout), isVisible: true, transition: .immediate)
         self.updateGlassDrops(largeCircleFrame: point(layout.largeCircleFrame), smallCircleFrame: point(layout.smallCircleFrame), isVisible: layout.displaysTail, transition: .immediate)
         
         // A frame later: glass animates from the state it was last committed in, and the main queue can still be drained
         // inside the transaction that set the source state up.
         DispatchQueue.main.asyncAfter(deadline: DispatchTime.now() + 1.0 / 60.0) { [weak self] in
+            guard let self, !self.glassTailIsDismissed else {
+                return
+            }
+            if let sourceFrame = self.glassBarSourceFrame {
+                self.updateGlassBar(frame: sourceFrame, isVisible: true, transition: .immediate, componentTransition: ComponentTransition(animation: .curve(duration: 0.12, curve: .easeInOut)))
+            }
+        }
+        
+        DispatchQueue.main.asyncAfter(deadline: DispatchTime.now() + 0.22 * UIView.animationDurationFactor()) { [weak self] in
             guard let self, !self.glassTailIsDismissed, let layout = self.glassTailLayout else {
                 return
             }
             self.glassDropsAreGrowing = false
-            if let sourceFrame = self.glassBarSourceFrame {
-                self.updateGlassBar(frame: sourceFrame, isVisible: true, transition: .immediate, componentTransition: .easeInOut(duration: 0.2))
-            }
             self.updateGlassDrops(largeCircleFrame: layout.largeCircleFrame, smallCircleFrame: layout.smallCircleFrame, isVisible: layout.displaysTail, transition: .immediate, componentTransition: ComponentTransition(animation: .curve(duration: 0.4, curve: .bounce(stiffness: 900.0, damping: 88.0))))
         }
         
@@ -475,9 +485,27 @@ final class ReactionContextBackgroundNode: ASDisplayNode {
         })
     }
     
+    /// The drop the bar comes out of and goes back into, on the message at the tail.
+    private func bubblesDropFrame(layout: GlassTailLayout) -> CGRect {
+        let diameter: CGFloat = 22.0
+        return CGRect(x: layout.largeCircleFrame.midX - diameter * 0.5, y: layout.largeCircleFrame.midY, width: diameter, height: diameter)
+    }
+    
+    /// The circle on the bar's line at the tail.
+    var bubblesBarCircleCenterX: CGFloat? {
+        guard let layout = self.glassTailLayout else {
+            return nil
+        }
+        let radius = layout.barFrame.height * 0.5
+        return min(layout.barFrame.maxX - radius, max(layout.barFrame.minX + radius, layout.largeCircleFrame.midX))
+    }
+    
+    /// How the bar gathers into its circle and the circle into its drop, together as long as the menu takes to go.
+    static let bubblesGatherDuration: Double = 0.12
+    
     /// The spring the glass bar grows out of its source on (UIKit's, overridden to this `CASpringAnimation`); content
     /// clipped to the bar grows on it too, from the bar's `glassBarStartsGrowing` when the bar starts on time.
-    static let glassBarGrowth: (duration: Double, stiffness: CGFloat, damping: CGFloat) = (0.5, 900.0, 104.0)
+    static let glassBarGrowth: (duration: Double, stiffness: CGFloat, damping: CGFloat) = (0.5, 1900.0, 190.0)
     /// When the glass bar is scheduled to start growing, after `animateInFromAnchorRect` (a main-queue timer, later under
     /// load); content clipped to the bar opens on its own just after (`reactionContextContentClipDelay`).
     static let glassBarGrowthDelay: Double = 0.11
@@ -550,6 +578,11 @@ final class ReactionContextBackgroundNode: ASDisplayNode {
         }
     }
     
+    /// Whether the bar is glass with a tail, which comes and goes as a drop off the message.
+    var bubblesComesAsDrop: Bool {
+        return self.glassTailViews != nil && self.glassTailLayout?.displaysTail == true
+    }
+    
     func animateOut() {
         self.maskLayer.allowsGroupOpacity = true
         self.maskLayer.animateAlpha(from: CGFloat(self.backgroundClippingLayer.opacity), to: 0.0, duration: 0.2, removeOnCompletion: false)
@@ -561,11 +594,24 @@ final class ReactionContextBackgroundNode: ASDisplayNode {
         
         if self.glassTailViews != nil, let layout = self.glassTailLayout {
             self.glassTailIsDismissed = true
-            let barFrame = self.glassBarSourceFrame ?? layout.barFrame
             self.glassBarSourceFrame = nil
-            let transition: ComponentTransition = .easeInOut(duration: 0.2)
-            self.updateGlassBar(frame: barFrame, isVisible: false, transition: .immediate, componentTransition: transition)
-            self.updateGlassDrops(largeCircleFrame: layout.largeCircleFrame, smallCircleFrame: layout.smallCircleFrame, isVisible: false, transition: .immediate, componentTransition: transition)
+            // Bubbles, as in Messages: the tail goes into the bar, the bar gathers into a circle at the tail and the circle
+            // sinks into the message as a drop.
+            let radius = layout.barFrame.height * 0.5
+            let centerX = self.bubblesBarCircleCenterX ?? layout.barFrame.midX
+            let circleFrame = CGRect(x: centerX - radius, y: layout.barFrame.minY, width: radius * 2.0, height: radius * 2.0)
+            let gather = ReactionContextBackgroundNode.bubblesGatherDuration
+            self.updateGlassBar(frame: circleFrame, isVisible: true, transition: .immediate, componentTransition: ComponentTransition(animation: .curve(duration: gather, curve: .easeInOut)))
+            func point(_ frame: CGRect) -> CGRect {
+                return CGRect(x: frame.midX - 0.5, y: layout.barFrame.maxY - 4.0, width: 1.0, height: 1.0)
+            }
+            self.updateGlassDrops(largeCircleFrame: point(layout.largeCircleFrame), smallCircleFrame: point(layout.largeCircleFrame), isVisible: false, transition: .immediate, componentTransition: ComponentTransition(animation: .curve(duration: 0.08, curve: .easeInOut)))
+            DispatchQueue.main.asyncAfter(deadline: DispatchTime.now() + gather * UIView.animationDurationFactor()) { [weak self] in
+                guard let self else {
+                    return
+                }
+                self.updateGlassBar(frame: self.bubblesDropFrame(layout: layout), isVisible: false, transition: .immediate, componentTransition: ComponentTransition(animation: .curve(duration: 0.08, curve: .easeInOut)))
+            }
         } else if let glassBackgroundView = self.glassBackgroundView {
             let transition: ComponentTransition = .easeInOut(duration: 0.2)
             transition.setAlpha(view: glassBackgroundView.container, alpha: 0.0)
