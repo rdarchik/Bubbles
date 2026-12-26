@@ -138,7 +138,7 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
             if entry.incoming {
                 bubble.backgroundColor = theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0x262628)
             } else {
-                bubble.backgroundColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
+                bubble.backgroundColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x058eff)
             }
             let label = view.label
             label.numberOfLines = 0
@@ -396,7 +396,7 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
 
     func setReplyTarget(_ id: EngineMessage.Id?) {
         self.replyTargetId = id
-        let blue = self.theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
+        let blue = self.theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x058eff)
         let blueText = self.theme.chat.message.outgoing.primaryTextColor
         // Messages' grey bubble for the rest of the thread while a reply is written.
         let gray = self.theme.overallDarkAppearance ? UIColor(rgb: 0x262628) : UIColor(rgb: 0xe9e9eb)

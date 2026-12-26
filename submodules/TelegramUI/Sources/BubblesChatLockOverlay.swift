@@ -43,7 +43,7 @@ final class BubblesChatLockOverlayView: UIView {
         var configuration = UIButton.Configuration.filled()
         configuration.title = unlockTitle
         configuration.cornerStyle = .capsule
-        configuration.baseBackgroundColor = UIColor(rgb: 0x3361fa)
+        configuration.baseBackgroundColor = UIColor(rgb: 0x058eff)
         configuration.baseForegroundColor = .white
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 12.0, leading: 22.0, bottom: 12.0, trailing: 22.0)
         self.button.configuration = configuration

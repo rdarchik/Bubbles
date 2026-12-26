@@ -59,6 +59,19 @@ private func legacyKeys(_ settings: PresentationThemeSettings) -> (theme: Int32,
 }
 
 final class PresentationThemeSettingsStorageTests: XCTestCase {
+    /// The blue of Bubbles up to 1.10 is stored in everybody's settings: it is read as the new one. Any other colours
+    /// were picked, and stay.
+    func testThePreviousBubblesBlueIsReadAsTheNewOne() {
+        let read = { (colors: [UInt32]) -> [UInt32]? in
+            var settings = PresentationThemeSettings.defaultSettings
+            settings.themeSpecificAccentColors = [1: PresentationThemeAccentColor(index: -1, baseColor: .custom, accentColor: 0xffffff, bubbleColors: colors)]
+            return EnginePreferencesEntry(settings)!.get(PresentationThemeSettings.self)!.themeSpecificAccentColors[1]?.bubbleColors
+        }
+        XCTAssertEqual(read([0x5280ff, 0x3361fa]), PresentationThemeAccentColor.bubblesOutgoingBubbleColors)
+        XCTAssertEqual(read([0x5280ff, 0x112233]), [0x5280ff, 0x112233])
+        XCTAssertEqual(read([]), [])
+    }
+
     func testBubblesOnBytesOfDefaultSettingsAreMasters() {
         let settings = PresentationThemeSettings.defaultSettings
         #if targetEnvironment(macCatalyst)

@@ -885,7 +885,7 @@ private final class PlayPauseIconNode: ManagedAnimationNode {
 /// Bubbles: the recorded voice message waits in the outgoing bubble's blue, white on it, whatever the (monochrome)
 /// accent is.
 private func bubblesPreviewFill(_ theme: PresentationTheme) -> UIColor {
-    return theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
+    return theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x058eff)
 }
 
 private func bubblesPreviewForeground(_ theme: PresentationTheme) -> UIColor {

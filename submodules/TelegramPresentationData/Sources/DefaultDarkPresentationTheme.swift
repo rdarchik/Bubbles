@@ -842,7 +842,7 @@ func bubblesActionControlColor(_ accentColor: UIColor?) -> UIColor? {
     }
     var hue: CGFloat = 0.0, saturation: CGFloat = 0.0, brightness: CGFloat = 0.0, alpha: CGFloat = 0.0
     if accentColor.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha), saturation < 0.1 {
-        return UIColor(rgb: 0x3361fa)
+        return UIColor(rgb: 0x058eff)
     }
     return accentColor
 }

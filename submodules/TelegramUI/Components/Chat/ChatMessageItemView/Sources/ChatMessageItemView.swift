@@ -968,7 +968,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         let textColor: UIColor
         if isSelected {
             // Your own reaction is in your bubbles' colour, as in Messages (a theme's accent can be black).
-            fillColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
+            fillColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x058eff)
             textColor = .white
         } else {
             // Messages' tapback gray: a theme's bubble colour over a wallpaper can be a faint tint that turns black when solid.
@@ -1053,7 +1053,7 @@ open class ChatMessageItemView: ListViewItemNode, ChatMessageItemNodeProtocol {
         if preview.incoming {
             bubbleColor = theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0xe9e9eb)
         } else {
-            bubbleColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x3361fa)
+            bubbleColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x058eff)
         }
         // A photo or video original shows its picture at the start of the faded original.
         var thumbnailDimensions: CGSize?

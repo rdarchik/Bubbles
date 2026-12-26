@@ -445,6 +445,12 @@ public enum PresentationThemeBaseColor: Int32, CaseIterable {
 }
 
 public struct PresentationThemeAccentColor: EnginePostboxCoding, Equatable {
+    /// Bubbles: the blue of the outgoing bubbles in Messages, measured from its dark look: lighter at the top of the
+    /// screen, deeper at the bottom.
+    public static let bubblesOutgoingBubbleColors: [UInt32] = [0x419eff, 0x058eff]
+    /// The violet blue Bubbles had up to 1.10. It is stored in everybody's settings, so it is replaced when read.
+    private static let bubblesPreviousOutgoingBubbleColors: [UInt32] = [0x5280ff, 0x3361fa]
+
     public static func == (lhs: PresentationThemeAccentColor, rhs: PresentationThemeAccentColor) -> Bool {
         return lhs.index == rhs.index && lhs.baseColor == rhs.baseColor && lhs.accentColor == rhs.accentColor && lhs.bubbleColors == rhs.bubbleColors
     }
@@ -503,6 +509,9 @@ public struct PresentationThemeAccentColor: EnginePostboxCoding, Equatable {
             } else {
                 self.bubbleColors = []
             }
+        }
+        if self.bubbleColors == PresentationThemeAccentColor.bubblesPreviousOutgoingBubbleColors {
+            self.bubbleColors = PresentationThemeAccentColor.bubblesOutgoingBubbleColors
         }
 
         self.wallpaper = decoder.decode(TelegramWallpaperNativeCodable.self, forKey: "w")?.value
@@ -725,7 +734,7 @@ public struct PresentationThemeSettings: Codable {
         // Bubbles: the Messages-like look out of the box. Day by day and Night by night, both on a plain background,
         // with Bubbles' own blue outgoing bubbles and a monochrome accent (black by day, white by night) instead of
         // Telegram's blue. Still ordinary theme settings, so Appearance can change them.
-        let bubblesOutgoingBubbleColors: [UInt32] = [0x5280ff, 0x3361fa]
+        let bubblesOutgoingBubbleColors = PresentationThemeAccentColor.bubblesOutgoingBubbleColors
         let themeSpecificAccentColors: [Int64: PresentationThemeAccentColor] = [
             PresentationThemeReference.builtin(.day).index: PresentationThemeAccentColor(index: -1, baseColor: .custom, accentColor: 0x000000, bubbleColors: bubblesOutgoingBubbleColors),
             PresentationThemeReference.builtin(.night).index: PresentationThemeAccentColor(index: -1, baseColor: .custom, accentColor: 0xffffff, bubbleColors: bubblesOutgoingBubbleColors, wallpaper: .color(0x000000))
