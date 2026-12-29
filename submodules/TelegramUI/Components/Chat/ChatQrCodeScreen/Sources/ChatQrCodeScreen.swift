@@ -2618,7 +2618,7 @@ private class MessageContentNode: ASDisplayNode, ContentNode {
         let backgroundSize = CGSize(width: bandWidth - inset * 2.0, height: contentHeight)
         let backgroundFrame = CGRect(origin: CGPoint(x: bandMinX + inset, y: max(topInset, floorToScreenPixels((size.height - topInset - bottomInset - backgroundSize.height) / 2.0))), size: backgroundSize)
         self.backgroundNode.frame = backgroundFrame
-        self.backgroundImageNode.frame = CGRect(x: -5.0, y: 0.0, width: backgroundSize.width + 5.0, height: backgroundSize.height)
+        self.backgroundImageNode.frame = CGRect(x: -5.0, y: 0.0, width: backgroundSize.width + 5.0, height: backgroundSize.height + bubblesTailDrop)
         
         self.mediaFrame = mediaFrame.offsetBy(dx: 0.0, dy: backgroundFrame.minY)
         

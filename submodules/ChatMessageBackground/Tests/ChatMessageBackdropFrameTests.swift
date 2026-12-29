@@ -1,7 +1,13 @@
 import XCTest
 import UIKit
 import Display
+import TelegramPresentationData
 @testable import ChatMessageBackground
+
+/// Where a bubble image goes: a point past the bubble all round, and the tail's room under it.
+func maskFrame(size: CGSize) -> CGRect {
+    return CGRect(x: -1.0, y: -1.0, width: size.width + 2.0, height: size.height + 2.0 + bubblesTailDrop)
+}
 
 /// The backdrop's visible shape is its MASK, and the mask's shape is a stretchable 9-slice image.
 /// Animating the backdrop's frame therefore means animating that image's box — animating only the
@@ -32,7 +38,7 @@ final class ChatMessageBackdropFrameTests: XCTestCase {
     func testTheMaskAndItsShapeStartSizedToTheBackdrop() {
         let (_, maskView) = self.makeBackdrop()
 
-        XCTAssertEqual(maskView.frame, CGRect(origin: CGPoint(), size: self.initialSize).insetBy(dx: -1.0, dy: -1.0))
+        XCTAssertEqual(maskView.frame, maskFrame(size: self.initialSize))
         XCTAssertEqual(maskView.shapeView.frame, maskView.bounds)
     }
 
@@ -73,7 +79,7 @@ final class ChatMessageBackdropFrameTests: XCTestCase {
         backdrop.updateFrame(CGRect(origin: CGPoint(), size: self.targetSize), animator: self.animatingAnimator())
         maskView.layoutIfNeeded()
 
-        XCTAssertEqual(maskView.frame, CGRect(origin: CGPoint(), size: self.targetSize).insetBy(dx: -1.0, dy: -1.0))
+        XCTAssertEqual(maskView.frame, maskFrame(size: self.targetSize))
         XCTAssertEqual(maskView.shapeView.frame, maskView.bounds)
     }
 }

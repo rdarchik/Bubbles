@@ -323,7 +323,7 @@ extension ChatListV2Screen {
                             let source: ContextContentSource
                             let chatController = strongSelf.context.sharedContext.makeChatController(context: strongSelf.context, chatLocation: .replyThread(message: ChatReplyThreadMessage(
                                 peerId: peer.peerId, threadId: threadId, channelMessageId: nil, isChannelPost: false, isForumPost: channel.isForumOrMonoForum, isMonoforumPost: channel.isMonoForum, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false
-                            )), subject: nil, botStart: nil, mode: .standard(.previewing), params: nil)
+                            )), subject: nil, botStart: nil, mode: .standard(.previewing), params: ChatControllerParams(bubblesPlainPreview: true))
                             chatController.canReadHistory.set(false)
                             source = .controller(ChatListV2ContextControllerContentSource(controller: chatController, sourceNode: node, navigationController: strongSelf.navigationController as? NavigationController))
                             
@@ -364,7 +364,7 @@ extension ChatListV2Screen {
                         } else if let location = location {
                             source = .location(ChatListV2ContextLocationContentSource(controller: strongSelf, location: location))
                         } else {
-                            let chatController = strongSelf.context.sharedContext.makeChatController(context: strongSelf.context, chatLocation: .peer(id: peer.peerId), subject: nil, botStart: nil, mode: .standard(.previewing), params: nil)
+                            let chatController = strongSelf.context.sharedContext.makeChatController(context: strongSelf.context, chatLocation: .peer(id: peer.peerId), subject: nil, botStart: nil, mode: .standard(.previewing), params: ChatControllerParams(bubblesPlainPreview: true))
                             chatController.customNavigationController = strongSelf.navigationController as? NavigationController
                             chatController.canReadHistory.set(false)
                             chatController.dismissPreviewing = { animateIn in
@@ -403,7 +403,7 @@ extension ChatListV2Screen {
                     let source: ContextContentSource
                     let chatController = strongSelf.context.sharedContext.makeChatController(context: strongSelf.context, chatLocation: .replyThread(message: ChatReplyThreadMessage(
                         peerId: peer.peerId, threadId: threadId, channelMessageId: nil, isChannelPost: false, isForumPost: true, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false
-                    )), subject: nil, botStart: nil, mode: .standard(.previewing), params: nil)
+                    )), subject: nil, botStart: nil, mode: .standard(.previewing), params: ChatControllerParams(bubblesPlainPreview: true))
                     chatController.canReadHistory.set(false)
                     source = .controller(ChatListV2ContextControllerContentSource(controller: chatController, sourceNode: node, navigationController: strongSelf.navigationController as? NavigationController))
                     

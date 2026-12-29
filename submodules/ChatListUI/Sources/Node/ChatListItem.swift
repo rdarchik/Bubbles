@@ -2699,14 +2699,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     let draftStateValue = peerData.draftState
                     var inputActivitiesValue = peerData.inputActivities
                     var bubblesFakesTyping = false
-                    #if DEBUG
-                    // Simulator checks of the row's typing bubble: a debug build launched with BUBBLES_FAKE_TYPING=1 shows
-                    // every chat's last sender as typing.
-                    if (inputActivitiesValue ?? []).isEmpty, ProcessInfo.processInfo.environment["BUBBLES_FAKE_TYPING"] == "1", let author = messagesValue.last?.author {
-                        inputActivitiesValue = [(author, .typingText)]
+                    if let bubblesFakeInputActivity, (inputActivitiesValue ?? []).isEmpty, let author = messagesValue.last?.author {
+                        inputActivitiesValue = [(author, bubblesFakeInputActivity)]
                         bubblesFakesTyping = true
                     }
-                    #endif
                     let promoInfoValue = peerData.promoInfo
                     let ignoreUnreadBadge = peerData.ignoreUnreadBadge
                     let displayAsMessageValue = peerData.displayAsMessage
@@ -2714,6 +2710,12 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     let topForumTopicItemsValue = peerData.topForumTopicItems
                     
                     itemTags = peerData.tags
+                    #if DEBUG
+                    // Simulator checks: a debug build launched with BUBBLES_FAKE_TAG=1 puts a folder's name on every row.
+                    if itemTags.isEmpty, ProcessInfo.processInfo.environment["BUBBLES_FAKE_TAG"] == "1" {
+                        itemTags = [ChatListItemContent.Tag(id: 1, title: ChatFolderTitle(text: "Папка", entities: [], enableAnimations: true), colorId: 0)]
+                    }
+                    #endif
                 
                     autoremoveTimeout = peerData.autoremoveTimeout
                 
@@ -5630,6 +5632,17 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             }
                         }
                         strongSelf.dustNode?.alpha = 1.0
+                    }
+                    // Bubbles: the folder's name steps aside for the typing bubble, which reaches down to its line.
+                    if let itemTagListView = strongSelf.itemTagList?.view {
+                        let tagListAlpha: CGFloat = strongSelf.inputActivitiesNode.alpha.isZero ? 1.0 : 0.0
+                        if itemTagListView.alpha != tagListAlpha {
+                            let previousAlpha = itemTagListView.alpha
+                            itemTagListView.alpha = tagListAlpha
+                            if animated || animateContent {
+                                itemTagListView.layer.animateAlpha(from: previousAlpha, to: tagListAlpha, duration: 0.15)
+                            }
+                        }
                     }
                     if let inputActivitiesSize = inputActivitiesSize {
                         let inputActivitiesFrame = CGRect(origin: CGPoint(x: contentRect.minX, y: authorNodeFrame.minY + UIScreenPixel), size: inputActivitiesSize)

@@ -848,7 +848,8 @@ static const CGFloat outerCircleMinScale = innerCircleRadius / outerCircleRadius
                 if ([delegate respondsToSelector:@selector(micButtonInteractionBegan)])
                     [delegate micButtonInteractionBegan];
                 
-                _touchLocation = [touch locationInView:self];
+                // In the window: the button moves while it is held (Bubbles hides the keyboard for a round video).
+                _touchLocation = [touch locationInView:nil];
             }
         }
         
@@ -866,8 +867,8 @@ static const CGFloat outerCircleMinScale = innerCircleRadius / outerCircleRadius
         
         if (_processCurrentTouch)
         {
-            CGFloat distanceX = MIN(0.0f, [touch locationInView:self].x - _touchLocation.x);
-            CGFloat distanceY = MIN(0.0f, [touch locationInView:self].y - _touchLocation.y);
+            CGFloat distanceX = MIN(0.0f, [touch locationInView:nil].x - _touchLocation.x);
+            CGFloat distanceY = MIN(0.0f, [touch locationInView:nil].y - _touchLocation.y);
             
             CGFloat dictationDistance = 0.0f;
             if ([self _offersDictation]) {
@@ -986,8 +987,8 @@ static const CGFloat outerCircleMinScale = innerCircleRadius / outerCircleRadius
     {
         _targetTranslation = 0.0f;
         
-        CGFloat distanceX = MIN(0.0f, [touch locationInView:self].x - _touchLocation.x);
-        CGFloat distanceY = MIN(0.0f, [touch locationInView:self].y - _touchLocation.y);
+        CGFloat distanceX = MIN(0.0f, [touch locationInView:nil].x - _touchLocation.x);
+        CGFloat distanceY = MIN(0.0f, [touch locationInView:nil].y - _touchLocation.y);
         
         CGPoint velocity = _lastVelocity;
         id<TGModernConversationInputMicButtonDelegate> delegate = _delegate;

@@ -834,39 +834,39 @@ public final class TextSelectionNode: ASDisplayNode {
         
         var actions: [ContextMenuAction] = []
         if self.enableCopy {
-            actions.append(ContextMenuAction(content: .text(title: self.strings.Conversation_ContextMenuCopy, accessibilityLabel: self.strings.Conversation_ContextMenuCopy), action: { [weak self] in
+            actions.append(ContextMenuAction(content: .text(title: self.strings.Conversation_ContextMenuCopy, accessibilityLabel: self.strings.Conversation_ContextMenuCopy), symbolName: "doc.on.doc", action: { [weak self] in
                 self?.performAction(string, .copy)
                 self?.cancelSelection()
             }))
         }
         if self.enableQuote {
-            actions.append(ContextMenuAction(content: .text(title: self.strings.Conversation_ContextMenuQuote, accessibilityLabel: self.strings.Conversation_ContextMenuQuote), action: { [weak self] in
+            actions.append(ContextMenuAction(content: .text(title: self.strings.Conversation_ContextMenuQuote, accessibilityLabel: self.strings.Conversation_ContextMenuQuote), symbolName: "text.quote", action: { [weak self] in
                 self?.performAction(string, .quote(range: adjustedRange.lowerBound ..< adjustedRange.upperBound))
                 self?.cancelSelection()
             }))
         }
         if self.enableLookup {
-            actions.append(ContextMenuAction(content: .text(title: self.strings.Conversation_ContextMenuLookUp, accessibilityLabel: self.strings.Conversation_ContextMenuLookUp), action: { [weak self] in
+            actions.append(ContextMenuAction(content: .text(title: self.strings.Conversation_ContextMenuLookUp, accessibilityLabel: self.strings.Conversation_ContextMenuLookUp), symbolName: "info.circle", action: { [weak self] in
                 self?.performAction(string, .lookup)
                 self?.cancelSelection()
             }))
         }
         if #available(iOS 15.0, *) {
             if self.enableTranslate {
-                actions.append(ContextMenuAction(content: .text(title: self.strings.Conversation_ContextMenuTranslate, accessibilityLabel: self.strings.Conversation_ContextMenuTranslate), action: { [weak self] in
+                actions.append(ContextMenuAction(content: .text(title: self.strings.Conversation_ContextMenuTranslate, accessibilityLabel: self.strings.Conversation_ContextMenuTranslate), symbolName: "translate", action: { [weak self] in
                     self?.performAction(string, .translate)
                     self?.cancelSelection()
                 }))
             }
         }
         if self.enableSpeak {
-            actions.append(ContextMenuAction(content: .text(title: self.strings.Conversation_ContextMenuSpeak, accessibilityLabel: self.strings.Conversation_ContextMenuSpeak), action: { [weak self] in
+            actions.append(ContextMenuAction(content: .text(title: self.strings.Conversation_ContextMenuSpeak, accessibilityLabel: self.strings.Conversation_ContextMenuSpeak), symbolName: "speaker.wave.2", action: { [weak self] in
                 self?.performAction(string, .speak)
                 self?.cancelSelection()
             }))
         }
         if let performDelete = self.performDelete {
-            actions.append(ContextMenuAction(content: .text(title: self.strings.Common_Delete, accessibilityLabel: self.strings.Common_Delete), action: { [weak self] in
+            actions.append(ContextMenuAction(content: .text(title: self.strings.Common_Delete, accessibilityLabel: self.strings.Common_Delete), symbolName: "trash", action: { [weak self] in
                 self?.cancelSelection()
                 performDelete(adjustedRange)
             }))
@@ -874,7 +874,7 @@ public final class TextSelectionNode: ASDisplayNode {
         
         let realFullRange = NSRange(location: 0, length: attributedString.length)
         if range != realFullRange {
-            let selectAllAction = ContextMenuAction(content: .text(title: self.strings.TextSelection_SelectAll, accessibilityLabel: self.strings.TextSelection_SelectAll), action: { [weak self] in
+            let selectAllAction = ContextMenuAction(content: .text(title: self.strings.TextSelection_SelectAll, accessibilityLabel: self.strings.TextSelection_SelectAll), symbolName: "selection.pin.in.out", action: { [weak self] in
                 guard let self else {
                     return
                 }
@@ -890,7 +890,7 @@ public final class TextSelectionNode: ASDisplayNode {
             }
         }
         if self.enableShare && (range == realFullRange || self.enableShareForPartialSelection) {
-            actions.append(ContextMenuAction(content: .text(title: self.strings.Conversation_ContextMenuShare, accessibilityLabel: self.strings.Conversation_ContextMenuShare), action: { [weak self] in
+            actions.append(ContextMenuAction(content: .text(title: self.strings.Conversation_ContextMenuShare, accessibilityLabel: self.strings.Conversation_ContextMenuShare), symbolName: "square.and.arrow.up", action: { [weak self] in
                 self?.performAction(string, .share)
                 self?.cancelSelection()
             }))

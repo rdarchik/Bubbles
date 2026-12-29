@@ -502,6 +502,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
     private var inputMediaNodeStateContext = ChatEntityKeyboardInputNode.StateContext()
         
     let navigateButtons: ChatHistoryNavigationButtons
+    private var bubblesHidesNavigationBar = false
     /// The chat companion, created on the first layout of an eligible chat (`isCompanionEligible`).
     private(set) var companionView: ChatCompanionView?
     /// The companion's look in this chat (`CompanionSettings`), as the bundle can show it.
@@ -1230,7 +1231,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         }
 
         var getMessageTransitionNode: (() -> ChatMessageTransitionNodeImpl?)?
-        self.historyNode = ChatHistoryListNodeImpl(context: context, updatedPresentationData: controller?.updatedPresentationData ?? (context.sharedContext.currentPresentationData.with({ $0 }), context.sharedContext.presentationData), chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, adMessagesContext: self.adMessagesContext, tag: tag.flatMap { .tag($0) }, source: source, subject: subject, controllerInteraction: controllerInteraction, selectedMessages: self.selectedMessagesPromise.get(), rotated: historyNodeRotated, forcesCoreListBackend: ChatControllerNode.historyForcesCoreListBackend(chatPresentationInterfaceState.mode), isChatPreview: isChatPreview, messageTransitionNode: {
+        self.historyNode = ChatHistoryListNodeImpl(context: context, updatedPresentationData: controller?.updatedPresentationData ?? (context.sharedContext.currentPresentationData.with({ $0 }), context.sharedContext.presentationData), chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, adMessagesContext: self.adMessagesContext, tag: tag.flatMap { .tag($0) }, source: source, subject: subject, controllerInteraction: controllerInteraction, selectedMessages: self.selectedMessagesPromise.get(), rotated: historyNodeRotated, forcesCoreListBackend: ChatControllerNode.historyForcesCoreListBackend(chatPresentationInterfaceState.mode), isChatPreview: isChatPreview, bubblesOpensAtNewest: controller?.bubblesIsPlainPreview ?? false, messageTransitionNode: {
             return getMessageTransitionNode?()
         })
 
@@ -1998,7 +1999,14 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         var headerPanels: [HeaderPanelContainerComponent.Panel] = []
         var footerPanels: [HeaderPanelContainerComponent.Panel] = []
-        let hideTopPanels = self.controller?.hideTopPanels ?? false
+        // Bubbles: a held chat's preview is the conversation alone, as in Messages.
+        let bubblesIsPlainPreview = self.controller?.bubblesIsPlainPreview ?? false
+        if self.bubblesHidesNavigationBar != bubblesIsPlainPreview {
+            self.bubblesHidesNavigationBar = bubblesIsPlainPreview
+            self.navigationBar?.isHidden = bubblesIsPlainPreview
+            self.navigateButtons.isHidden = bubblesIsPlainPreview || self.restrictedNode != nil
+        }
+        let hideTopPanels = bubblesIsPlainPreview || (self.controller?.hideTopPanels ?? false)
         
         if !hideTopPanels, self.chatPresentationInterfaceState.search == nil, let headerTopicsPanel = headerTopicsPanelForChatPresentationInterfaceState(self.chatPresentationInterfaceState, context: self.context, controllerInteraction: self.controllerInteraction, interfaceInteraction: self.interfaceInteraction, force: false, sideListActive: chatSideListKindForChatPresentationInterfaceState(self.chatPresentationInterfaceState, context: self.context) != nil) {
             let panel = HeaderPanelContainerComponent.Panel(
@@ -2318,7 +2326,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         var immediatelyLayoutFloatingTopicsNodeAndAnimateAppearance = false
         var didChangeFloatingTopicsPanel = false
         
-        if let floatingTopicsPanelComponent = floatingTopicsPanelForChatPresentationInterfaceState(self.chatPresentationInterfaceState, context: self.context, controllerInteraction: self.controllerInteraction, interfaceInteraction: self.interfaceInteraction, force: false, sideListActive: chatSideListKindForChatPresentationInterfaceState(self.chatPresentationInterfaceState, context: self.context) != nil) {
+        if !bubblesIsPlainPreview, let floatingTopicsPanelComponent = floatingTopicsPanelForChatPresentationInterfaceState(self.chatPresentationInterfaceState, context: self.context, controllerInteraction: self.controllerInteraction, interfaceInteraction: self.interfaceInteraction, force: false, sideListActive: chatSideListKindForChatPresentationInterfaceState(self.chatPresentationInterfaceState, context: self.context) != nil) {
             if self.floatingTopicsPanel == nil {
                 self.floatingTopicsPanel = (ComponentView(), floatingTopicsPanelComponent)
                 immediatelyLayoutFloatingTopicsNodeAndAnimateAppearance = true
@@ -2403,7 +2411,9 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         case .overlay:
             insets.top = ChatOverlayNavigationBar.height
         default:
-            insets.top += navigationBarHeight
+            if !bubblesIsPlainPreview {
+                insets.top += navigationBarHeight
+            }
         }
         
         var inputPanelSize: CGSize?
@@ -5199,13 +5209,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                     }
                 }
             }
-            if let navigationBar = self.navigationBar, let result = navigationBar.view.hitTest(self.view.convert(point, to: navigationBar.view), with: nil) {
+            if let navigationBar = self.navigationBar, !navigationBar.isHidden, let result = navigationBar.view.hitTest(self.view.convert(point, to: navigationBar.view), with: nil) {
                 return result
             }
             if let result = self.historyNode.view.hitTest(self.view.convert(point, to: self.historyNode.view), with: event), let node = result.asyncdisplaykit_node, node is ChatMessageSelectionNode || node is GridMessageSelectionNode {
                 return result
             }
-            if let result = self.navigateButtons.hitTest(self.view.convert(point, to: self.navigateButtons.view), with: event) {
+            if !self.navigateButtons.isHidden, let result = self.navigateButtons.hitTest(self.view.convert(point, to: self.navigateButtons.view), with: event) {
                 return result
             }
             if self.bounds.contains(point) {
@@ -6820,7 +6830,14 @@ extension ChatControllerNode {
             isNew = true
         }
         let theme = self.chatPresentationInterfaceState.theme
-        view.update(fillColor: theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0x262628), dotColor: theme.chat.message.incoming.secondaryTextColor, activity: bubblesForcedTypingActivity ?? self.bubblesTypingActivity)
+        var bubbleColors = (fill: theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0x262628), dot: theme.chat.message.incoming.secondaryTextColor)
+        // Over a picture or a gradient: apart from the theme's black or white at least.
+        var bubbleBackground = theme.overallDarkAppearance ? UIColor(rgb: 0x000000) : UIColor(rgb: 0xffffff)
+        if case let .color(color) = self.chatPresentationInterfaceState.chatWallpaper {
+            bubbleBackground = UIColor(rgb: color)
+        }
+        bubbleColors = BubblesTypingBubbleView.distinctColors(fillColor: bubbleColors.fill, dotColor: bubbleColors.dot, background: bubbleBackground)
+        view.update(fillColor: bubbleColors.fill, dotColor: bubbleColors.dot, activity: bubblesForcedTypingActivity ?? self.bubblesTypingActivity)
         let size = CGSize(width: BubblesTypingBubbleView.width(for: bubblesForcedTypingActivity ?? self.bubblesTypingActivity) + 8.0, height: BubblesTypingBubbleView.size.height + 9.0)
         var typingPeers = self.bubblesTypingPeers
         if let count = bubblesForcedTypingPeerCount {

@@ -12,6 +12,8 @@ import PhotoResources
 import ChatInterfaceState
 import ChatPresentationInterfaceState
 import TelegramUIPreferences
+import TextFormat
+import ChatMessageItemCommon
 
 /// Bubbles: the Messages reply thread screen — the chat blurred away, and over it only the thread: the message it
 /// started from and every reply to it (and to those replies), in order, with a Reply button under them.
@@ -25,14 +27,23 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
         let authorName: String?
         /// The message itself, for a photo or video preview.
         let message: Message?
+        /// The words of an earlier message this one answers.
+        let quote: Quote?
 
-        init(id: EngineMessage.Id, text: String, incoming: Bool, authorId: EnginePeer.Id? = nil, authorName: String? = nil, message: Message? = nil) {
+        struct Quote {
+            let messageId: EngineMessage.Id
+            let text: String
+            let offset: Int?
+        }
+
+        init(id: EngineMessage.Id, text: String, incoming: Bool, authorId: EnginePeer.Id? = nil, authorName: String? = nil, message: Message? = nil, quote: Quote? = nil) {
             self.id = id
             self.text = text
             self.incoming = incoming
             self.authorId = authorId
             self.authorName = authorName
             self.message = message
+            self.quote = quote
         }
     }
 
@@ -46,10 +57,73 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
         var mediaDimensions: CGSize?
         var hasText = false
         var showsName = false
+        /// The words others answered, their letters filled with the moving gradient.
+        var quotes: [Entry.Quote] = []
+        var quoteRanges: [NSRange] = []
+        var quoteNode: LinkHighlightingNode?
+        var quoteStyle: BubblesQuoteGradientStyle = .onDark
         let disposable = MetaDisposable()
 
         deinit {
             self.disposable.dispose()
+        }
+
+        func updateQuoteHighlight(style: BubblesQuoteGradientStyle? = nil) {
+            if let style {
+                self.quoteStyle = style
+            }
+            var rects: [CGRect] = []
+            if !self.quoteRanges.isEmpty, let text = self.label.attributedText, self.label.bounds.width > 0.0 {
+                // The label's own line breaks: the same text at the same width.
+                let storage = NSTextStorage(attributedString: text)
+                let layoutManager = NSLayoutManager()
+                let container = NSTextContainer(size: CGSize(width: self.label.bounds.width + 0.5, height: .greatestFiniteMagnitude))
+                container.lineFragmentPadding = 0.0
+                layoutManager.addTextContainer(container)
+                storage.addLayoutManager(layoutManager)
+                for range in self.quoteRanges.flatMap({ bubblesQuoteLetterRanges(string: text, range: $0) }) {
+                    let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                    layoutManager.enumerateLineFragments(forGlyphRange: glyphs, using: { _, _, _, lineGlyphs, _ in
+                        let line = NSIntersectionRange(lineGlyphs, glyphs)
+                        if line.length > 0 {
+                            rects.append(layoutManager.boundingRect(forGlyphRange: line, in: container))
+                        }
+                    })
+                }
+            }
+            guard !rects.isEmpty else {
+                self.quoteNode?.view.removeFromSuperview()
+                self.quoteNode = nil
+                return
+            }
+            let quoteNode: LinkHighlightingNode
+            if let current = self.quoteNode {
+                quoteNode = current
+                if current.rects == rects && style == nil {
+                    return
+                }
+            } else {
+                quoteNode = LinkHighlightingNode(color: .white)
+                quoteNode.useModernPathCalculation = true
+                quoteNode.isUserInteractionEnabled = false
+                self.quoteNode = quoteNode
+                self.bubble.addSubview(quoteNode.view)
+                quoteNode.view.alpha = 0.0
+                UIView.animate(withDuration: 0.35, delay: 0.25, options: [], animations: {
+                    quoteNode.view.alpha = 1.0
+                })
+            }
+            quoteNode.frame = self.label.frame
+            quoteNode.updateRects(rects)
+            // The letters' shapes: the same text, opaque.
+            let letters = UILabel(frame: self.label.bounds)
+            letters.numberOfLines = 0
+            if let text = self.label.attributedText {
+                let opaque = NSMutableAttributedString(attributedString: text)
+                opaque.addAttribute(.foregroundColor, value: UIColor.white, range: NSRange(location: 0, length: opaque.length))
+                letters.attributedText = opaque
+            }
+            bubblesApplyQuoteGradient(to: quoteNode, source: letters.layer, style: self.quoteStyle)
         }
     }
 
@@ -357,6 +431,7 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
                 let bubbleSize = CGSize(width: ceil(textSize.width) + 28.0, height: max(36.0, ceil(textSize.height) + 16.0))
                 view.bubble.frame = CGRect(x: 0.0, y: localY, width: bubbleSize.width, height: bubbleSize.height)
                 view.label.frame = view.bubble.bounds.insetBy(dx: 14.0, dy: 8.0)
+                view.updateQuoteHighlight()
                 localY += bubbleSize.height
                 width = max(width, bubbleSize.width)
             }
@@ -394,6 +469,48 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
+    /// Lights the words the reply `id` quotes in the message it answers; for a message that quotes none (its count of
+    /// replies was tapped), all the words quoted in the thread.
+    func setQuoteSource(_ id: EngineMessage.Id) {
+        let quotes: [Entry.Quote]
+        if let quote = self.entries.first(where: { $0.id == id })?.quote {
+            quotes = [quote]
+        } else if self.entries.first?.id == id {
+            quotes = self.entries.compactMap { $0.quote }
+        } else {
+            quotes = []
+        }
+        for (index, view) in self.bubbleViews.enumerated() where index < self.entries.count {
+            guard let view = view as? EntryView, view.hasText else {
+                continue
+            }
+            let text = view.label.attributedText?.string ?? ""
+            view.quotes = quotes.filter { $0.messageId == self.entries[index].id }
+            var ranges: [NSRange] = []
+            for quote in view.quotes where !quote.text.isEmpty {
+                if var range = findQuoteRange(string: text, quoteText: quote.text, offset: quote.offset) {
+                    // Quotes that share words are lit as one.
+                    for other in ranges where NSIntersectionRange(other, range).length > 0 {
+                        range = NSUnionRange(range, other)
+                    }
+                    ranges.removeAll(where: { NSIntersectionRange($0, range).length > 0 })
+                    ranges.append(range)
+                }
+            }
+            view.quoteRanges = ranges
+            view.updateQuoteHighlight()
+        }
+        self.setReplyTarget(self.replyTargetId)
+    }
+
+    /// The words lit in the message `id`, for the chat to light too when it goes there.
+    func litQuote(messageId: EngineMessage.Id) -> NavigateToMessageParams.Quote? {
+        guard let index = self.entries.firstIndex(where: { $0.id == messageId }), let view = self.bubbleViews[index] as? EntryView, let quote = view.quotes.first else {
+            return nil
+        }
+        return NavigateToMessageParams.Quote(string: quote.text, offset: quote.offset)
+    }
+
     func setReplyTarget(_ id: EngineMessage.Id?) {
         self.replyTargetId = id
         let blue = self.theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x058eff)
@@ -426,12 +543,17 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
                 fill = blue
                 textColor = blueText
             }
+            // The words around a lit quote step back.
+            let dimmedColor = textColor.withAlphaComponent(min(bubblesQuoteDimmedTextAlpha, textColor.alpha))
             if let text = view.label.attributedText, text.length > 0 {
                 let updated = NSMutableAttributedString(attributedString: text)
-                updated.addAttribute(.foregroundColor, value: textColor, range: NSRange(location: 0, length: updated.length))
+                updated.addAttribute(.foregroundColor, value: view.quoteRanges.isEmpty ? textColor : dimmedColor, range: NSRange(location: 0, length: updated.length))
                 UIView.transition(with: view.label, duration: 0.2, options: .transitionCrossDissolve, animations: {
                     view.label.attributedText = updated
                 })
+            }
+            if !view.quoteRanges.isEmpty {
+                view.updateQuoteHighlight(style: BubblesQuoteGradientStyle(textColor: textColor, isColoredBubble: fill == blue))
             }
             UIView.animate(withDuration: 0.2, animations: {
                 view.bubble.backgroundColor = fill
@@ -531,19 +653,22 @@ extension ChatControllerImpl {
                 $0.withUpdatedReplyMessageSubject(ChatInterfaceState.ReplyMessageSubject(messageId: message.id, quote: nil, innerSubject: nil))
             }).updatedReplyMessage(message).updatedSearch(nil) })
             self.bubblesShowReplyThreadIfNeeded(messageId: message.id)
+            self.chatDisplayNode.bubblesReplyThreadView?.setQuoteSource(messageId)
             return
         }
         let isRussian = self.presentationData.strings.baseLanguageCode.hasPrefix("ru") || self.presentationData.strings.baseLanguageCode.hasPrefix("uk")
         self.view.endEditing(true)
         let overlay = BubblesThreadOverlayView(entries: entries, theme: self.presentationData.theme, isRussian: isRussian, context: self.context)
+        overlay.setQuoteSource(messageId)
         let controller = BubblesThreadController(overlay: overlay)
         overlay.replyTapped = { [weak self, weak overlay] id in
             overlay?.dismiss()
             self?.interfaceInteraction?.setupReplyMessage(id, nil, { _, f in f() })
         }
         overlay.messageTapped = { [weak self, weak overlay] id in
+            let quote = overlay?.litQuote(messageId: id)
             overlay?.dismiss()
-            self?.controllerInteraction?.navigateToMessage(id, id, NavigateToMessageParams())
+            self?.controllerInteraction?.navigateToMessage(id, id, NavigateToMessageParams(quote: quote))
         }
         self.present(controller, in: .window(.root))
     }
@@ -575,8 +700,9 @@ extension ChatControllerImpl {
             guard let self else {
                 return
             }
+            let quote = self.chatDisplayNode.bubblesReplyThreadView?.litQuote(messageId: id)
             self.chatDisplayNode.bubblesDismissReplyThread(cancelReply: false)
-            self.controllerInteraction?.navigateToMessage(id, id, NavigateToMessageParams())
+            self.controllerInteraction?.navigateToMessage(id, id, NavigateToMessageParams(quote: quote))
         }
         overlay.backgroundDismissRequested = { [weak self] in
             self?.chatDisplayNode.bubblesDismissReplyThread(cancelReply: true)
@@ -636,9 +762,17 @@ extension ChatControllerImpl {
 
         let accountPeerId = self.context.account.peerId
         let isRussian = self.presentationData.strings.baseLanguageCode.hasPrefix("ru") || self.presentationData.strings.baseLanguageCode.hasPrefix("uk")
+        func quote(_ message: EngineMessage) -> BubblesThreadOverlayView.Entry.Quote? {
+            for attribute in message.attributes {
+                if let attribute = attribute as? ReplyMessageAttribute, attribute.isQuote, let quote = attribute.quote {
+                    return BubblesThreadOverlayView.Entry.Quote(messageId: attribute.messageId, text: quote.text, offset: quote.offset)
+                }
+            }
+            return nil
+        }
         let entries = thread.map { message in
             let author = message.author
-            return BubblesThreadOverlayView.Entry(id: message.id, text: bubblesThreadText(message: message, isRussian: isRussian), incoming: message.effectivelyIncoming(accountPeerId), authorId: author?.id, authorName: author.flatMap { $0.compactDisplayTitle }, message: message._asMessage())
+            return BubblesThreadOverlayView.Entry(id: message.id, text: bubblesThreadText(message: message, isRussian: isRussian), incoming: message.effectivelyIncoming(accountPeerId), authorId: author?.id, authorName: author.flatMap { $0.compactDisplayTitle }, message: message._asMessage(), quote: quote(message))
         }
         return entries
     }

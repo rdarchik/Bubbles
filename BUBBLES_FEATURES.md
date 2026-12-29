@@ -1,7 +1,7 @@
 # Bubbles — что сделано
 
 Неофициальный клиент Telegram на исходниках Telegram-iOS, в стиле iOS 26 «Сообщений» (Liquid Glass).
-Ветка `bubbles/redesign`. Обновлено 8 декабря 2026.
+Ветка `bubbles/redesign`. Обновлено 29 декабря 2026.
 
 ## Бренд
 - Название Bubbles, своя иконка (зелёная, пузырь с самолётиком; тёмный вариант).
@@ -10,6 +10,7 @@
 
 ## Список чатов
 - Большой заголовок слева, как в «Сообщениях»; под ним имя папки (с premium-эмодзи).
+- Кнопка «Изменить» — полным словом (в русском переводе Telegram «Изм.»).
 - Закреплённые чаты — сетка 3×N из больших аватарок с именами (один или два — по центру, как в «Сообщениях»); поверх — превью непрочитанного или «печатает…»; так и в папках, со своими закрепами; порядок меняется в «Изменить». Серой подложки у закреплённых нет.
 - Непрочитанное — синяя точка слева от аватарки вместо счётчика.
 - Строки: аватар 48, шеврон после даты; свайпы по строке как в «Сообщениях».
@@ -47,7 +48,10 @@
 - Дата в ленте тоже просто текст; плашка у неё появляется, только когда она висит сверху поверх сообщений при прокрутке.
 - В группах имя отправителя стоит над пузырём, как в «Сообщениях», своим цветом; пузырь не растягивается под длинное имя. Имя держится у пузыря и с реакцией: тапбек встаёт справа от имени, даже если имя длиннее пузыря. У фото и альбомов имя тоже сверху, верхние углы скруглены. На фото-обоях цвет имени и тень подстраиваются под место под ним: тёмное имя на тёмном бледнеет, на светлом светится. Выключается в Bubbles → «Имена над пузырями».
 - Тапбеки как в iMessage: без обводки, одна реакция — кружок, твоя — цветом твоих пузырей, чужая — серая. Чуть заходят на угол пузыря, отступ над сообщением меньше.
-- Хвостик пузыря нарисован как в iMessage: выходит из правого края и загибается кончиком вниз.
+- Хвостик пузыря по контуру «Сообщений» iOS 27: висит под нижним углом и не выходит за край пузыря; самый короткий пузырь — 42 pt.
+- Удержание чата в списке: в окошке только переписка с последнего сообщения, без шапки, закрепа и стрелки вниз, как в «Сообщениях».
+- У кнопки «назад» в чате нет счётчика непрочитанных.
+- При записи кружка клавиатура убирается, чтобы под кружком помещалась полоска зума.
 - «Снимок»: исходящие снова в пузырях (им нужны обои под ними), в личке над сообщениями подписано, кто написал (выключается «Показывать имена» прямо в «Снимке»).
 - «Снимок» есть в меню сообщения (долгий тап). Его нет в секретных чатах и там, где запрещено копирование; кнопка снимка в режиме выбора в секретных чатах тоже скрыта.
 - Ответ с тапбеком: цитата стоит над тапбеком во всю ширину, а не сжимается рядом с ним под ним.
@@ -62,6 +66,7 @@
 - Всплывающие плашки («Фото сохранено», «Скопировано», отмена удаления) — из стекла, во всём приложении. Стекло тёмное в обеих темах: текст на нём белый.
 
 ## Поле ввода
+- Подпись в пустом поле на выбор: «Сообщение» или «iMessage» (Настройки ▸ Bubbles ▸ Подпись в поле ввода). У комментариев, каналов и платных сообщений — своя.
 - «+» слева; меню вложений из стекла вырастает из кнопки (Камера, Галерея, Стикеры, Файл, Геопозиция, Контакт, Опрос, Ещё): иконки, сетка строк, прокрутка и анимация как в «Сообщениях».
 - Микрофон внутри поля, кнопка отправки — синяя стрелка.
 - Запись голосового: стеклянная плашка вместо поля; удержание — запись, нажатие — голос/видео; после блокировки — живая расшифровка Telegram по центру над плашкой.
@@ -125,3 +130,8 @@
 - Drawing in the "+" menu: a white page with the system drawing tools (PencilKit), undo and redo; the arrow sends the page as a photo, with the reply being written (`BubblesDrawing`).
 - Image Playground and Genmoji in the "+" menu, only with Apple Intelligence on (`BubblesImagePlayground`): a picture (iOS 18.1) opens in the send preview, a Genmoji (iOS 27) goes as a sticker.
 - "+" menu order: hold an item and drag it; saved for all chats (`BubblesAttachMenuOrder`).
+- Apps in the "+" menu: inline bots with pill icons at the bottom of the list (Images, GIF, YouTube, Wikipedia, Classical), dragged like the other items. Tapping one puts "@bot " into the field, and what was typed becomes the query. Left out in secret chats and where a group forbids inline bots. Settings ▸ Bubbles ▸ Apps in + Menu adds one by username, removes and reorders (`BubblesInlineApps`).
+- Unread pinned groups as in Messages: the last three people to write sit on the avatar's edge, the author of the shown message large, with the bubble coming out of them (`bubblesRecentIncomingAuthors`). The unread dot of a pin stands before its name. A Face ID locked pin shows no message.
+- The typing bubble in the chat list and on pins carries the same icons as in the chat (voice, round video, media, file, sticker), keeps its colour apart from the theme's background, and hides the folder's name under it.
+- The letters a reply quotes are filled with a moving run of black, grey and white, the rest of the text dimmed (`bubblesApplyQuoteGradient`): in the reply thread opened from that reply, for as long as it is open, and in the chat when it goes to them (2.8 s instead of 1.5). Still colours with Reduce Motion.
+- The menu over selected text (Copy, Quote, Search…) and the app's other small menus look as the system's of iOS 26 and 27: a glass capsule without an arrow; the chevron opens the actions into a list with icons (`ContextMenuNode`).

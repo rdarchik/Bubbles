@@ -11,6 +11,53 @@ import AccountContext
 import AvatarNode
 import TelegramUIPreferences
 
+/// Bubbles: what the typing bubble shows for `activities`, as in the chat itself: the first one that is not plain typing
+/// gives its icon. Nil for those that have no bubble (a game, an emoji tap).
+func bubblesTypingBubbleActivity(_ activities: [PeerInputActivity]) -> BubblesTypingBubbleView.Activity? {
+    var result: BubblesTypingBubbleView.Activity?
+    for item in activities {
+        let activity: BubblesTypingBubbleView.Activity
+        switch item {
+        case .typingText:
+            activity = .typing
+        case .choosingSticker:
+            activity = .sticker
+        case .recordingVoice:
+            activity = .voice
+        case .recordingInstantVideo, .uploadingInstantVideo:
+            activity = .instantVideo
+        case .uploadingPhoto, .uploadingVideo:
+            activity = .media
+        case .uploadingFile:
+            activity = .file
+        case .playingGame, .speakingInGroupCall, .interactingWithEmoji, .seeingEmojiInteraction:
+            continue
+        }
+        if result == nil || result == .typing {
+            result = activity
+        }
+    }
+    return result
+}
+
+/// Simulator checks: a debug build launched with BUBBLES_FAKE_TYPING=1 (or sticker, voice, video, media, file) shows every
+/// chat's last sender as doing that.
+let bubblesFakeInputActivity: PeerInputActivity? = {
+    #if DEBUG
+    switch ProcessInfo.processInfo.environment["BUBBLES_FAKE_TYPING"] {
+    case "1": return .typingText
+    case "sticker": return .choosingSticker
+    case "voice": return .recordingVoice
+    case "video": return .recordingInstantVideo
+    case "media": return .uploadingPhoto(progress: 0)
+    case "file": return .uploadingFile(progress: 0)
+    default: return nil
+    }
+    #else
+    return nil
+    #endif
+}()
+
 final class ChatListInputActivitiesNode: ASDisplayNode {
     private let activityNode: ChatTitleActivityNode
     
@@ -18,7 +65,7 @@ final class ChatListInputActivitiesNode: ASDisplayNode {
     private(set) var displayedText: String?
     
     /// Bubbles: someone types — the row shows the chat's typing bubble, as Messages does, in place of the words; in a
-    /// group with the typing member's small avatar before it. Other activities (recording, uploading) keep their words.
+    /// group with the typing member's small avatar before it. Recording or sending something adds its icon to the bubble.
     var bubblesContext: AccountContext?
     private var bubblesTypingView: BubblesTypingBubbleView?
     private var bubblesAvatarNode: AvatarNode?
@@ -33,7 +80,7 @@ final class ChatListInputActivitiesNode: ASDisplayNode {
         self.addSubnode(self.activityNode)
     }
 
-    private func bubblesUpdateTyping(typingPeer: EnginePeer??, theme: PresentationTheme) {
+    private func bubblesUpdateTyping(typingPeer: EnginePeer??, activity: BubblesTypingBubbleView.Activity, theme: PresentationTheme) {
         guard let typingPeer else {
             self.activityNode.isHidden = false
             self.bubblesTypingView?.removeFromSuperview()
@@ -72,9 +119,10 @@ final class ChatListInputActivitiesNode: ASDisplayNode {
             self.view.addSubview(view)
             view.startAnimating()
         }
-        view.update(fillColor: theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0xe9e9eb), dotColor: theme.chat.message.incoming.secondaryTextColor)
+        let colors = BubblesTypingBubbleView.distinctColors(fillColor: theme.chat.message.incoming.bubble.withoutWallpaper.fill.first ?? UIColor(rgb: 0xe9e9eb), dotColor: theme.chat.message.incoming.secondaryTextColor, background: theme.chatList.backgroundColor)
+        view.update(fillColor: colors.fill, dotColor: colors.dot, activity: activity)
         // The bubble's view keeps its tail on the left, in an 8pt margin: the tail sits against the avatar, or the text's edge.
-        view.bounds = CGRect(origin: CGPoint(), size: CGSize(width: BubblesTypingBubbleView.size.width + 8.0, height: BubblesTypingBubbleView.size.height + 9.0))
+        view.bounds = CGRect(origin: CGPoint(), size: CGSize(width: BubblesTypingBubbleView.width(for: activity) + 8.0, height: BubblesTypingBubbleView.size.height + 9.0))
         view.center = CGPoint(x: x - 2.0, y: 2.0)
     }
 
@@ -219,15 +267,16 @@ final class ChatListInputActivitiesNode: ASDisplayNode {
                 }
             }
             
-            // Bubbles: only text typing becomes the bubble; `.some(nil)` is a private chat's (no avatar).
+            // Bubbles: `.some(nil)` is a private chat's (no avatar).
             var bubblesTypingPeer: EnginePeer?? = nil
-            if !activities.isEmpty, activities.allSatisfy({ if case .typingText = $0.1 { return true } else { return false } }) {
+            let bubblesActivity = bubblesTypingBubbleActivity(activities.map { $0.1 })
+            if bubblesActivity != nil {
                 bubblesTypingPeer = activities[0].0.id == peerId ? .some(nil) : .some(activities[0].0)
             }
             let theme = presentationData.theme
             return (boundingSize, {
                 if let strongSelf = self {
-                    strongSelf.bubblesUpdateTyping(typingPeer: bubblesTypingPeer, theme: theme)
+                    strongSelf.bubblesUpdateTyping(typingPeer: bubblesTypingPeer, activity: bubblesActivity ?? .typing, theme: theme)
                     switch state {
                     case .none:
                         strongSelf.displayedText = nil

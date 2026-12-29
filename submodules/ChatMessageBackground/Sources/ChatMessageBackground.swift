@@ -58,6 +58,25 @@ public enum ChatMessageBackgroundType: Equatable {
     }
 }
 
+extension ChatMessageBackgroundType {
+    /// Bubbles: the tail of Messages hangs under the bubble (`bubblesTailDrop`), so what is drawn in the bubble's shape goes
+    /// that much below its frame.
+    public var bubblesHasTail: Bool {
+        switch self {
+        case .incoming(.None), .incoming(.Bottom), .outgoing(.None), .outgoing(.Bottom):
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+/// Bubbles: where a bubble image goes for a bubble of `size`: `inset` past the bubble all round (the images' own margin) and
+/// the tail's room under it, which every bubble image has.
+private func bubblesImageFrame(size: CGSize, inset: CGFloat) -> CGRect {
+    return CGRect(x: -inset, y: -inset, width: size.width + inset * 2.0, height: size.height + inset * 2.0 + bubblesTailDrop)
+}
+
 public class ChatMessageBackground: ASDisplayNode {
     public weak var backdropNode: ChatMessageBubbleBackdrop?
         
@@ -115,23 +134,23 @@ public class ChatMessageBackground: ASDisplayNode {
     }
     
     public func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
-        let imageFrame = CGRect(origin: CGPoint(), size: size).insetBy(dx: -1.0, dy: -1.0)
+        let imageFrame = bubblesImageFrame(size: size, inset: 1.0)
         self.imageFrame = imageFrame
         if let imageView = self.imageView {
             transition.updateFrame(view: imageView, frame: imageFrame)
         }
-        transition.updateFrame(node: self.outlineImageNode, frame: CGRect(origin: CGPoint(), size: size).insetBy(dx: -1.0, dy: -1.0))
+        transition.updateFrame(node: self.outlineImageNode, frame: imageFrame)
         self.updateTearMask(size: size, animation: .None)
     }
 
     public func updateLayout(size: CGSize, transition: ListViewItemUpdateAnimation) {
-        let imageFrame = CGRect(origin: CGPoint(), size: size).insetBy(dx: -1.0, dy: -1.0)
+        let imageFrame = bubblesImageFrame(size: size, inset: 1.0)
         self.imageFrame = imageFrame
         if let imageView = self.imageView {
             transition.animator.updateFrame(layer: imageView.layer, frame: imageFrame, completion: nil)
         }
 
-        transition.animator.updateFrame(layer: self.outlineImageNode.layer, frame: CGRect(origin: CGPoint(), size: size).insetBy(dx: -1.0, dy: -1.0), completion: nil)
+        transition.animator.updateFrame(layer: self.outlineImageNode.layer, frame: imageFrame, completion: nil)
         self.updateTearMask(size: size, animation: transition)
     }
 
@@ -175,7 +194,7 @@ public class ChatMessageBackground: ASDisplayNode {
 
         // The image view and the outline node are both inset by -1, and a mask layer clips to its
         // own bounds, so the mask has to cover more than `bounds`.
-        let maskFrame = CGRect(origin: CGPoint(), size: size).insetBy(dx: -bubbleTearMaskInset, dy: -bubbleTearMaskInset)
+        let maskFrame = bubblesImageFrame(size: size, inset: bubbleTearMaskInset)
         tearMaskView.frame = maskFrame
         tearMaskView.update(
             bands: self.tearBands.map { $0.offsetBy(dx: -maskFrame.minX, dy: -maskFrame.minY) },
@@ -499,11 +518,11 @@ public final class ChatMessageShadowNode: ASDisplayNode {
     }
     
     public func updateLayout(backgroundFrame: CGRect, animator: ControlledTransitionAnimator) {
-        animator.updateFrame(layer: self.contentNode.layer, frame: CGRect(origin: CGPoint(x: backgroundFrame.minX - 10.0, y: backgroundFrame.minY - 10.0), size: CGSize(width: backgroundFrame.width + 20.0, height: backgroundFrame.height + 20.0)), completion: nil)
+        animator.updateFrame(layer: self.contentNode.layer, frame: bubblesImageFrame(size: backgroundFrame.size, inset: 10.0).offsetBy(dx: backgroundFrame.minX, dy: backgroundFrame.minY), completion: nil)
     }
     
     public func updateLayout(backgroundFrame: CGRect, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(layer: self.contentNode.layer, frame: CGRect(origin: CGPoint(x: backgroundFrame.minX - 10.0, y: backgroundFrame.minY - 10.0), size: CGSize(width: backgroundFrame.width + 20.0, height: backgroundFrame.height + 20.0)), completion: nil)
+        transition.updateFrame(layer: self.contentNode.layer, frame: bubblesImageFrame(size: backgroundFrame.size, inset: 10.0).offsetBy(dx: backgroundFrame.minX, dy: backgroundFrame.minY), completion: nil)
     }
 }
 
@@ -612,16 +631,23 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
         return self.backgroundContent != nil
     }
     
+    /// Bubbles: the content reaches down behind the tail. The mask cuts it to the bubble's shape, or the knocked-out image
+    /// over it does; with neither a tail nor a mask of its own the node clips it to its bounds, as before.
+    private func contentFrame(size: CGSize) -> CGRect {
+        let hasTail = self.currentType?.bubblesHasTail ?? false
+        return CGRect(origin: CGPoint(), size: CGSize(width: size.width, height: size.height + (hasTail ? bubblesTailDrop : 0.0)))
+    }
+    
     public override var frame: CGRect {
         didSet {
             if let maskView = self.maskView {
-                let maskFrame = self.bounds.insetBy(dx: -maskInset, dy: -maskInset)
+                let maskFrame = bubblesImageFrame(size: self.bounds.size, inset: maskInset)
                 if maskView.frame != maskFrame {
                     maskView.frame = maskFrame
                 }
             }
             if let backgroundContent = self.backgroundContent {
-                backgroundContent.frame = self.bounds
+                backgroundContent.frame = self.contentFrame(size: self.bounds.size)
             }
         }
     }
@@ -667,6 +693,7 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
             typeUpdated = self.currentType != type || self.theme != theme || self.currentMaskMode != maskMode || self.backgroundNode !== backgroundNode
 
             self.currentType = type
+            self.clipsToBounds = !type.bubblesHasTail
             self.theme = theme
             self.essentialGraphics = essentialGraphics
             self.backgroundNode = backgroundNode
@@ -680,7 +707,7 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
                         maskView = current
                     } else {
                         maskView = BubbleBackdropMaskView()
-                        maskView.frame = self.bounds.insetBy(dx: -maskInset, dy: -maskInset)
+                        maskView.frame = bubblesImageFrame(size: self.bounds.size, inset: maskInset)
                         self.maskView = maskView
                         self.view.mask = maskView
                     }
@@ -693,7 +720,7 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
             }
 
             if let backgroundContent = self.backgroundContent {
-                backgroundContent.frame = self.bounds
+                backgroundContent.frame = self.contentFrame(size: self.bounds.size)
             }
 
             if let maskView = self.maskView {
@@ -741,7 +768,7 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
             // wallpaper draws the bubble (a gradient fill's images are knocked out anyway); without mask mode (a plain
             // colour wallpaper) the knocked-out image frames it, as it frames the gradient.
             let backgroundContent = SolidBubbleBackgroundNode(color: solidFill)
-            backgroundContent.frame = self.bounds
+            backgroundContent.frame = self.contentFrame(size: self.bounds.size)
             self.backgroundContent = backgroundContent
             self.insertSubnode(backgroundContent, at: 0)
             return
@@ -752,13 +779,13 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
             break
         case .incoming:
             if let backgroundContent = backgroundNode?.makeBubbleBackground(for: .incoming) {
-                backgroundContent.frame = self.bounds
+                backgroundContent.frame = self.contentFrame(size: self.bounds.size)
                 self.backgroundContent = backgroundContent
                 self.insertSubnode(backgroundContent, at: 0)
             }
         case .outgoing:
             if let backgroundContent = backgroundNode?.makeBubbleBackground(for: .outgoing) {
-                backgroundContent.frame = self.bounds
+                backgroundContent.frame = self.contentFrame(size: self.bounds.size)
                 self.backgroundContent = backgroundContent
                 self.insertSubnode(backgroundContent, at: 0)
             }
@@ -768,10 +795,10 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
     
     public func updateFrame(_ value: CGRect, animator: ControlledTransitionAnimator, completion: @escaping () -> Void = {}) {
         if let maskView = self.maskView {
-            maskView.updateFrame(CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: value.size.width, height: value.size.height)).insetBy(dx: -maskInset, dy: -maskInset), animator: animator)
+            maskView.updateFrame(bubblesImageFrame(size: value.size, inset: maskInset), animator: animator)
         }
         if let backgroundContent = self.backgroundContent {
-            animator.updateFrame(layer: backgroundContent.layer, frame: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: value.size.width, height: value.size.height)), completion: nil)
+            animator.updateFrame(layer: backgroundContent.layer, frame: self.contentFrame(size: value.size), completion: nil)
         }
         animator.updateFrame(layer: self.layer, frame: value, completion: { _ in
             completion()
@@ -780,10 +807,10 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
     
     public func updateFrame(_ value: CGRect, transition: ContainedViewLayoutTransition, completion: @escaping () -> Void = {}) {
         if let maskView = self.maskView {
-            maskView.updateFrame(CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: value.size.width, height: value.size.height)).insetBy(dx: -maskInset, dy: -maskInset), transition: transition)
+            maskView.updateFrame(bubblesImageFrame(size: value.size, inset: maskInset), transition: transition)
         }
         if let backgroundContent = self.backgroundContent {
-            transition.updateFrame(layer: backgroundContent.layer, frame: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: value.size.width, height: value.size.height)))
+            transition.updateFrame(layer: backgroundContent.layer, frame: self.contentFrame(size: value.size))
         }
         transition.updateFrame(node: self, frame: value, completion: { _ in
             completion()
@@ -792,10 +819,10 @@ public final class ChatMessageBubbleBackdrop: ASDisplayNode {
 
     public func updateFrame(_ value: CGRect, transition: CombinedTransition, completion: @escaping () -> Void = {}) {
         if let maskView = self.maskView {
-            maskView.updateFrame(CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: value.size.width, height: value.size.height)).insetBy(dx: -maskInset, dy: -maskInset), transition: transition)
+            maskView.updateFrame(bubblesImageFrame(size: value.size, inset: maskInset), transition: transition)
         }
         if let backgroundContent = self.backgroundContent {
-            transition.updateFrame(layer: backgroundContent.layer, frame: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: value.size.width, height: value.size.height)))
+            transition.updateFrame(layer: backgroundContent.layer, frame: self.contentFrame(size: value.size))
         }
         transition.updateFrame(layer: self.layer, frame: value, completion: { _ in
             completion()

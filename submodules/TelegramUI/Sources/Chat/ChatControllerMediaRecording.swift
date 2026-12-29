@@ -149,6 +149,8 @@ extension ChatControllerImpl {
     
     func requestVideoRecorder() {
         if self.videoRecorderValue == nil {
+            // Bubbles: the keyboard leaves no room under the circle for the zoom slider, so it goes before the camera comes.
+            self.chatDisplayNode.dismissInput()
             if let currentInputPanelFrame = self.chatDisplayNode.currentInputPanelFrame() {
                 if self.recorderFeedback == nil {
                     self.recorderFeedback = HapticFeedback()

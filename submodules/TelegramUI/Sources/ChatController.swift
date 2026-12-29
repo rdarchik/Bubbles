@@ -497,6 +497,14 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var forcedNavigationBarTheme: PresentationTheme?
     var forcedWallpaper: TelegramWallpaper?
     var hideTopPanels: Bool = false
+    private var bubblesPlainPreview = false
+    /// Bubbles: the preview of a chat held in the list, until it is opened (`ChatControllerParams.bubblesPlainPreview`).
+    var bubblesIsPlainPreview: Bool {
+        if case .standard(.previewing) = self.mode {
+            return self.bubblesPlainPreview
+        }
+        return false
+    }
     /// Shown in the bubble-free mode even with Bubble Mode on (`chatForcesBubbleFreeMode`).
     let forcesBubbleFreeMode: Bool
     
@@ -739,7 +747,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         chatListFilter: Int32? = nil,
         chatNavigationStack: [ChatNavigationStackItem] = [],
         customChatNavigationStack: [EnginePeer.Id]? = nil,
-        showsUnreadChatsBackBadge: Bool = true,
+        showsUnreadChatsBackBadge: Bool = false,
         initialTextInputState: ChatTextInputState? = nil,
         params: ChatControllerParams? = nil
     ) {
@@ -768,6 +776,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.forcedNavigationBarTheme = params?.forcedNavigationBarTheme
         self.forcedWallpaper = params?.forcedWallpaper
         self.hideTopPanels = params?.hideTopPanels ?? false
+        self.bubblesPlainPreview = params?.bubblesPlainPreview ?? false
         self.forcesBubbleFreeMode = chatForcesBubbleFreeMode(peerId: chatLocation.peerId)
 
         var useSharedAnimationPhase = false

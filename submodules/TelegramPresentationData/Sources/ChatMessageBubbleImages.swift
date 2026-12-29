@@ -47,6 +47,47 @@ private func bubblesMessagesTailPath(diameter d: CGFloat, topLeftRadius: CGFloat
     return path
 }
 
+/// Bubbles: how far the tail of the chat's bubbles hangs below the bubble, as in Messages. The bubble images of the chat
+/// (`PrincipalThemeEssentialGraphics`) keep this much room under the body, with a tail or without one, and the nodes that
+/// draw them (`ChatMessageBackground`) are that much taller than the bubble.
+public let bubblesTailDrop: CGFloat = 7.0
+
+/// The body of an image with that room is this wide: the left corner, a column to stretch and the tail's foot side by side.
+/// A narrower bubble would squeeze them.
+public let bubblesTailedBodyMinWidth: CGFloat = 42.0
+
+/// Bubbles: a bubble with the tail of Messages (iOS 26 and later), traced from its screenshot at 3x: the bottom right corner
+/// runs 52 degrees round, turns into a neck inside the bubble's right edge, and the tail comes out of the bottom edge, 6.8 pt
+/// down to a round tip that leans back out. Top left origin, the body is `size`.
+func bubblesHangingTailPath(size: CGSize, topLeftRadius: CGFloat, topRightRadius: CGFloat, bottomLeftRadius: CGFloat, bottomRightRadius r: CGFloat) -> CGPath {
+    let w = size.width
+    let h = size.height
+    let angle: CGFloat = 52.0 * .pi / 180.0
+    // The offsets below are from the bottom right corner of a bubble with 20 pt corners; the tail keeps its place at the
+    // end of the arc, wherever a smaller corner ends it.
+    let shift = (20.0 - r) * (1.0 - cos(angle))
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        return CGPoint(x: w + shift + x, y: h + y)
+    }
+    let path = CGMutablePath()
+    path.move(to: CGPoint(x: 0.0, y: topLeftRadius))
+    path.addArc(tangent1End: CGPoint(x: 0.0, y: 0.0), tangent2End: CGPoint(x: topLeftRadius, y: 0.0), radius: topLeftRadius)
+    path.addLine(to: CGPoint(x: w - topRightRadius, y: 0.0))
+    path.addArc(tangent1End: CGPoint(x: w, y: 0.0), tangent2End: CGPoint(x: w, y: topRightRadius), radius: topRightRadius)
+    path.addLine(to: CGPoint(x: w, y: h - r))
+    path.addArc(center: CGPoint(x: w - r, y: h - r), radius: r, startAngle: 0.0, endAngle: angle, clockwise: false)
+    let arcEnd = path.currentPoint
+    path.addCurve(to: point(-10.65, 0.0), control1: CGPoint(x: arcEnd.x - 1.7, y: arcEnd.y + 1.33), control2: point(-10.65, -2.2))
+    path.addCurve(to: point(-8.55, 4.9), control1: point(-10.65, 2.2), control2: point(-9.6, 3.5))
+    path.addCurve(to: point(-10.0, 6.75), control1: point(-7.8, 5.9), control2: point(-8.4, 7.1))
+    path.addCurve(to: point(-18.7, 1.8), control1: point(-12.5, 6.05), control2: point(-16.0, 3.5))
+    path.addCurve(to: point(-22.0, 0.0), control1: point(-20.4, 0.65), control2: point(-20.8, 0.0))
+    path.addLine(to: CGPoint(x: bottomLeftRadius, y: h))
+    path.addArc(tangent1End: CGPoint(x: 0.0, y: h), tangent2End: CGPoint(x: 0.0, y: h - bottomLeftRadius), radius: bottomLeftRadius)
+    path.closeSubpath()
+    return path
+}
+
 func mediaBubbleCornerImage(incoming: Bool, radius: CGFloat, inset: CGFloat) -> UIImage {
     let imageSize = CGSize(width: radius + 7.0, height: 8.0)
     let fixedMainDiameter: CGFloat = 33.0
@@ -98,9 +139,9 @@ func mediaBubbleCornerImage(incoming: Bool, radius: CGFloat, inset: CGFloat) -> 
     return formContext.generateImage()!
 }
 
-public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloat, incoming: Bool, fillColor: UIColor, strokeColor: UIColor, neighbors: MessageBubbleImageNeighbors, theme: PresentationThemeChat, wallpaper: TelegramWallpaper, knockout knockoutValue: Bool, mask: Bool = false, extendedEdges: Bool = false, onlyOutline: Bool = false, onlyShadow: Bool = false, alwaysFillColor: Bool = false, tail: Bool = true) -> UIImage {
+public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloat, incoming: Bool, fillColor: UIColor, strokeColor: UIColor, neighbors: MessageBubbleImageNeighbors, theme: PresentationThemeChat, wallpaper: TelegramWallpaper, knockout knockoutValue: Bool, mask: Bool = false, extendedEdges: Bool = false, onlyOutline: Bool = false, onlyShadow: Bool = false, alwaysFillColor: Bool = false, tail: Bool = true, hangingTail: Bool = false) -> UIImage {
     let bubbleColors = incoming ? theme.message.incoming : theme.message.outgoing
-    return messageBubbleImage(maxCornerRadius: maxCornerRadius, minCornerRadius: minCornerRadius, incoming: incoming, fillColor: fillColor, strokeColor: strokeColor, neighbors: neighbors, shadow: bubbleColors.bubble.withWallpaper.shadow, wallpaper: wallpaper, knockout: knockoutValue, mask: mask, extendedEdges: extendedEdges, onlyOutline: onlyOutline, onlyShadow: onlyShadow, alwaysFillColor: alwaysFillColor, tail: tail)
+    return messageBubbleImage(maxCornerRadius: maxCornerRadius, minCornerRadius: minCornerRadius, incoming: incoming, fillColor: fillColor, strokeColor: strokeColor, neighbors: neighbors, shadow: bubbleColors.bubble.withWallpaper.shadow, wallpaper: wallpaper, knockout: knockoutValue, mask: mask, extendedEdges: extendedEdges, onlyOutline: onlyOutline, onlyShadow: onlyShadow, alwaysFillColor: alwaysFillColor, tail: tail, hangingTail: hangingTail)
 }
 
 public func messageBubbleArguments(maxCornerRadius: CGFloat, minCornerRadius: CGFloat, incoming: Bool, neighbors: MessageBubbleImageNeighbors) -> (topLeftRadius: CGFloat, topRightRadius: CGFloat, bottomLeftRadius: CGFloat, bottomRightRadius: CGFloat, drawTail: Bool) {
@@ -162,7 +203,7 @@ public func messageBubbleArguments(maxCornerRadius: CGFloat, minCornerRadius: CG
     return (topLeftRadius, topRightRadius, bottomLeftRadius, bottomRightRadius, drawTail)
 }
 
-public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloat, incoming: Bool, fillColor: UIColor, strokeColor: UIColor, neighbors: MessageBubbleImageNeighbors, shadow: PresentationThemeBubbleShadow?, wallpaper: TelegramWallpaper, knockout knockoutValue: Bool, mask: Bool = false, extendedEdges: Bool = false, onlyOutline: Bool = false, onlyShadow: Bool = false, alwaysFillColor: Bool = false, tail: Bool = true) -> UIImage {
+public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloat, incoming: Bool, fillColor: UIColor, strokeColor: UIColor, neighbors: MessageBubbleImageNeighbors, shadow: PresentationThemeBubbleShadow?, wallpaper: TelegramWallpaper, knockout knockoutValue: Bool, mask: Bool = false, extendedEdges: Bool = false, onlyOutline: Bool = false, onlyShadow: Bool = false, alwaysFillColor: Bool = false, tail: Bool = true, hangingTail: Bool = false) -> UIImage {
     // Bubbles: two corners have to fit into the image, or their arcs cross and meet the straight edges with a kink.
     // The image grows up to the height of a one-line bubble (`ChatMessageItemBubbleLayoutConstants.minimumSize`), which
     // then ends in a half circle; a larger radius is drawn as that half circle. Only the radius of the taller bubbles
@@ -222,18 +263,40 @@ public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloa
         drawTail = false
     }
     
-    let innerSize = CGSize(width: fixedMainDiameter + 6.0, height: fixedMainDiameter)
+    // Bubbles: with `hangingTail` the image keeps `bubblesTailDrop` under the body for the tail of Messages, whether this
+    // one has a tail or not, so that all of a bubble's images are laid out alike.
+    let hasTailRoom: Bool
+    switch neighbors {
+    case .none, .bottom:
+        hasTailRoom = true
+    default:
+        hasTailRoom = false
+    }
+    let bodySize = CGSize(width: hangingTail ? bubblesTailedBodyMinWidth : fixedMainDiameter, height: fixedMainDiameter)
+    let tailDrop: CGFloat = hangingTail ? bubblesTailDrop : 0.0
+    let innerSize = CGSize(width: bodySize.width + 6.0, height: bodySize.height + tailDrop)
     let strokeInset: CGFloat = 1.0
     let sourceRawSize = CGSize(width: innerSize.width + strokeInset * 2.0, height: innerSize.height + strokeInset * 2.0)
     let additionalInset: CGFloat = onlyShadow ? 10.0 : 1.0
     let imageSize = CGSize(width: sourceRawSize.width + additionalInset * 2.0, height: sourceRawSize.height + additionalInset * 2.0)
-    let outgoingStretchPoint: (x: Int, y: Int) = (Int(additionalInset + strokeInset + round(fixedMainDiameter / 2.0)) - 1, Int(additionalInset + strokeInset + round(fixedMainDiameter / 2.0)))
-    let incomingStretchPoint: (x: Int, y: Int) = (Int(sourceRawSize.width) - outgoingStretchPoint.x + Int(additionalInset), outgoingStretchPoint.y)
+    // The column between the left corner and the tail's foot, or the body's middle.
+    let stretchColumn: CGFloat = hangingTail ? 20.0 : round(fixedMainDiameter / 2.0)
+    let outgoingStretchPoint: (x: Int, y: Int) = (Int(additionalInset + strokeInset + stretchColumn) - 1, Int(additionalInset + strokeInset + round(fixedMainDiameter / 2.0)))
+    let incomingStretchPoint: (x: Int, y: Int) = (hangingTail ? Int(imageSize.width) - 1 - outgoingStretchPoint.x : Int(sourceRawSize.width) - outgoingStretchPoint.x + Int(additionalInset), outgoingStretchPoint.y)
     
     let knockout = knockoutValue && !mask
     
     let rawSize = imageSize
+    // What a knocked-out image covers with the wallpaper's colour: not the empty room of a bubble without a tail, where the
+    // next bubble of the run already stands.
+    let coveredSize = CGSize(width: rawSize.width, height: hasTailRoom ? rawSize.height : rawSize.height - tailDrop)
     
+    let tailPath: CGPath
+    if hangingTail {
+        tailPath = bubblesHangingTailPath(size: bodySize, topLeftRadius: topLeftRadius, topRightRadius: topRightRadius, bottomLeftRadius: bottomLeftRadius, bottomRightRadius: bottomRightRadius)
+    } else {
+        tailPath = bubblesMessagesTailPath(diameter: fixedMainDiameter, topLeftRadius: topLeftRadius, topRightRadius: topRightRadius, bottomLeftRadius: bottomLeftRadius)
+    }
     
     let formContext = DrawingContext(size: imageSize)!
     formContext.withFlippedContext { context in
@@ -244,15 +307,15 @@ public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloa
         
         if drawTail {
             // Bubbles: the Messages tail, one outline with the bubble.
-            context.addPath(bubblesMessagesTailPath(diameter: fixedMainDiameter, topLeftRadius: topLeftRadius, topRightRadius: topRightRadius, bottomLeftRadius: bottomLeftRadius))
+            context.addPath(tailPath)
             context.fillPath()
         } else {
             context.move(to: CGPoint(x: 0.0, y: topLeftRadius))
             context.addArc(tangent1End: CGPoint(x: 0.0, y: 0.0), tangent2End: CGPoint(x: topLeftRadius, y: 0.0), radius: topLeftRadius)
-            context.addLine(to: CGPoint(x: fixedMainDiameter - topRightRadius, y: 0.0))
-            context.addArc(tangent1End: CGPoint(x: fixedMainDiameter, y: 0.0), tangent2End: CGPoint(x: fixedMainDiameter, y: topRightRadius), radius: topRightRadius)
-            context.addLine(to: CGPoint(x: fixedMainDiameter, y: fixedMainDiameter - bottomRightRadius))
-            context.addArc(tangent1End: CGPoint(x: fixedMainDiameter, y: fixedMainDiameter), tangent2End: CGPoint(x: fixedMainDiameter - bottomRightRadius, y: fixedMainDiameter), radius: bottomRightRadius)
+            context.addLine(to: CGPoint(x: bodySize.width - topRightRadius, y: 0.0))
+            context.addArc(tangent1End: CGPoint(x: bodySize.width, y: 0.0), tangent2End: CGPoint(x: bodySize.width, y: topRightRadius), radius: topRightRadius)
+            context.addLine(to: CGPoint(x: bodySize.width, y: fixedMainDiameter - bottomRightRadius))
+            context.addArc(tangent1End: CGPoint(x: bodySize.width, y: fixedMainDiameter), tangent2End: CGPoint(x: bodySize.width - bottomRightRadius, y: fixedMainDiameter), radius: bottomRightRadius)
             context.addLine(to: CGPoint(x: bottomLeftRadius, y: fixedMainDiameter))
             context.addArc(tangent1End: CGPoint(x: 0.0, y: fixedMainDiameter), tangent2End: CGPoint(x: 0.0, y: fixedMainDiameter - bottomLeftRadius), radius: bottomLeftRadius)
             context.addLine(to: CGPoint(x: 0.0, y: topLeftRadius))
@@ -287,15 +350,15 @@ public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloa
         context.setLineWidth(borderWidth)
         
         if drawTail {
-            context.addPath(bubblesMessagesTailPath(diameter: fixedMainDiameter, topLeftRadius: topLeftRadius, topRightRadius: topRightRadius, bottomLeftRadius: bottomLeftRadius))
+            context.addPath(tailPath)
             context.strokePath()
         } else {
             context.move(to: CGPoint(x: -borderOffset, y: topLeftRadius + borderOffset))
             context.addArc(tangent1End: CGPoint(x: -borderOffset, y: -borderOffset), tangent2End: CGPoint(x: topLeftRadius + borderOffset, y: -borderOffset), radius: topLeftRadius + borderOffset * 2.0)
-            context.addLine(to: CGPoint(x: fixedMainDiameter - topRightRadius - borderOffset, y: -borderOffset))
-            context.addArc(tangent1End: CGPoint(x: fixedMainDiameter + borderOffset, y: -borderOffset), tangent2End: CGPoint(x: fixedMainDiameter + borderOffset, y: topRightRadius + borderOffset), radius: topRightRadius + borderOffset * 2.0)
-            context.addLine(to: CGPoint(x: fixedMainDiameter + borderOffset, y: fixedMainDiameter - bottomRightRadius - borderOffset))
-            context.addArc(tangent1End: CGPoint(x: fixedMainDiameter + borderOffset, y: fixedMainDiameter + borderOffset), tangent2End: CGPoint(x: fixedMainDiameter - bottomRightRadius - borderOffset, y: fixedMainDiameter + borderOffset), radius: bottomRightRadius + borderOffset * 2.0)
+            context.addLine(to: CGPoint(x: bodySize.width - topRightRadius - borderOffset, y: -borderOffset))
+            context.addArc(tangent1End: CGPoint(x: bodySize.width + borderOffset, y: -borderOffset), tangent2End: CGPoint(x: bodySize.width + borderOffset, y: topRightRadius + borderOffset), radius: topRightRadius + borderOffset * 2.0)
+            context.addLine(to: CGPoint(x: bodySize.width + borderOffset, y: fixedMainDiameter - bottomRightRadius - borderOffset))
+            context.addArc(tangent1End: CGPoint(x: bodySize.width + borderOffset, y: fixedMainDiameter + borderOffset), tangent2End: CGPoint(x: bodySize.width - bottomRightRadius - borderOffset, y: fixedMainDiameter + borderOffset), radius: bottomRightRadius + borderOffset * 2.0)
             context.addLine(to: CGPoint(x: bottomLeftRadius + borderOffset, y: fixedMainDiameter + borderOffset))
             context.addArc(tangent1End: CGPoint(x: -borderOffset, y: fixedMainDiameter + borderOffset), tangent2End: CGPoint(x: -borderOffset, y: fixedMainDiameter - bottomLeftRadius - borderOffset), radius: bottomLeftRadius + borderOffset * 2.0)
             context.closePath()
@@ -333,7 +396,8 @@ public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloa
                 drawWithClearColor = !mask
                 if case let .color(color) = wallpaper {
                     context.setFillColor(UIColor(rgb: UInt32(color)).cgColor)
-                    context.fill(CGRect(origin: CGPoint(), size: rawSize))
+                    context.clear(CGRect(origin: CGPoint(), size: rawSize))
+                    context.fill(CGRect(origin: CGPoint(), size: coveredSize))
                 } else {
                     context.clear(CGRect(origin: CGPoint(), size: rawSize))
                 }

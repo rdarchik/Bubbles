@@ -734,7 +734,7 @@ final class ChatListV2HeaderModel {
                         )
                     } else {
                         self.leftButton = NavigationBarComponent.Button(id: "edit",
-                            content: .text(title: presentationData.strings.Common_Edit, isBold: false),
+                            content: .text(title: bubblesEditTitle(presentationData.strings), isBold: false),
                             action: { [weak self] _ in
                                 self?.screen?.editPressed()
                             }
@@ -910,4 +910,14 @@ final class ChatListV2HeaderModel {
             UIAccessibility.post(notification: .announcement, argument: status)
         })
     }
+}
+
+/// Bubbles: the whole word on the Edit button; Telegram's Russian and Ukrainian translations shorten it ("Изм.").
+private func bubblesEditTitle(_ strings: PresentationStrings) -> String {
+    if strings.baseLanguageCode.hasPrefix("ru") {
+        return "Изменить"
+    } else if strings.baseLanguageCode.hasPrefix("uk") {
+        return "Змінити"
+    }
+    return strings.Common_Edit
 }

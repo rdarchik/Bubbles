@@ -1475,8 +1475,9 @@ final class ContextControllerExtractedPresentationNode: ASDisplayNode, ContextCo
                         case .extracted:
                             actionsFrame.origin.x = contentParentGlobalFrame.minX + contentRect.maxX - actionsSideInset - actionsSize.width - 1.0
                         case .controller:
-                            //TODO:
-                            actionsFrame.origin.x = contentParentGlobalFrame.minX + contentRect.maxX - actionsSideInset - actionsSize.width - 1.0
+                            // Bubbles: under the preview's left edge, as in Messages.
+                            actionsFrame.origin.x = contentParentGlobalFrame.minX + contentRect.minX
+                            actionsMinX = min(actionsEdgeInset, actionsFrame.origin.x)
                         }
                     }
                 }

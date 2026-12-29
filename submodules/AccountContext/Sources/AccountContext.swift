@@ -695,7 +695,7 @@ public final class NavigateToChatControllerParams {
         forceOpenChat: Bool = false,
         customChatNavigationStack: [EnginePeer.Id]? = nil,
         skipAgeVerification: Bool = false,
-        showsUnreadChatsBackBadge: Bool = true,
+        showsUnreadChatsBackBadge: Bool = false,
         feedRecommendationVisit: EngineFeedRecommendationVisit? = nil
     ) {
         self.navigationController = navigationController
@@ -1239,19 +1239,24 @@ public struct ChatControllerParams {
     public let hideTopPanels: Bool
     /// An embedded chat's wallpaper, owned by its host (`ChatExternalWallpaper`).
     public let externalWallpaper: ChatExternalWallpaper?
+    /// Bubbles: a chat held in the list previews as in Messages: only the conversation, from its newest message, with no
+    /// header, pinned bar or scroll button. Only while the chat is in the previewing mode.
+    public let bubblesPlainPreview: Bool
 
     public init(
         forcedTheme: PresentationTheme? = nil,
         forcedNavigationBarTheme: PresentationTheme? = nil,
         forcedWallpaper: TelegramWallpaper? = nil,
         hideTopPanels: Bool = false,
-        externalWallpaper: ChatExternalWallpaper? = nil
+        externalWallpaper: ChatExternalWallpaper? = nil,
+        bubblesPlainPreview: Bool = false
     ) {
         self.forcedTheme = forcedTheme
         self.forcedNavigationBarTheme = forcedNavigationBarTheme
         self.forcedWallpaper = forcedWallpaper
         self.hideTopPanels = hideTopPanels
         self.externalWallpaper = externalWallpaper
+        self.bubblesPlainPreview = bubblesPlainPreview
     }
 }
 

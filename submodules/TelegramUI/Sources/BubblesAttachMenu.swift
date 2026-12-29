@@ -6,17 +6,47 @@ import TelegramPresentationData
 import ChatPresentationInterfaceState
 import AttachmentUI
 import TelegramUIPreferences
+import SwiftSignalKit
+import AccountContext
+import ChatInterfaceState
 
 /// Bubbles: the "+" menu as Messages has it: a glass panel with a column of round icons and their names rises from
 /// the button over the chat. Each item opens what Telegram's attachment sheet has for it; "More" opens the whole sheet.
 final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
+    /// The menu's own items are round, the apps are pills.
+    enum Icon {
+        case builtin(BubblesAttachMenuIcon)
+        case app(BubblesInlineApp, photo: Signal<UIImage?, NoError>)
+
+        /// The item's name in the saved order.
+        var id: String {
+            switch self {
+            case let .builtin(kind):
+                return kind.rawValue
+            case let .app(app, _):
+                return app.menuId
+            }
+        }
+    }
+
     struct Item {
-        let kind: BubblesAttachMenuIcon
+        let icon: Icon
         let title: String
         /// Items that move the composer (the sticker panel lifts it) fade out in place instead of shrinking back
         /// into the "+" button, which would chase a button that is still on its way up.
-        var collapsesIntoButton: Bool = true
+        let collapsesIntoButton: Bool
         let action: () -> Void
+
+        init(icon: Icon, title: String, collapsesIntoButton: Bool = true, action: @escaping () -> Void) {
+            self.icon = icon
+            self.title = title
+            self.collapsesIntoButton = collapsesIntoButton
+            self.action = action
+        }
+
+        init(kind: BubblesAttachMenuIcon, title: String, collapsesIntoButton: Bool = true, action: @escaping () -> Void) {
+            self.init(icon: .builtin(kind), title: title, collapsesIntoButton: collapsesIntoButton, action: action)
+        }
     }
 
     private let panelView: UIVisualEffectView
@@ -313,7 +343,7 @@ final class BubblesAttachMenuView: UIView, UIGestureRecognizerDelegate {
                 other.alpha = 1.0
             }
         })
-        BubblesAttachMenuOrder.save(visible: self.rows.map(\.kind))
+        BubblesAttachMenuOrder.save(visible: self.rows.map(\.id))
     }
 
     /// The "+" button's frame in this view's space, as the chat's layout has it now.
@@ -449,35 +479,48 @@ private func bubblesAttachMenuBlurred(_ image: UIImage) -> UIImage {
 
 /// The order the user dragged the items into.
 enum BubblesAttachMenuOrder {
-    /// Every item, in the saved order. One the saved order does not know (added in an update) stands after its default
-    /// neighbour.
-    private static var all: [BubblesAttachMenuIcon] {
-        var result = BubblesTabSettings.attachMenuOrder.compactMap(BubblesAttachMenuIcon.init(rawValue:))
-        let defaults = BubblesAttachMenuIcon.allCases
-        for (index, kind) in defaults.enumerated() where !result.contains(kind) {
+    /// Every item, in the saved order. One of the menu's own that the saved order does not know (added in an update)
+    /// stands after its default neighbour; an app it does not know stands at the very bottom.
+    private static var all: [String] {
+        let defaults = BubblesAttachMenuIcon.allCases.map(\.rawValue)
+        let apps = BubblesInlineApps.list.map(\.menuId)
+        let known = Set(defaults + apps)
+        var result = BubblesTabSettings.attachMenuOrder.filter { known.contains($0) }
+        for (index, id) in defaults.enumerated() where !result.contains(id) {
             if index > 0, let previous = result.firstIndex(of: defaults[index - 1]) {
-                result.insert(kind, at: previous + 1)
+                result.insert(id, at: previous + 1)
             } else {
-                result.insert(kind, at: 0)
+                result.insert(id, at: 0)
             }
+        }
+        for id in apps where !result.contains(id) {
+            result.append(id)
         }
         return result
     }
 
     static func sorted(_ items: [BubblesAttachMenuView.Item]) -> [BubblesAttachMenuView.Item] {
-        return self.all.compactMap { kind in items.first(where: { $0.kind == kind }) }
+        return self.all.compactMap { id in items.first(where: { $0.icon.id == id }) }
     }
 
     /// The items this chat does not show keep their places; the shown ones share out the rest in their new order.
-    static func save(visible: [BubblesAttachMenuIcon]) {
+    static func save(visible: [String]) {
         var remaining = visible[...]
         let order = self.all.map { visible.contains($0) ? (remaining.popFirst() ?? $0) : $0 }
-        BubblesTabSettings.attachMenuOrder = order.map(\.rawValue)
+        BubblesTabSettings.attachMenuOrder = order
+        // Settings lists the apps in the menu's order.
+        let apps = BubblesInlineApps.list
+        let sortedApps = order.compactMap { id in apps.first(where: { $0.menuId == id }) }
+        if sortedApps != apps && sortedApps.count == apps.count {
+            BubblesInlineApps.list = sortedApps
+        }
     }
 }
 
 private final class BubblesAttachMenuRow: UIControl {
-    let kind: BubblesAttachMenuIcon
+    let id: String
+    private let iconSizeInRow: CGSize
+    private var photoDisposable: Disposable?
     private let iconBackground = UIView()
     private let iconView = UIImageView()
     private let titleLabel = UILabel()
@@ -486,7 +529,13 @@ private final class BubblesAttachMenuRow: UIControl {
     private let titleSpacing: CGFloat
 
     init(item: BubblesAttachMenuView.Item, iconSize: CGFloat, titleSpacing: CGFloat, titleFont: UIFont, textColor: UIColor, action: @escaping () -> Void) {
-        self.kind = item.kind
+        self.id = item.icon.id
+        switch item.icon {
+        case .builtin:
+            self.iconSizeInRow = CGSize(width: iconSize, height: iconSize)
+        case .app:
+            self.iconSizeInRow = BubblesAttachMenuAppIcon.size
+        }
         self.action = action
         self.iconSize = iconSize
         self.titleSpacing = titleSpacing
@@ -495,13 +544,25 @@ private final class BubblesAttachMenuRow: UIControl {
         self.iconBackground.isUserInteractionEnabled = false
         self.addSubview(self.iconBackground)
 
-        self.iconView.image = item.kind.image(size: iconSize)
+        switch item.icon {
+        case let .builtin(kind):
+            self.iconView.image = kind.image(size: iconSize)
+        case let .app(app, photo):
+            self.iconView.image = BubblesAttachMenuAppIcon.image(app: app)
+            self.photoDisposable = (photo
+            |> deliverOnMainQueue).start(next: { [weak self] image in
+                if let image {
+                    self?.iconView.image = image
+                }
+            })
+        }
         self.iconView.contentMode = .scaleAspectFit
         self.iconBackground.addSubview(self.iconView)
 
         self.titleLabel.text = item.title
         self.titleLabel.font = titleFont
         self.titleLabel.textColor = textColor
+        self.titleLabel.lineBreakMode = .byTruncatingTail
         self.addSubview(self.titleLabel)
 
         self.addTarget(self, action: #selector(self.pressed), for: .touchUpInside)
@@ -511,12 +572,17 @@ private final class BubblesAttachMenuRow: UIControl {
         fatalError("init(coder:) has not been implemented")
     }
 
+    deinit {
+        self.photoDisposable?.dispose()
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let iconFrame = CGRect(x: 0.0, y: floor((self.bounds.height - self.iconSize) * 0.5), width: self.iconSize, height: self.iconSize)
+        // A pill is wider than a round icon and shares its centre, so the titles stay in one column.
+        let iconFrame = CGRect(x: (self.iconSize - self.iconSizeInRow.width) * 0.5, y: floor((self.bounds.height - self.iconSizeInRow.height) * 0.5), width: self.iconSizeInRow.width, height: self.iconSizeInRow.height)
         self.iconBackground.frame = iconFrame
         self.iconView.frame = CGRect(origin: .zero, size: iconFrame.size)
-        let labelX = iconFrame.maxX + self.titleSpacing
+        let labelX = self.iconSize + self.titleSpacing
         self.titleLabel.frame = CGRect(x: labelX, y: 0.0, width: self.bounds.width - labelX, height: self.bounds.height)
     }
 
@@ -556,6 +622,35 @@ extension ChatControllerImpl {
             return (!group.hasBannedPermission(.banSendPhotos), !group.hasBannedPermission(.banSendStickers), !group.hasBannedPermission(.banSendPolls), !group.hasBannedPermission(.banSendText))
         }
         return (true, true, true, true)
+    }
+
+    /// Inline bots answer in this chat: not in secret chats, not where the group forbids them, not in an edited message.
+    private var bubblesTakesInlineApps: Bool {
+        let state = self.presentationInterfaceState
+        guard state.interfaceState.editMessage == nil, self.chatLocation.peerId != nil, let peer = state.renderedPeer?.peer, !(peer is TelegramSecretChat) else {
+            return false
+        }
+        return !hasBannedInlineContent(chatPresentationInterfaceState: state)
+    }
+
+    /// Puts "@bot " into the field and opens the keyboard: Telegram's own inline search does the rest. What was already
+    /// typed becomes the query; another app's name before it is replaced.
+    private func bubblesStartInlineApp(_ app: BubblesInlineApp) {
+        self.updateChatPresentationInterfaceState(animated: true, interactive: true, { state in
+            return state.updatedInterfaceState { interfaceState in
+                let query = NSMutableAttributedString(attributedString: interfaceState.effectiveInputState.inputText)
+                for other in BubblesInlineApps.list {
+                    let prefix = "@" + other.username + " "
+                    if query.string.lowercased().hasPrefix(prefix) {
+                        query.deleteCharacters(in: NSRange(location: 0, length: (prefix as NSString).length))
+                        break
+                    }
+                }
+                query.insert(NSAttributedString(string: "@" + app.username + " "), at: 0)
+                return interfaceState.withUpdatedEffectiveInputState(ChatTextInputState(inputText: query, selectionRange: query.length ..< query.length))
+            }.updatedInputMode { _ in .text }
+        })
+        self.chatDisplayNode.ensureInputViewFocused()
     }
 
     func bubblesPresentAttachMenu() {
@@ -628,6 +723,13 @@ extension ChatControllerImpl {
                 self?.presentAttachmentMenu(subject: .default)
             })
         )
+        if self.bubblesTakesInlineApps {
+            for app in BubblesInlineApps.list {
+                items.append(BubblesAttachMenuView.Item(icon: .app(app, photo: BubblesAttachMenuAppIcon.photo(app: app, context: self.context)), title: app.displayTitle(languageCode: lang), collapsesIntoButton: false, action: { [weak self] in
+                    self?.bubblesStartInlineApp(app)
+                }))
+            }
+        }
 
         let view = BubblesAttachMenuView(frame: self.view.bounds, isDark: presentationData.theme.overallDarkAppearance, items: BubblesAttachMenuOrder.sorted(items), anchor: anchor, anchorProvider: { [weak self] in
             return self?.chatDisplayNode.frameForAttachmentButton()

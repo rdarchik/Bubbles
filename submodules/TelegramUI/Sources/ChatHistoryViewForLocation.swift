@@ -49,7 +49,8 @@ func chatHistoryViewForLocation(
     appendMessagesFromTheSameGroup: Bool,
     additionalData: [AdditionalMessageHistoryViewData],
     orderStatistics: MessageHistoryViewOrderStatistics = [],
-    useRootInterfaceStateForThread: Bool = false
+    useRootInterfaceStateForThread: Bool = false,
+    bubblesFromNewest: Bool = false
 ) -> Signal<ChatHistoryViewUpdate, NoError> {
     let account = context.account
     if scheduled {
@@ -108,7 +109,10 @@ func chatHistoryViewForLocation(
                     preFixedReadState = .peer([:])
                 }
             
-                if requestAroundId {
+                if bubblesFromNewest && tag == nil {
+                    // Bubbles: a held chat's preview starts at the newest message, not at the unread or the saved position.
+                    signal = account.viewTracker.aroundMessageHistoryViewForLocation(context.chatLocationInput(for: chatLocation, contextHolder: chatLocationContextHolder), ignoreMessagesInTimestampRange: ignoreMessagesInTimestampRange, ignoreMessageIds: ignoreMessageIds, index: .upperBound, anchorIndex: .upperBound, count: count, trackHoles: trackHoles, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: preFixedReadState, tag: tag, appendMessagesFromTheSameGroup: appendMessagesFromTheSameGroup, orderStatistics: orderStatistics, additionalData: additionalData, useRootInterfaceStateForThread: useRootInterfaceStateForThread)
+                } else if requestAroundId {
                     signal = account.viewTracker.aroundMessageHistoryViewForLocation(context.chatLocationInput(for: chatLocation, contextHolder: chatLocationContextHolder), ignoreMessagesInTimestampRange: ignoreMessagesInTimestampRange, ignoreMessageIds: ignoreMessageIds, index: .upperBound, anchorIndex: .upperBound, count: count, trackHoles: trackHoles, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: preFixedReadState, tag: tag, appendMessagesFromTheSameGroup: appendMessagesFromTheSameGroup, orderStatistics: orderStatistics, useRootInterfaceStateForThread: useRootInterfaceStateForThread)
                 } else {
                     signal = account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(context.chatLocationInput(for: chatLocation, contextHolder: chatLocationContextHolder), ignoreMessagesInTimestampRange: ignoreMessagesInTimestampRange, ignoreMessageIds: ignoreMessageIds, count: count, trackHoles: trackHoles, tag: tag, appendMessagesFromTheSameGroup: appendMessagesFromTheSameGroup, orderStatistics: orderStatistics, additionalData: additionalData, useRootInterfaceStateForThread: useRootInterfaceStateForThread)
@@ -173,13 +177,15 @@ func chatHistoryViewForLocation(
                             canScrollToRead = false
                         }
                         
-                        if tag == nil, case let .replyThread(message) = chatLocation, message.isForumPost, view.maxReadIndex == nil {
+                        if bubblesFromNewest {
+                        } else if tag == nil, case let .replyThread(message) = chatLocation, message.isForumPost, view.maxReadIndex == nil {
                             if case let .message(index) = view.anchorIndex {
                                 scrollPosition = .index(subject: MessageHistoryScrollToSubject(index: .message(index), quote: nil), position: .bottom(0.0), directionHint: .Up, animated: false, highlight: false, displayLink: false, setupReply: false)
                             }
                         }
                         
-                        if let maxReadIndex = view.maxReadIndex, tag == nil, canScrollToRead {
+                        if bubblesFromNewest {
+                        } else if let maxReadIndex = view.maxReadIndex, tag == nil, canScrollToRead {
                             let aroundIndex = maxReadIndex
                             scrollPosition = .unread(index: maxReadIndex)
                             

@@ -4394,6 +4394,28 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             layoutInsets.bottom += rhythm.bottom
         }
         
+        var updatedMergedTop = mergedBottom
+        var updatedMergedBottom = mergedTop
+        if mosaicRange == nil {
+            if contentNodePropertiesAndFinalize.first?.0.forceFullCorners ?? false {
+                updatedMergedTop = .semanticallyMerged
+            }
+            if (headerSize.height.isZero || bubbleNameAboveAlone) && contentNodePropertiesAndFinalize.first?.0.forceFullCorners ?? false {
+                updatedMergedBottom = .none
+            }
+            if actionButtonsSizeAndApply != nil || reactionButtonsSizeAndApply != nil {
+                updatedMergedTop = .fullyMerged
+            }
+        }
+        
+        // Bubbles: the tail hangs under the bubble (`bubblesTailDrop`); its room is partly the gap to the next sender's bubble.
+        // The labels under the bubble go below it, as in Messages. The same choice of a tail as in `applyLayout`.
+        var bubblesTailRoom: CGFloat = 0.0
+        if bubbleStyle == .bubble && !hideBackground && updatedMergedTop == .none && actionButtonsSizeAndApply == nil && (!incoming || (item.presentationData.chatBubbleCorners.hasTails && bubblelessCardTopInset == nil)) {
+            bubblesTailRoom = bubblesTailDrop - 2.0
+            layoutInsets.bottom += bubblesTailRoom
+        }
+        
         // Bubbles: Delivered/Read under the chat's newest message when it is one's own (Messages).
         var bubblesReceiptText: String?
         var bubblesEditedText: String?
@@ -4459,20 +4481,6 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         
         let graphics = PresentationResourcesChat.principalGraphics(theme: item.presentationData.theme.theme, wallpaper: item.presentationData.theme.wallpaper, bubbleCorners: item.presentationData.chatBubbleCorners.bubblesCorners(height: layoutBubbleSize.height))
         
-        var updatedMergedTop = mergedBottom
-        var updatedMergedBottom = mergedTop
-        if mosaicRange == nil {
-            if contentNodePropertiesAndFinalize.first?.0.forceFullCorners ?? false {
-                updatedMergedTop = .semanticallyMerged
-            }
-            if (headerSize.height.isZero || bubbleNameAboveAlone) && contentNodePropertiesAndFinalize.first?.0.forceFullCorners ?? false {
-                updatedMergedBottom = .none
-            }
-            if actionButtonsSizeAndApply != nil || reactionButtonsSizeAndApply != nil {
-                updatedMergedTop = .fullyMerged
-            }
-        }
-        
         let disablesComments = !hasInstantVideo
         
         let bubblesReceiptBubbleFrame = backgroundFrame.offsetBy(dx: 0.0, dy: layoutInsets.top)
@@ -4499,6 +4507,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         if let actionButtonsSizeAndApply {
             bubblesBelowBubbleFrame.size.height += 1.0 + actionButtonsSizeAndApply.0.height - bubblelessActionButtonsLift
         }
+        bubblesBelowBubbleFrame.size.height += bubblesTailRoom
         return (layout, { animation, applyInfo, synchronousLoads in
             defer {
                 // Under the bubble: "N Replies ›", then "Edited", then Delivered/Read.
@@ -4521,7 +4530,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 selfReference.value?.bubblesRestyleBareText()
                 // Messages-style avatars (`bubbles.compactGroupAvatars`): the avatar stands on the bubble's bottom, not on the row's (labels under the bubble lengthen it).
                 let bubblesGapUnderBubble = layoutSize.height - bubblesReceiptBubbleFrame.maxY
-                selfReference.value?.bubblesUpdateAvatarLift(item.presentationData.chatBubbleCorners.bubbleMode && UserDefaults.standard.bool(forKey: "bubbles.compactGroupAvatars") ? bubblesGapUnderBubble : 0.0)
+                selfReference.value?.bubblesUpdateAvatarLift(item.presentationData.chatBubbleCorners.bubbleMode && UserDefaults.standard.bool(forKey: "bubbles.compactGroupAvatars") ? bubblesGapUnderBubble : bubblesTailRoom)
                 // Only now: the callback looks for the tapback, which a message's first reaction has just created above.
                 if let strongSelf = selfReference.value, let (_, f) = strongSelf.awaitingAppliedReaction {
                     strongSelf.awaitingAppliedReaction = nil
@@ -7913,7 +7922,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                             let backdropView = strongSelf.makeBackdropSnapshotView() ?? strongSelf.backgroundWallpaperNode.view.snapshotContentTree(unhide: true, keepPortals: true)
                             if let backdropView = backdropView {
                                 let backdropFrame = strongSelf.backgroundWallpaperNode.layer.convert(strongSelf.backgroundWallpaperNode.bounds, to: strongSelf.backgroundNode.layer)
-                                backdropView.frame = backdropFrame
+                                // The drawn one is taller, by the tail's room; its own size holds.
+                                backdropView.frame = CGRect(origin: backdropFrame.origin, size: backdropView.bounds.size)
                             }
                             
                             if let backdropView = backdropView {
@@ -9287,7 +9297,11 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     }
     
     override public func makeContentSnapshot() -> (UIImage, CGRect)? {
-        UIGraphicsBeginImageContextWithOptions(self.backgroundNode.view.bounds.size, false, 0.0)
+        var snapshotFrame = self.backgroundNode.frame
+        if self.backgroundNode.type?.bubblesHasTail == true {
+            snapshotFrame.size.height += bubblesTailDrop
+        }
+        UIGraphicsBeginImageContextWithOptions(snapshotFrame.size, false, 0.0)
         let context = UIGraphicsGetCurrentContext()!
         
         context.translateBy(x: -self.backgroundNode.frame.minX, y: -self.backgroundNode.frame.minY)
@@ -9317,7 +9331,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             return nil
         }
         
-        return (image, self.backgroundNode.frame)
+        return (image, snapshotFrame)
     }
     
     /// Draws the wallpaper backdrop (`backgroundWallpaperNode`) with its origin at the context's: the wallpaper's bubble
@@ -9330,6 +9344,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     /// which a bubble holding media alone never has.
     private func drawBackdrop(in context: CGContext, maskFromLayerTree: Bool) -> Bool {
         let backdropView = self.backgroundWallpaperNode.view
+        // With the tail's room (`bubblesTailDrop`), as the mask has it.
+        let bounds = CGRect(origin: CGPoint(), size: CGSize(width: backdropView.bounds.width, height: backdropView.bounds.height + bubblesTailDrop))
         var targetPortalView: UIView?
         for backgroundSubview0 in backdropView.subviews {
             for backgroundSubview1 in backgroundSubview0.subviews {
@@ -9346,7 +9362,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         context.saveGState()
         
         if let mask = backdropView.mask {
-            let maskImage = generateImage(backdropView.bounds.size, rotatedContext: { size, context in
+            let maskImage = generateImage(bounds.size, rotatedContext: { size, context in
                 context.clear(CGRect(origin: CGPoint(), size: size))
                 if maskFromLayerTree {
                     context.translateBy(x: mask.frame.minX, y: mask.frame.minY)
@@ -9361,15 +9377,15 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 // The context is already at the backdrop's origin, so flip around its own centre: pivoting on `frame`
                 // moved the clip down by twice the backdrop's offset in its container, leaving a gradient bubble's
                 // snapshot all but empty.
-                context.translateBy(x: backdropView.bounds.midX, y: backdropView.bounds.midY)
+                context.translateBy(x: bounds.midX, y: bounds.midY)
                 context.scaleBy(x: 1.0, y: -1.0)
-                context.translateBy(x: -backdropView.bounds.midX, y: -backdropView.bounds.midY)
+                context.translateBy(x: -bounds.midX, y: -bounds.midY)
                 
-                context.clip(to: backdropView.bounds, mask: cgImage)
+                context.clip(to: bounds, mask: cgImage)
                 
-                context.translateBy(x: backdropView.bounds.midX, y: backdropView.bounds.midY)
+                context.translateBy(x: bounds.midX, y: bounds.midY)
                 context.scaleBy(x: 1.0, y: -1.0)
-                context.translateBy(x: -backdropView.bounds.midX, y: -backdropView.bounds.midY)
+                context.translateBy(x: -bounds.midX, y: -bounds.midY)
             }
         }
         
@@ -9385,10 +9401,11 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     
     /// The backdrop as `drawBackdrop` draws it, in a view of its size; nil when it mirrors nothing.
     private func makeBackdropSnapshotView() -> UIView? {
-        let size = self.backgroundWallpaperNode.view.bounds.size
+        var size = self.backgroundWallpaperNode.view.bounds.size
         if size.width <= 0.0 || size.height <= 0.0 {
             return nil
         }
+        size.height += bubblesTailDrop
         UIGraphicsBeginImageContextWithOptions(size, false, 0.0)
         defer {
             UIGraphicsEndImageContext()

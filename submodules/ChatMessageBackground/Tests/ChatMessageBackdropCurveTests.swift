@@ -101,7 +101,7 @@ final class ChatMessageBackdropCurveTests: XCTestCase {
         backdrop.updateFrame(target, animator: animator)
 
         let shapeInBackdrop = maskView.shapeView.frame.offsetBy(dx: maskView.frame.minX, dy: maskView.frame.minY)
-        XCTAssertEqual(shapeInBackdrop, CGRect(origin: CGPoint(), size: self.targetSize).insetBy(dx: -1.0, dy: -1.0))
+        XCTAssertEqual(shapeInBackdrop, maskFrame(size: self.targetSize))
     }
 }
 
@@ -140,7 +140,7 @@ final class ChatMessageBackdropFrameRoundTripTests: XCTestCase {
     /// `bounds.insetBy(-1, -1)` and `(0, 0, w, h)`, whose origins survive the round-trip exactly.
     func testTheMaskAndShapeRectsRoundTripExactly() {
         for frame in [
-            CGRect(origin: CGPoint(), size: self.bubbleSize).insetBy(dx: -1.0, dy: -1.0),
+            maskFrame(size: self.bubbleSize),
             CGRect(origin: CGPoint(), size: self.bubbleSize)
         ] {
             let layer = CALayer()

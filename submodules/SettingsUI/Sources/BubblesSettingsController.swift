@@ -23,10 +23,11 @@ private final class BubblesSettingsControllerArguments {
     let openNotifications: () -> Void
     let openReactions: () -> Void
     let openHomeScreen: () -> Void
+    let openInlineApps: () -> Void
     let openAbout: () -> Void
     let setMenuBlur: (Double) -> Void
 
-    init(setMenuBlur: @escaping (Double) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openWinterWallpapers: @escaping () -> Void, openNotifications: @escaping () -> Void, openReactions: @escaping () -> Void, openHomeScreen: @escaping () -> Void, openAbout: @escaping () -> Void) {
+    init(setMenuBlur: @escaping (Double) -> Void, updateShowCalls: @escaping (Bool) -> Void, toggle: @escaping (BubblesSettingsToggle, Bool) -> Void, setDownloadBoost: @escaping (BubblesTransferBoost.DownloadMode) -> Void, openLink: @escaping (String) -> Void, openHiddenChats: @escaping () -> Void, openBrowser: @escaping () -> Void, openWinterWallpapers: @escaping () -> Void, openNotifications: @escaping () -> Void, openReactions: @escaping () -> Void, openHomeScreen: @escaping () -> Void, openInlineApps: @escaping () -> Void, openAbout: @escaping () -> Void) {
         self.setMenuBlur = setMenuBlur
         self.openHiddenChats = openHiddenChats
         self.openBrowser = openBrowser
@@ -34,6 +35,7 @@ private final class BubblesSettingsControllerArguments {
         self.openNotifications = openNotifications
         self.openReactions = openReactions
         self.openHomeScreen = openHomeScreen
+        self.openInlineApps = openInlineApps
         self.openAbout = openAbout
         self.updateShowCalls = updateShowCalls
         self.toggle = toggle
@@ -253,10 +255,12 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
     case hiddenChats(Int32, String, String)
     case notifications(Int32, String, String)
     case browser(Int32, String)
+    case inputPlaceholder(Int32, String, String, String)
     case winterWallpapers(Int32, String)
     case about(Int32, String, String)
     case reactions(Int32, String, String)
     case homeScreen(Int32, String, String)
+    case inlineApps(Int32, String, String)
     case menuBlur(Int32, String, String, Double, BubblesBlurPreviewTexts)
 
     var section: ItemListSectionId {
@@ -277,7 +281,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return BubblesSettingsSection.notifications.rawValue
         case .winterWallpapers:
             return BubblesSettingsSection.winter.rawValue
-        case .browser, .reactions, .homeScreen:
+        case .browser, .inputPlaceholder, .reactions, .homeScreen, .inlineApps:
             return BubblesSettingsSection.chats.rawValue
         case .menuBlur:
             return BubblesSettingsSection.menuBlur.rawValue
@@ -286,7 +290,7 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
 
     var stableId: Int32 {
         switch self {
-        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .notifications(id, _, _), let .browser(id, _), let .winterWallpapers(id, _), let .about(id, _, _), let .reactions(id, _, _), let .homeScreen(id, _, _), let .menuBlur(id, _, _, _, _):
+        case let .header(id, _, _), let .footer(id, _, _), let .toggle(id, _, _, _, _), let .link(id, _, _, _, _), let .calls(id, _, _), let .downloadBoost(id, _, _, _), let .hiddenChats(id, _, _), let .notifications(id, _, _), let .browser(id, _), let .inputPlaceholder(id, _, _, _), let .winterWallpapers(id, _), let .about(id, _, _), let .reactions(id, _, _), let .homeScreen(id, _, _), let .inlineApps(id, _, _), let .menuBlur(id, _, _, _, _):
             return id
         }
     }
@@ -330,9 +334,21 @@ private enum BubblesSettingsEntry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.openHomeScreen()
             })
+        case let .inlineApps(_, title, label):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
+                arguments.openInlineApps()
+            })
         case let .winterWallpapers(_, title):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.openWinterWallpapers()
+            })
+        case let .inputPlaceholder(_, title, value, messageTitle):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: value, sectionId: self.section, style: .blocks, disclosureStyle: .optionArrows, action: nil, menu: {
+                return UIMenu(children: BubblesTabSettings.InputPlaceholder.allCases.map { option in
+                    return UIAction(title: option == .iMessage ? "iMessage" : messageTitle, state: option == BubblesTabSettings.inputPlaceholder ? .on : .off, handler: { _ in
+                        BubblesTabSettings.inputPlaceholder = option
+                    })
+                })
             })
         case let .browser(_, title):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: "", sectionId: self.section, style: .blocks, action: {
@@ -421,6 +437,9 @@ private func bubblesSettingsEntries(languageCode lang: String, showCalls: Bool, 
     toggle(.chats, .namesAboveBubbles, bubblesL(lang, "Имена над пузырями", "Імена над бульбашками", "Names Above Bubbles"))
     toggle(.chats, .hideBotBar, bubblesL(lang, "Плашка бота в чатах", "Плашка бота в чатах", "Bot Bar in Chats"))
     toggle(.chats, .stickerButton, bubblesL(lang, "Кнопка стикеров в поле", "Кнопка стікерів у полі", "Sticker Button in Field"))
+    let messageTitle = bubblesL(lang, "Сообщение", "Повідомлення", "Message")
+    entries.append(.inputPlaceholder(next(), bubblesL(lang, "Подпись в поле ввода", "Підпис у полі вводу", "Message Field Text"), BubblesTabSettings.inputPlaceholder == .iMessage ? "iMessage" : messageTitle, messageTitle))
+    entries.append(.inlineApps(next(), bubblesL(lang, "Приложения в меню «+»", "Застосунки в меню «+»", "Apps in + Menu"), "\(BubblesInlineApps.list.count)"))
     entries.append(.browser(next(), bubblesL(lang, "Открывать ссылки в", "Відкривати посилання в", "Open Links In")))
     entries.append(.reactions(next(), bubblesL(lang, "Реакции", "Реакції", "Reactions"), BubblesTapbackReactions.list.prefix(6).joined()))
     let homeScreenCount = BubblesTabSettings.homeScreenPeerIds.count
@@ -507,6 +526,7 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     var openNotificationsImpl: (() -> Void)?
     var openReactionsImpl: (() -> Void)?
     var openHomeScreenImpl: (() -> Void)?
+    var openInlineAppsImpl: (() -> Void)?
     var openAboutImpl: (() -> Void)?
 
     let arguments = BubblesSettingsControllerArguments(
@@ -560,6 +580,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         openHomeScreen: {
             openHomeScreenImpl?()
         },
+        openInlineApps: {
+            openInlineAppsImpl?()
+        },
         openAbout: {
             openAboutImpl?()
         }
@@ -582,6 +605,10 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
         let pushObserver = NotificationCenter.default.addObserver(forName: BubblesPushRelay.didChangeNotification, object: nil, queue: .main, using: { _ in
             subscriber.putNext(Void())
         })
+        // Changed on their own screen, or by dragging in the menu.
+        let appsObserver = NotificationCenter.default.addObserver(forName: BubblesInlineApps.didChangeNotification, object: nil, queue: .main, using: { _ in
+            subscriber.putNext(Void())
+        })
         // The Home Screen contacts change on their own screen.
         let settingsObserver = NotificationCenter.default.addObserver(forName: BubblesTabSettings.didChangeNotification, object: nil, queue: .main, using: { _ in
             subscriber.putNext(Void())
@@ -591,6 +618,7 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
             NotificationCenter.default.removeObserver(observer)
             NotificationCenter.default.removeObserver(reactionsObserver)
             NotificationCenter.default.removeObserver(pushObserver)
+            NotificationCenter.default.removeObserver(appsObserver)
         }
     }
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, showCalls, revision.get(), lockChanges)
@@ -620,6 +648,9 @@ public func bubblesSettingsController(context: AccountContext) -> ViewController
     }
     openHomeScreenImpl = { [weak controller] in
         controller?.push(bubblesHomeScreenContactsController(context: context))
+    }
+    openInlineAppsImpl = { [weak controller] in
+        controller?.push(bubblesInlineAppsController(context: context))
     }
     openAboutImpl = { [weak controller] in
         controller?.push(bubblesAboutController(context: context))

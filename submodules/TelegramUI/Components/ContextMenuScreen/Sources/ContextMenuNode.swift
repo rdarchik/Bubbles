@@ -1,91 +1,33 @@
 import Foundation
 import UIKit
 import AsyncDisplayKit
-import AppBundle
-import AsyncDisplayKit
 import Display
+import ComponentFlow
+import GlassBackgroundComponent
 
-private final class ArrowNode: HighlightTrackingButtonNode {
-    private let isLeft: Bool
-    
-    private let iconView: UIImageView
-    private let separatorLayer: SimpleLayer
-    var action: (() -> Void)?
-    
-    init(isLeft: Bool, isDark: Bool) {
-        self.isLeft = isLeft
-        
-        self.iconView = UIImageView()
-        self.iconView.image = UIImage(bundleImageName: "Chat/Context Menu/Arrow")!.withRenderingMode(.alwaysTemplate)
-        if isLeft {
-            self.iconView.transform = CGAffineTransformMakeScale(-1.0, 1.0)
-        }
-        
-        self.separatorLayer = SimpleLayer()
-        
-        super.init()
-        
-        self.layer.addSublayer(self.separatorLayer)
-        self.view.addSubview(self.iconView)
-        
-        self.addTarget(self, action: #selector(self.pressed), forControlEvents: .touchUpInside)
-        
-        self.highligthedChanged = { [weak self] highlighted in
-            guard let self else {
-                return
-            }
-            if isDark {
-                self.backgroundColor = highlighted ? UIColor(rgb: 0x8c8e8e) : nil
-            } else {
-                self.backgroundColor = highlighted ? UIColor(rgb: 0xDCE3DC) : nil
-            }
-        }
-    }
-    
-    @objc private func pressed() {
-        self.action?()
-    }
-    
-    func update(color: UIColor, separatorColor: UIColor, height: CGFloat) -> CGSize {
-        let size = CGSize(width: 33.0, height: height)
-        
-        self.iconView.tintColor = color
-        if let icon = self.iconView.image {
-            let iconFrame = CGRect(origin: CGPoint(x: floor((size.width - icon.size.width) * 0.5), y: floor((size.height - icon.size.height) * 0.5)), size: icon.size)
-            self.iconView.center = CGPoint(x: iconFrame.midX, y: iconFrame.midY)
-            self.iconView.bounds = CGRect(origin: CGPoint(), size: iconFrame.size)
-        }
-        
-        self.separatorLayer.backgroundColor = separatorColor.cgColor
-        self.separatorLayer.frame = CGRect(origin: CGPoint(x: self.isLeft ? (size.width - UIScreenPixel) : 0.0, y: 0.0), size: CGSize(width: UIScreenPixel, height: size.height))
-        
-        return size
-    }
-}
-
+/// Bubbles: the system's edit menu of iOS 26 and 27 (measured in the simulator's Safari): a glass capsule with no arrow,
+/// faint short lines between the actions and, when they do not all fit, a round chevron that opens them into a list.
 final class ContextMenuNode: ASDisplayNode {
-    private let blurred: Bool
     private let isDark: Bool
     
-    private let actions: [ContextMenuAction]
     private let dismiss: () -> Void
     private let dismissOnTap: (UIView, CGPoint) -> Bool
     
-    private let containerNode: ContextMenuContainerNode
-    private let contentNode: ASDisplayNode
-    private var separatorNodes: [ASDisplayNode] = []
-    private let actionNodes: [ContextMenuActionNode]
-    private let pageLeftNode: ArrowNode
-    private let pageRightNode: ArrowNode
+    private let glassView = GlassBackgroundView()
+    private let barView = UIView()
+    private let barActionViews: [ContextMenuActionView]
+    private var separatorViews: [UIView] = []
+    private let moreButton = HighlightTrackingButton()
+    private let moreBackgroundView = UIView()
+    private let moreIconView = UIImageView()
+    private let listView = UIScrollView()
+    private let listActionViews: [ContextMenuActionView]
     
-    private var currentPageIndex: Int = 0
-    private var pageCount: Int = 0
-    
+    private var isExpanded = false
     private var validLayout: ContainerViewLayout?
     
     var sourceRect: CGRect?
     var containerRect: CGRect?
-    var arrowOnBottom: Bool = true
     var centerHorizontally: Bool = false
     
     private var dismissedByTouchOutside = false
@@ -93,25 +35,20 @@ final class ContextMenuNode: ASDisplayNode {
     
     private let feedback: HapticFeedback?
     
-    init(actions: [ContextMenuAction], dismiss: @escaping () -> Void, dismissOnTap: @escaping (UIView, CGPoint) -> Bool, catchTapsOutside: Bool, hasHapticFeedback: Bool, blurred: Bool = false, isDark: Bool = true) {
-        self.blurred = blurred
+    init(actions: [ContextMenuAction], dismiss: @escaping () -> Void, dismissOnTap: @escaping (UIView, CGPoint) -> Bool, catchTapsOutside: Bool, hasHapticFeedback: Bool, isDark: Bool = true) {
         self.isDark = isDark
-        
-        self.actions = actions
         self.dismiss = dismiss
         self.dismissOnTap = dismissOnTap
         self.catchTapsOutside = catchTapsOutside
         
-        self.containerNode = ContextMenuContainerNode(isBlurred: blurred, isDark: isDark)
-        self.contentNode = ASDisplayNode()
-        self.contentNode.clipsToBounds = true
-        
-        self.actionNodes = actions.map { action in
-            return ContextMenuActionNode(action: action, blurred: blurred, isDark: isDark)
-        }
-        
-        self.pageLeftNode = ArrowNode(isLeft: true, isDark: isDark)
-        self.pageRightNode = ArrowNode(isLeft: false, isDark: isDark)
+        let hasIcons = actions.contains(where: { action in
+            if case .text = action.content {
+                return action.symbolName != nil
+            }
+            return true
+        })
+        self.barActionViews = actions.map { ContextMenuActionView(action: $0, style: .bar, isDark: isDark) }
+        self.listActionViews = actions.map { ContextMenuActionView(action: $0, style: .list(hasIcons: hasIcons), isDark: isDark) }
         
         if hasHapticFeedback {
             self.feedback = HapticFeedback()
@@ -121,214 +58,216 @@ final class ContextMenuNode: ASDisplayNode {
         }
         
         super.init()
+    }
+    
+    override func didLoad() {
+        super.didLoad()
         
-        self.containerNode.containerNode.addSubnode(self.contentNode)
+        let color: UIColor = self.isDark ? .white : .black
         
-        self.addSubnode(self.containerNode)
-        let dismissNode = {
-            dismiss()
+        self.view.addSubview(self.glassView)
+        let contentView = self.glassView.contentView
+        contentView.addSubview(self.barView)
+        contentView.addSubview(self.listView)
+        
+        for actionView in self.barActionViews {
+            actionView.dismiss = self.dismiss
+            self.barView.addSubview(actionView)
         }
-        for actionNode in self.actionNodes {
-            actionNode.dismiss = dismissNode
-            self.contentNode.addSubnode(actionNode)
-        }
-        
-        self.containerNode.containerNode.addSubnode(self.pageLeftNode)
-        self.containerNode.containerNode.addSubnode(self.pageRightNode)
-        
-        let navigatePage: (Bool) -> Void = { [weak self] isLeft in
-            guard let self else {
-                return
-            }
-            var index = self.currentPageIndex
-            if isLeft {
-                index -= 1
-            } else {
-                index += 1
-            }
-            index = max(0, min(index, self.pageCount - 1))
-            if self.currentPageIndex != index {
-                self.currentPageIndex = index
-                
-                if let validLayout = self.validLayout {
-                    self.containerLayoutUpdated(validLayout, transition: .animated(duration: 0.35, curve: .spring))
-                }
-            }
+        for _ in 0 ..< max(0, self.barActionViews.count - 1) {
+            let separatorView = UIView()
+            separatorView.isUserInteractionEnabled = false
+            separatorView.backgroundColor = color.withAlphaComponent(0.12)
+            self.separatorViews.append(separatorView)
+            self.barView.addSubview(separatorView)
         }
         
-        self.pageLeftNode.action = {
-            navigatePage(true)
+        self.moreBackgroundView.isUserInteractionEnabled = false
+        self.moreBackgroundView.backgroundColor = color.withAlphaComponent(0.1)
+        self.moreButton.addSubview(self.moreBackgroundView)
+        self.moreIconView.image = UIImage(systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14.0, weight: .semibold))?.withRenderingMode(.alwaysTemplate)
+        self.moreIconView.tintColor = color
+        self.moreIconView.contentMode = .center
+        self.moreButton.addSubview(self.moreIconView)
+        self.moreButton.accessibilityLabel = "…"
+        self.moreButton.highligthedChanged = { [weak self] highlighted in
+            self?.moreBackgroundView.alpha = highlighted ? 0.5 : 1.0
         }
-        self.pageRightNode.action = {
-            navigatePage(false)
+        self.moreButton.addTarget(self, action: #selector(self.morePressed), for: .touchUpInside)
+        self.barView.addSubview(self.moreButton)
+        
+        self.listView.contentInsetAdjustmentBehavior = .never
+        self.listView.showsVerticalScrollIndicator = false
+        self.listView.alwaysBounceVertical = false
+        self.listView.delaysContentTouches = false
+        self.listView.alpha = 0.0
+        for actionView in self.listActionViews {
+            actionView.dismiss = self.dismiss
+            self.listView.addSubview(actionView)
         }
+    }
+    
+    @objc private func morePressed() {
+        guard !self.isExpanded, let validLayout = self.validLayout else {
+            return
+        }
+        self.isExpanded = true
+        self.updateLayout(validLayout, transition: .spring(duration: 0.4))
     }
     
     func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        self.updateLayout(layout, transition: .immediate)
+    }
+    
+    private func updateLayout(_ layout: ContainerViewLayout, transition: ComponentTransition) {
         self.validLayout = layout
-        
-        struct Page {
-            var range: Range<Int>
-            var width: CGFloat
-            var offsetX: CGFloat
+        guard !self.barActionViews.isEmpty else {
+            return
         }
         
-        let separatorColor = self.isDark ? UIColor(rgb: 0x8c8e8e) : UIColor(rgb: 0xDCE3DC)
+        let sideInset: CGFloat = 12.0
+        let barEdgeInset: CGFloat = 4.0
+        let maxBarWidth = layout.size.width - sideInset * 2.0
         
-        var height: CGFloat = 54.0
-        
-        let handleWidth: CGFloat = 33.0
-     
-        let maxPageWidth = layout.size.width - 20.0 - handleWidth * 2.0
-        var absoluteActionOffsetX: CGFloat = 0.0
-        
-        var pages: [Page] = []
-        for i in 0 ..< self.actionNodes.count {
-            if i != 0 {
-                absoluteActionOffsetX += UIScreenPixel
+        // The bar: the actions that fit, with the chevron after them if there are more.
+        let sizes = self.barActionViews.map { $0.measure(maxWidth: maxBarWidth - barEdgeInset * 2.0) }
+        let barHeight = sizes.reduce(44.0, { max($0, $1.height) })
+        let moreDiameter: CGFloat = 36.0
+        var visibleCount = sizes.count
+        if sizes.reduce(0.0, { $0 + $1.width }) + barEdgeInset * 2.0 > maxBarWidth {
+            var width = barEdgeInset * 2.0 + moreDiameter
+            visibleCount = 0
+            for size in sizes {
+                if visibleCount != 0 && width + size.width > maxBarWidth {
+                    break
+                }
+                width += size.width
+                visibleCount += 1
             }
-            let actionSize = self.actionNodes[i].measure(CGSize(width: layout.size.width, height: 100.0))
-            height = max(height, actionSize.height)
-            if pages.isEmpty || (pages[pages.count - 1].width + actionSize.width) > maxPageWidth {
-                pages.append(Page(range: i ..< (i + 1), width: actionSize.width, offsetX: absoluteActionOffsetX))
-            } else {
-                pages[pages.count - 1].width += actionSize.width
-            }
-            let actionFrame = CGRect(origin: CGPoint(x: absoluteActionOffsetX, y: 0.0), size: actionSize)
-            self.actionNodes[i].frame = actionFrame
-            absoluteActionOffsetX += actionSize.width
-            
-            let separatorNode: ASDisplayNode
-            if i < self.separatorNodes.count {
-                separatorNode = self.separatorNodes[i]
-            } else {
-                separatorNode = ASDisplayNode()
-                separatorNode.isUserInteractionEnabled = false
-                self.separatorNodes.append(separatorNode)
-                self.contentNode.insertSubnode(separatorNode, at: 0)
-            }
-            separatorNode.backgroundColor = separatorColor
-            separatorNode.frame = CGRect(origin: CGPoint(x: actionFrame.maxX, y: 0.0), size: CGSize(width: UIScreenPixel, height: height))
-            separatorNode.isHidden = i == self.actionNodes.count - 1
         }
+        let showsMore = visibleCount < sizes.count
         
-        let pageLeftSize = self.pageLeftNode.update(color: self.isDark ? .white : .black, separatorColor: separatorColor, height: height)
-        let pageRightSize = self.pageRightNode.update(color: self.isDark ? .white : .black, separatorColor: separatorColor, height: height)
-        
-        self.pageCount = pages.count
-        
-        if !pages.isEmpty {
-            var leftInset: CGFloat = 0.0
-            if self.currentPageIndex > 0 {
-                leftInset = pageLeftSize.width
+        var barX = barEdgeInset
+        for i in 0 ..< self.barActionViews.count {
+            let actionView = self.barActionViews[i]
+            actionView.isHidden = i >= visibleCount
+            if i < visibleCount {
+                var width = sizes[i].width
+                if showsMore {
+                    width = min(width, maxBarWidth - barEdgeInset - moreDiameter - barX)
+                }
+                actionView.frame = CGRect(x: barX, y: 0.0, width: width, height: barHeight)
+                barX += width
             }
-            var rightInset: CGFloat = 0.0
-            if self.currentPageIndex < pages.count - 1 {
-                rightInset = pageLeftSize.width
+            if i < self.separatorViews.count {
+                self.separatorViews[i].isHidden = i >= visibleCount - 1
+                self.separatorViews[i].frame = CGRect(x: barX - UIScreenPixel, y: floor((barHeight - 20.0) * 0.5), width: 1.0, height: 20.0)
             }
-            
-            let offsetX = -pages[self.currentPageIndex].offsetX
-            
-            let contentWidth = leftInset + rightInset + pages[self.currentPageIndex].width
-            
-            let contentNodeFrame = CGRect(origin: CGPoint(x: leftInset, y: 0.0), size: CGSize(width: pages[self.currentPageIndex].width, height: height))
-            transition.updatePosition(node: self.contentNode, position: CGPoint(x: contentNodeFrame.midX, y: contentNodeFrame.midY))
-            transition.updateBounds(node: self.contentNode, bounds: CGRect(origin: CGPoint(x: -offsetX, y: 0.0), size: contentNodeFrame.size))
-            
-            transition.updateFrame(node: self.pageLeftNode, frame: CGRect(origin: CGPoint(x: leftInset - pageLeftSize.width, y: 0.0), size: pageLeftSize))
-            transition.updateFrame(node: self.pageRightNode, frame: CGRect(origin: CGPoint(x: contentWidth - rightInset, y: 0.0), size: pageRightSize))
-            
-            let sourceRect: CGRect = self.sourceRect ?? CGRect(origin: CGPoint(x: layout.size.width / 2.0, y: layout.size.height / 2.0), size: CGSize())
-            let containerRect: CGRect = self.containerRect ?? CGRect(origin: CGPoint(), size: layout.size)
-            
-            let insets = layout.insets(options: [.statusBar, .input])
-            
-            let verticalOrigin: CGFloat
-            var arrowOnBottom = true
-            if sourceRect.minY - height > containerRect.minY + insets.top {
-                verticalOrigin = sourceRect.minY - height
+        }
+        self.moreButton.isHidden = !showsMore
+        if showsMore {
+            self.moreButton.frame = CGRect(x: barX, y: 0.0, width: moreDiameter + barEdgeInset, height: barHeight)
+            self.moreBackgroundView.frame = CGRect(x: 0.0, y: floor((barHeight - moreDiameter) * 0.5), width: moreDiameter, height: moreDiameter)
+            self.moreBackgroundView.layer.cornerRadius = moreDiameter * 0.5
+            self.moreIconView.frame = self.moreBackgroundView.frame
+            barX += moreDiameter
+        }
+        let barSize = CGSize(width: barX + barEdgeInset, height: barHeight)
+        
+        // The list the chevron opens.
+        let listWidth = min(250.0, maxBarWidth)
+        let listInset: CGFloat = 10.0
+        var listHeight = listInset
+        for actionView in self.listActionViews {
+            let size = actionView.measure(maxWidth: listWidth)
+            actionView.frame = CGRect(origin: CGPoint(x: 0.0, y: listHeight), size: size)
+            listHeight += size.height
+        }
+        listHeight += listInset
+        
+        let sourceRect: CGRect = self.sourceRect ?? CGRect(origin: CGPoint(x: layout.size.width / 2.0, y: layout.size.height / 2.0), size: CGSize())
+        let containerRect: CGRect = self.containerRect ?? CGRect(origin: CGPoint(), size: layout.size)
+        let insets = layout.insets(options: [.statusBar, .input])
+        let minY = containerRect.minY + insets.top
+        let maxY = containerRect.maxY - insets.bottom
+        let sourceSpacing: CGFloat = 5.0
+        
+        func frame(size: CGSize) -> (frame: CGRect, isAbove: Bool) {
+            let isAbove = sourceRect.minY - sourceSpacing - size.height > minY
+            let y: CGFloat
+            if isAbove {
+                y = sourceRect.minY - sourceSpacing - size.height
             } else {
-                verticalOrigin = min(containerRect.maxY - insets.bottom - height, sourceRect.maxY)
-                arrowOnBottom = false
+                y = max(minY, min(maxY - size.height, sourceRect.maxY + sourceSpacing))
             }
-            self.arrowOnBottom = arrowOnBottom
-                    
             // iPhone Duo: clear of a side strip's corner block (the status corner) that reaches into the menu's band.
             // Beside the rest of the strip the menu keeps the screen margins, as the content it points at (the input
             // panel beside a free corner) runs into the strip there. Without a strip both are 0.
-            let menuBandInsets = layout.sideInsets(forBandFrom: verticalOrigin, to: verticalOrigin + height)
+            let menuBandInsets = layout.sideInsets(forBandFrom: y, to: y + size.height)
             let cornerBlockInsetLeft: CGFloat = layout.sideStrip(edge: .left) != nil ? menuBandInsets.left : 0.0
             let cornerBlockInsetRight: CGFloat = layout.sideStrip(edge: .right) != nil ? menuBandInsets.right : 0.0
-            let horizontalOrigin: CGFloat = floor(max(8.0 + cornerBlockInsetLeft, min(self.centerHorizontally ? sourceRect.midX - contentWidth / 2.0 : max(sourceRect.minX + 8.0, sourceRect.midX - contentWidth / 2.0), layout.size.width - cornerBlockInsetRight - contentWidth - 8.0)))
-            
-            let containerFrame = CGRect(origin: CGPoint(x: horizontalOrigin, y: verticalOrigin), size: CGSize(width: contentWidth, height: height))
-            transition.updateFrame(node: self.containerNode, frame: containerFrame)
-            self.containerNode.relativeArrowPosition = (sourceRect.midX - horizontalOrigin, arrowOnBottom)
-            self.containerNode.updateLayout(transition: transition)
+            let wantedX = self.centerHorizontally ? sourceRect.midX - size.width / 2.0 : max(sourceRect.minX + 8.0, sourceRect.midX - size.width / 2.0)
+            let x = floor(max(sideInset + cornerBlockInsetLeft, min(wantedX, layout.size.width - cornerBlockInsetRight - size.width - sideInset)))
+            return (CGRect(origin: CGPoint(x: x, y: floor(y)), size: size), isAbove)
         }
+        
+        let bar = frame(size: barSize)
+        var glassFrame = bar.frame
+        var cornerRadius = barSize.height * 0.5
+        if self.isExpanded {
+            // From the chevron's end of the bar, away from the selection.
+            let height = min(listHeight, maxY - minY)
+            let list = frame(size: CGSize(width: listWidth, height: height))
+            glassFrame = list.frame
+            glassFrame.origin.x = max(sideInset, bar.frame.maxX - listWidth)
+            cornerRadius = 34.0
+        }
+        self.glassView.layer.anchorPoint = CGPoint(x: 0.5, y: bar.isAbove ? 1.0 : 0.0)
+        let anchorY = bar.isAbove ? glassFrame.maxY : glassFrame.minY
+        transition.setPosition(view: self.glassView, position: CGPoint(x: glassFrame.midX, y: anchorY))
+        transition.setBounds(view: self.glassView, bounds: CGRect(origin: CGPoint(), size: glassFrame.size))
+        self.glassView.update(size: glassFrame.size, cornerRadius: cornerRadius, isDark: self.isDark, tintColor: GlassBackgroundView.TintColor(kind: .custom(style: .default, color: self.isDark ? UIColor(rgb: 0x2c2c2e, alpha: 0.6) : UIColor(rgb: 0xffffff, alpha: 0.6))), isInteractive: true, transition: transition)
+        
+        // The bar keeps its place on the screen while the glass grows out of it.
+        transition.setFrame(view: self.barView, frame: CGRect(origin: CGPoint(x: bar.frame.minX - glassFrame.minX, y: bar.isAbove ? glassFrame.height - barSize.height : 0.0), size: barSize))
+        self.barView.isUserInteractionEnabled = !self.isExpanded
+        let listSize = CGSize(width: listWidth, height: self.isExpanded ? glassFrame.height : min(listHeight, maxY - minY))
+        transition.setFrame(view: self.listView, frame: CGRect(origin: CGPoint(x: glassFrame.width - listSize.width, y: bar.isAbove ? glassFrame.height - listSize.height : 0.0), size: listSize))
+        self.listView.contentSize = CGSize(width: listWidth, height: listHeight)
+        self.listView.isScrollEnabled = listHeight > listSize.height
+        self.listView.isUserInteractionEnabled = self.isExpanded
+        self.listView.accessibilityElementsHidden = !self.isExpanded
+        self.barView.accessibilityElementsHidden = self.isExpanded
+        let alphaTransition: ComponentTransition = transition.animation.isImmediate ? .immediate : .easeInOut(duration: 0.2)
+        alphaTransition.setAlpha(view: self.barView, alpha: self.isExpanded ? 0.0 : 1.0)
+        alphaTransition.setAlpha(view: self.listView, alpha: self.isExpanded ? 1.0 : 0.0)
     }
     
     func animateIn(bounce: Bool) {
-        if bounce {
-            self.containerNode.layer.animateSpring(from: NSNumber(value: Float(0.2)), to: NSNumber(value: Float(1.0)), keyPath: "transform.scale", duration: 0.4)
-            let containerPosition = self.containerNode.layer.position
-            self.containerNode.layer.animateSpring(from: NSValue(cgPoint: CGPoint(x: containerPosition.x, y: containerPosition.y + (self.arrowOnBottom ? 1.0 : -1.0) * self.containerNode.bounds.size.height / 2.0)), to: NSValue(cgPoint: containerPosition), keyPath: "position", duration: 0.4)
-        }
+        self.glassView.layer.animateSpring(from: NSNumber(value: Float(bounce ? 0.4 : 0.85)), to: NSNumber(value: Float(1.0)), keyPath: "transform.scale", duration: 0.4)
+        self.glassView.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.12)
         
-        if !(self.blurred && self.isDark) {
-            self.allowsGroupOpacity = true
-            self.layer.rasterizationScale = UIScreen.main.scale
-            self.layer.shouldRasterize = true
-        }
-        self.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.1, completion: { [weak self] _ in
-            self?.allowsGroupOpacity = false
-            self?.layer.shouldRasterize = false
-        })
-        
-        if let feedback = self.feedback {
-            feedback.impact(.light)
-        }
+        self.feedback?.impact(.light)
     }
     
     func animateOut(bounce: Bool, completion: @escaping () -> Void) {
-        if !(self.blurred && self.isDark) {
-            self.allowsGroupOpacity = true
-            self.layer.rasterizationScale = UIScreen.main.scale
-            self.layer.shouldRasterize = true
-        }
-        self.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false, completion: { [weak self] _ in
-            self?.allowsGroupOpacity = false
-            self?.layer.shouldRasterize = false
+        self.glassView.layer.animateScale(from: 1.0, to: 0.9, duration: 0.18, removeOnCompletion: false)
+        self.glassView.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.18, removeOnCompletion: false, completion: { _ in
             completion()
         })
     }
     
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        if let event = event {
-            var eventIsPresses = false
-            if #available(iOSApplicationExtension 9.0, iOS 9.0, *) {
-                eventIsPresses = event.type == .presses
+        if let event, event.type == .touches || event.type == .presses, !self.glassView.frame.contains(point) {
+            if self.dismissOnTap(self.view, point) {
+                self.dismiss()
+                return self.catchTapsOutside ? self.view : nil
             }
-            if event.type == .touches || eventIsPresses {
-                if !self.containerNode.frame.contains(point) {
-                    if self.dismissOnTap(self.view, point) {
-                        self.dismiss()
-                        if self.catchTapsOutside {
-                            return self.view
-                        } else {
-                            return nil
-                        }
-                    }
-                    if !self.dismissedByTouchOutside {
-                        self.dismissedByTouchOutside = true
-                        self.dismiss()
-                    }
-                    if self.catchTapsOutside {
-                        return self.view
-                    }
-                    return nil
-                }
+            if !self.dismissedByTouchOutside {
+                self.dismissedByTouchOutside = true
+                self.dismiss()
             }
+            return self.catchTapsOutside ? self.view : nil
         }
         return super.hitTest(point, with: event)
     }

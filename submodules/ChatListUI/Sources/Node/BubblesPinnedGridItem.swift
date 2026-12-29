@@ -6,9 +6,11 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
 import AvatarNode
+import AccountContext
 import ContextUI
 import TextFormat
 import TextNodeWithEntities
+import TelegramUIPreferences
 
 /// Bubbles: the pinned chats as Messages shows its pins: a grid of large avatars with their names under them, three in a
 /// row, at the top of the list. Each tile is the pinned chat's own `ChatListItem`: a tap does what a tap on its row does
@@ -276,11 +278,19 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
     private let titleNode: ImmediateTextNode
     private let unreadDotNode: ASImageNode
     private let previewBubbleNode: ASDisplayNode
-    private let previewTailNode: ASDisplayNode
+    private let previewTailLayer = CAShapeLayer()
     /// The preview's text, premium emoji included.
     private let previewTextNode: ImmediateTextNodeWithEntities
-    private var typingDotNodes: [ASDisplayNode] = []
+    private var typingView: BubblesTypingBubbleView?
     private var item: ChatListItem?
+
+    /// The people around an unread group's avatar, the one whose message the bubble shows first.
+    private var authorNodes: [EnginePeer.Id: AvatarNode] = [:]
+    private var recentAuthors: [EnginePeer] = []
+    private var recentAuthorsKey: (peerId: EnginePeer.Id, messageId: EngineMessage.Id)?
+    private let recentAuthorsDisposable = MetaDisposable()
+    private var updateAuthors: (() -> Void)?
+    private static let typingScale: CGFloat = 0.62
 
     override init() {
         self.contextContainer = ContextControllerSourceNode()
@@ -294,13 +304,11 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
         self.previewBubbleNode = ASDisplayNode()
         self.previewBubbleNode.cornerRadius = 12.0
         self.previewBubbleNode.isUserInteractionEnabled = false
-        self.previewTailNode = ASDisplayNode()
-        self.previewTailNode.isUserInteractionEnabled = false
         self.previewTextNode = ImmediateTextNodeWithEntities()
         self.previewTextNode.displaysAsynchronously = false
         self.previewTextNode.maximumNumberOfLines = 2
         self.previewTextNode.truncationMode = .byTruncatingTail
-        self.previewTextNode.textAlignment = .left
+        self.previewTextNode.textAlignment = .center
 
         super.init()
 
@@ -308,7 +316,6 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
         self.contextContainer.addSubnode(self.avatarNode)
         self.contextContainer.addSubnode(self.titleNode)
         self.contextContainer.addSubnode(self.unreadDotNode)
-        self.contextContainer.addSubnode(self.previewTailNode)
         self.contextContainer.addSubnode(self.previewBubbleNode)
         self.previewBubbleNode.addSubnode(self.previewTextNode)
 
@@ -329,8 +336,14 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
         self.contextContainer.isGestureEnabled = true
     }
 
+    deinit {
+        self.recentAuthorsDisposable.dispose()
+    }
+
     override func didLoad() {
         super.didLoad()
+        self.previewTailLayer.isHidden = true
+        self.contextContainer.layer.insertSublayer(self.previewTailLayer, below: self.previewBubbleNode.layer)
         self.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapped)))
     }
 
@@ -373,18 +386,20 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
             title = peer.displayTitle(strings: strings, displayOrder: item.presentationData.nameDisplayOrder)
         }
         self.titleNode.attributedText = NSAttributedString(string: title, font: Font.regular(13.0), textColor: theme.list.itemSecondaryTextColor)
-        let titleSize = self.titleNode.updateLayout(CGSize(width: size.width - 8.0, height: 100.0))
-        self.titleNode.frame = CGRect(x: floor((size.width - titleSize.width) * 0.5), y: avatarFrame.maxY + BubblesPinnedGridMetrics.titleSpacing, width: titleSize.width, height: titleSize.height)
 
-        // Unread: Messages' dot, at the avatar's upper left.
+        // Unread: Messages' dot, before the name.
         let isUnread = (peerData.combinedReadState?.isUnread ?? false) || peerData.hasUnseenMentions
+        let dotDiameter: CGFloat = 10.0
+        let dotWidth: CGFloat = isUnread ? dotDiameter + 3.0 : 0.0
+        let titleSize = self.titleNode.updateLayout(CGSize(width: size.width - 8.0 - dotWidth, height: 100.0))
+        let titleX = floor((size.width - titleSize.width - dotWidth) * 0.5) + dotWidth
+        self.titleNode.frame = CGRect(x: titleX, y: avatarFrame.maxY + BubblesPinnedGridMetrics.titleSpacing, width: titleSize.width, height: titleSize.height)
         if isUnread {
             let isMuted = peerData.isRemovedFromTotalUnreadCount && !peerData.hasUnseenMentions
             let color = isMuted ? theme.chatList.unreadBadgeInactiveBackgroundColor : theme.chatList.unreadBadgeActiveBackgroundColor
-            self.unreadDotNode.image = generateFilledCircleImage(diameter: 14.0, color: color)
+            self.unreadDotNode.image = generateFilledCircleImage(diameter: dotDiameter, color: color)
             self.unreadDotNode.isHidden = false
-            let dotOffset = avatarDiameter * 0.5 * (1.0 - 0.7071)
-            self.unreadDotNode.frame = CGRect(x: avatarFrame.minX + dotOffset - 7.0, y: avatarFrame.minY + dotOffset - 7.0, width: 14.0, height: 14.0)
+            self.unreadDotNode.frame = CGRect(x: titleX - dotWidth, y: self.titleNode.frame.midY - dotDiameter * 0.5, width: dotDiameter, height: dotDiameter)
         } else {
             self.unreadDotNode.isHidden = true
         }
@@ -396,15 +411,28 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
         self.accessibilityTraits = .button
     }
 
-    /// Messages' preview over a pinned chat: the unread incoming message, or a typing bubble, above the avatar.
+    /// Messages' preview over a pinned chat: the unread incoming message, or a typing bubble, above the avatar. In a group
+    /// it comes out of its author, who sits on the avatar's edge with the two people who wrote before.
     private func updatePreview(item: ChatListItem, peerData: ChatListItemContent.PeerData, size: CGSize, avatarFrame: CGRect) {
         let theme = item.presentationData.theme
         // Messages' gray (systemGray5): lighter than the dark list, darker than the light one.
-        let bubbleColor = theme.overallDarkAppearance ? UIColor(rgb: 0x3a3a3c) : UIColor(rgb: 0xe9e9eb)
-        let isTyping = !(peerData.inputActivities ?? []).isEmpty
+        let colors = BubblesTypingBubbleView.distinctColors(fillColor: theme.overallDarkAppearance ? UIColor(rgb: 0x3a3a3c) : UIColor(rgb: 0xe9e9eb), dotColor: theme.list.itemSecondaryTextColor, background: theme.chatList.backgroundColor)
+        let isLocked = BubblesChatLock.isLocked(accountPeerId: item.context.account.peerId.toInt64(), peerId: peerData.peer.peerId.toInt64())
+
+        var activities = peerData.inputActivities ?? []
+        if activities.isEmpty, let bubblesFakeInputActivity, let author = peerData.messages.last?.author {
+            activities = [(author, bubblesFakeInputActivity)]
+        }
+        let typingActivity = bubblesTypingBubbleActivity(activities.map { $0.1 })
+
+        var unreadMessage: EngineMessage?
+        if !isLocked, let readState = peerData.combinedReadState, readState.isUnread, readState.count > 0, let message = peerData.messages.last, message.flags.contains(.Incoming) {
+            unreadMessage = message
+        }
+
         var text: String?
         var textEntities: [MessageTextEntity] = []
-        if !isTyping, let readState = peerData.combinedReadState, readState.isUnread, readState.count > 0, let message = peerData.messages.last, message.flags.contains(.Incoming) {
+        if typingActivity == nil, unreadMessage != nil {
             let strings = chatListItemStrings(strings: item.presentationData.strings, nameDisplayOrder: item.presentationData.nameDisplayOrder, dateTimeFormat: item.presentationData.dateTimeFormat, contentSettings: item.context.currentContentSettings.with { $0 }, messages: peerData.messages, chatPeer: peerData.peer, accountPeerId: item.context.account.peerId)
             // Line breaks become spaces one for one, so the premium emoji's ranges still match.
             let value = strings.messageText.replacingOccurrences(of: "\n", with: " ")
@@ -418,69 +446,224 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
                 }
             }
         }
-        guard isTyping || text != nil else {
-            self.previewBubbleNode.isHidden = true
-            self.previewTailNode.isHidden = true
-            for dot in self.typingDotNodes {
-                dot.removeFromSupernode()
+
+        var isGroup = false
+        if let peer = peerData.peer.peer {
+            switch peer {
+            case .legacyGroup:
+                isGroup = true
+            case let .channel(channel):
+                if case .group = channel.info {
+                    isGroup = true
+                }
+            default:
+                break
             }
-            self.typingDotNodes = []
+        }
+
+        // Who the bubble comes from.
+        var speaker: EnginePeer?
+        if isGroup && !isLocked {
+            if typingActivity != nil {
+                speaker = activities.first?.0
+            } else if text != nil {
+                speaker = unreadMessage?.author
+            }
+        }
+        if speaker != nil, let unreadMessage {
+            self.loadRecentAuthors(context: item.context, peerId: peerData.peer.peerId, messageId: unreadMessage.id)
+        } else {
+            self.recentAuthorsKey = nil
+            self.recentAuthors = []
+            self.recentAuthorsDisposable.set(nil)
+        }
+
+        guard typingActivity != nil || text != nil else {
+            self.previewBubbleNode.isHidden = true
+            self.previewTailLayer.isHidden = true
+            self.typingView?.removeFromSuperview()
+            self.typingView = nil
+            self.updateAuthors = nil
+            self.layoutAuthors(context: item.context, theme: theme, authors: [], center: avatarFrame.center, radius: avatarFrame.width * 0.5, speakerY: 0.0, isOnRight: false)
             return
         }
         self.previewBubbleNode.isHidden = false
-        self.previewTailNode.isHidden = false
-        self.previewBubbleNode.backgroundColor = bubbleColor
-        self.previewTailNode.backgroundColor = bubbleColor
+        self.previewTailLayer.isHidden = false
+        self.previewBubbleNode.backgroundColor = colors.fill
 
         let bubbleSize: CGSize
-        if let text {
-            for dot in self.typingDotNodes {
-                dot.removeFromSupernode()
+        if let typingActivity {
+            self.previewTextNode.isHidden = true
+            let typingView: BubblesTypingBubbleView
+            if let current = self.typingView {
+                typingView = current
+            } else {
+                typingView = BubblesTypingBubbleView()
+                typingView.layer.anchorPoint = CGPoint()
+                typingView.transform = CGAffineTransform(scaleX: Self.typingScale, y: Self.typingScale)
+                self.typingView = typingView
+                self.previewBubbleNode.view.addSubview(typingView)
+                typingView.startAnimating()
             }
-            self.typingDotNodes = []
+            // Only its icon and dots: the bubble is this tile's own. Its view leaves 8pt for a tail on the left.
+            typingView.update(fillColor: .clear, dotColor: colors.dot, activity: typingActivity)
+            let typingWidth = BubblesTypingBubbleView.width(for: typingActivity)
+            typingView.bounds = CGRect(origin: CGPoint(), size: CGSize(width: typingWidth + 8.0, height: BubblesTypingBubbleView.size.height))
+            bubbleSize = CGSize(width: ceil(typingWidth * Self.typingScale) + 6.0, height: 26.0)
+            typingView.center = CGPoint(x: 3.0 - 8.0 * Self.typingScale, y: (bubbleSize.height - BubblesTypingBubbleView.size.height * Self.typingScale) * 0.5)
+        } else {
+            self.typingView?.removeFromSuperview()
+            self.typingView = nil
             self.previewTextNode.isHidden = false
             // The message's premium emoji drawn as they are, as the row's own preview draws them.
+            let text = text ?? ""
             let textFont = Font.regular(12.0)
             let textColor = theme.list.itemPrimaryTextColor
             if textEntities.isEmpty {
-                self.previewTextNode.attributedText = NSAttributedString(string: text, font: textFont, textColor: textColor)
+                self.previewTextNode.attributedText = NSAttributedString(string: text, font: textFont, textColor: textColor, paragraphAlignment: .center)
             } else {
                 self.previewTextNode.attributedText = stringWithAppliedEntities(text, entities: textEntities, baseColor: textColor, linkColor: textColor, baseFont: textFont, linkFont: textFont, boldFont: textFont, italicFont: textFont, boldItalicFont: textFont, fixedFont: textFont, blockQuoteFont: textFont, underlineLinks: false, message: peerData.messages.last?._asMessage())
             }
             self.previewTextNode.arguments = TextNodeWithEntities.Arguments(context: item.context, cache: item.context.animationCache, renderer: item.context.animationRenderer, placeholderColor: textColor.withAlphaComponent(0.2), attemptSynchronous: false)
             self.previewTextNode.visibility = true
             let textSize = self.previewTextNode.updateLayout(CGSize(width: size.width - 4.0 - 20.0, height: 100.0))
-            bubbleSize = CGSize(width: textSize.width + 20.0, height: textSize.height + 12.0)
-            self.previewTextNode.frame = CGRect(origin: CGPoint(x: 10.0, y: 6.0), size: textSize)
-        } else {
-            self.previewTextNode.isHidden = true
-            bubbleSize = CGSize(width: 44.0, height: 26.0)
-            if self.typingDotNodes.isEmpty {
-                for i in 0 ..< 3 {
-                    let dot = ASDisplayNode()
-                    dot.cornerRadius = 3.0
-                    self.previewBubbleNode.addSubnode(dot)
-                    self.typingDotNodes.append(dot)
-                    let animation = CABasicAnimation(keyPath: "opacity")
-                    animation.fromValue = 1.0
-                    animation.toValue = 0.3
-                    animation.duration = 0.6
-                    animation.autoreverses = true
-                    animation.repeatCount = .infinity
-                    animation.beginTime = CACurrentMediaTime() + Double(i) * 0.2
-                    dot.layer.add(animation, forKey: "typing")
+            // Never narrower than it is tall with a tail under it: one letter is a round bubble.
+            bubbleSize = CGSize(width: max(40.0, textSize.width + 20.0), height: textSize.height + 12.0)
+            self.previewTextNode.frame = CGRect(origin: CGPoint(x: floor((bubbleSize.width - textSize.width) * 0.5), y: 6.0), size: textSize)
+        }
+
+        // The bubble sits over the avatar's top. From a private chat it is centred; in a group it leans to its author, whose
+        // face stands on the avatar's edge right under it (measured on Messages' pinned groups).
+        let bubbleY = avatarFrame.minY - 10.0
+        let bubbleBottom = bubbleY + bubbleSize.height
+        let radius = avatarFrame.width * 0.5
+        let speakerY = bubbleBottom + 4.0 + Self.speakerDiameter * 0.5
+        // The same person is always on the same side.
+        let isOnRight = speaker.map { abs($0.id.id._internalGetInt64Value()) % 2 == 1 } ?? false
+        let side: CGFloat = isOnRight ? 1.0 : -1.0
+        var bubbleX = floor((size.width - bubbleSize.width) * 0.5)
+        var tailX = bubbleX + min(18.0, bubbleSize.width * 0.5)
+        if speaker != nil {
+            let speakerX = avatarFrame.midX + side * sqrt(max(0.0, radius * radius - pow(speakerY - avatarFrame.midY, 2.0)))
+            let leaning = isOnRight ? speakerX + Self.speakerDiameter * 0.5 - 5.0 - bubbleSize.width : speakerX - Self.speakerDiameter * 0.5 + 5.0
+            bubbleX = floor(min(max(leaning, min(2.0, bubbleX)), max(size.width - 2.0 - bubbleSize.width, bubbleX)))
+            tailX = speakerX - side * 12.0
+        }
+        let bubbleFrame = CGRect(x: bubbleX, y: bubbleY, width: bubbleSize.width, height: bubbleSize.height)
+        let cornerRadius = min(14.0, bubbleSize.height * 0.5)
+        self.previewBubbleNode.frame = bubbleFrame
+        self.previewBubbleNode.cornerRadius = cornerRadius
+        tailX = min(max(tailX, bubbleFrame.minX + cornerRadius), bubbleFrame.maxX - cornerRadius)
+
+        // A short curl from the bubble's bottom edge, bent towards the one who speaks.
+        let tail = UIBezierPath()
+        tail.move(to: CGPoint(x: tailX - side * 7.0, y: bubbleBottom - 3.0))
+        tail.addQuadCurve(to: CGPoint(x: tailX + side * 5.0, y: bubbleBottom + 6.0), controlPoint: CGPoint(x: tailX - side * 3.0, y: bubbleBottom + 4.0))
+        tail.addQuadCurve(to: CGPoint(x: tailX + side * 7.0, y: bubbleBottom - 3.0), controlPoint: CGPoint(x: tailX + side * 2.0, y: bubbleBottom + 1.0))
+        tail.close()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.previewTailLayer.path = tail.cgPath
+        self.previewTailLayer.fillColor = colors.fill.cgColor
+        CATransaction.commit()
+
+        let context = item.context
+        let showsOthers = unreadMessage != nil
+        let update: () -> Void = { [weak self] in
+            guard let self else {
+                return
+            }
+            var authors: [EnginePeer] = []
+            if let speaker {
+                authors.append(speaker)
+                if showsOthers {
+                    authors.append(contentsOf: self.recentAuthors.filter { $0.id != speaker.id }.prefix(2))
                 }
             }
-            for (i, dot) in self.typingDotNodes.enumerated() {
-                dot.backgroundColor = theme.list.itemSecondaryTextColor
-                dot.frame = CGRect(x: 9.0 + CGFloat(i) * 10.0, y: 10.0, width: 6.0, height: 6.0)
+            self.layoutAuthors(context: context, theme: theme, authors: authors, center: avatarFrame.center, radius: radius, speakerY: speakerY, isOnRight: isOnRight)
+        }
+        self.updateAuthors = update
+        update()
+    }
+
+    private static let speakerDiameter: CGFloat = 28.0
+    private static let authorDiameter: CGFloat = 16.0
+
+    /// Each new message looks up who wrote before it; until then the people already known stay.
+    private func loadRecentAuthors(context: AccountContext, peerId: EnginePeer.Id, messageId: EngineMessage.Id) {
+        if let key = self.recentAuthorsKey, key.peerId == peerId, key.messageId == messageId {
+            return
+        }
+        if self.recentAuthorsKey?.peerId != peerId {
+            self.recentAuthors = []
+        }
+        self.recentAuthorsKey = (peerId, messageId)
+        self.recentAuthorsDisposable.set((context.engine.messages.bubblesRecentIncomingAuthors(peerId: peerId, limit: 3)
+        |> deliverOnMainQueue).start(next: { [weak self] authors in
+            guard let self, !authors.isEmpty, authors.map(\.id) != self.recentAuthors.map(\.id) else {
+                return
+            }
+            self.recentAuthors = authors
+            self.updateAuthors?()
+        }))
+    }
+
+    /// The first author large under the bubble, the second small further down the same side, the third small on the other.
+    private func layoutAuthors(context: AccountContext, theme: PresentationTheme, authors: [EnginePeer], center: CGPoint, radius: CGFloat, speakerY: CGFloat, isOnRight: Bool) {
+        for (id, node) in self.authorNodes where !authors.contains(where: { $0.id == id }) {
+            self.authorNodes.removeValue(forKey: id)
+            UIView.animate(withDuration: 0.2, animations: {
+                node.view.alpha = 0.0
+                node.view.transform = CGAffineTransform(scaleX: 0.1, y: 0.1)
+            }, completion: { _ in
+                node.removeFromSupernode()
+            })
+        }
+        let speakerAngle = asin(min(1.0, max(-1.0, (speakerY - center.y) / max(1.0, radius))))
+        for (index, author) in authors.enumerated() {
+            // Down from the horizontal, on the speaker's side or the other.
+            let angle: CGFloat
+            let onRight: Bool
+            switch index {
+            case 0:
+                angle = speakerAngle
+                onRight = isOnRight
+            case 1:
+                angle = speakerAngle + 0.8
+                onRight = isOnRight
+            default:
+                angle = 0.15
+                onRight = !isOnRight
+            }
+            let position = CGPoint(x: center.x + (onRight ? 1.0 : -1.0) * cos(angle) * radius, y: center.y + sin(angle) * radius)
+            let scale = index == 0 ? 1.0 : Self.authorDiameter / Self.speakerDiameter
+            let transform = CGAffineTransform(scaleX: scale, y: scale)
+
+            let node: AvatarNode
+            var isNew = false
+            if let current = self.authorNodes[author.id] {
+                node = current
+            } else {
+                node = AvatarNode(font: avatarPlaceholderFont(size: 12.0))
+                node.isUserInteractionEnabled = false
+                node.frame = CGRect(origin: CGPoint(), size: CGSize(width: Self.speakerDiameter, height: Self.speakerDiameter))
+                self.authorNodes[author.id] = node
+                self.contextContainer.insertSubnode(node, belowSubnode: self.previewBubbleNode)
+                isNew = true
+            }
+            node.setPeer(context: context, theme: theme, peer: author, emptyColor: theme.list.mediaPlaceholderColor, displayDimensions: CGSize(width: Self.speakerDiameter, height: Self.speakerDiameter))
+            if isNew {
+                node.view.center = position
+                node.view.alpha = 0.0
+                node.view.transform = CGAffineTransform(scaleX: scale * 0.3, y: scale * 0.3)
+            }
+            if isNew || node.view.center != position || node.view.transform != transform {
+                UIView.animate(withDuration: 0.4, delay: 0.0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                    node.view.center = position
+                    node.view.alpha = 1.0
+                    node.view.transform = transform
+                })
             }
         }
-        // The bubble sits over the avatar's top, its tail toward the avatar's centre.
-        let bubbleFrame = CGRect(x: floor((size.width - bubbleSize.width) * 0.5), y: avatarFrame.minY - 10.0, width: bubbleSize.width, height: bubbleSize.height)
-        self.previewBubbleNode.frame = bubbleFrame
-        self.previewBubbleNode.cornerRadius = min(12.0, bubbleSize.height * 0.5)
-        self.previewTailNode.frame = CGRect(x: bubbleFrame.minX + 10.0, y: bubbleFrame.maxY - 1.0, width: 7.0, height: 7.0)
-        self.previewTailNode.cornerRadius = 3.5
     }
 }

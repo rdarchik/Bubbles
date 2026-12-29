@@ -28,6 +28,38 @@ public final class BubblesTypingBubbleView: UIView {
         return activity == .typing ? size.width : size.width + 24.0
     }
 
+    /// `fillColor`, or a grey that shows where a theme paints its incoming bubbles nearly the colour of `background`; the
+    /// dots' colour with it.
+    public static func distinctColors(fillColor: UIColor, dotColor: UIColor, background: UIColor) -> (fill: UIColor, dot: UIColor) {
+        func components(_ color: UIColor) -> (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {
+            var red: CGFloat = 0.0
+            var green: CGFloat = 0.0
+            var blue: CGFloat = 0.0
+            var alpha: CGFloat = 0.0
+            color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+            return (red, green, blue, alpha)
+        }
+        let back = components(background)
+        let raw = components(fillColor)
+        // A translucent fill is seen over the background.
+        let fill = (red: back.red + (raw.red - back.red) * raw.alpha, green: back.green + (raw.green - back.green) * raw.alpha, blue: back.blue + (raw.blue - back.blue) * raw.alpha)
+        var resultFill = UIColor(red: fill.red, green: fill.green, blue: fill.blue, alpha: 1.0)
+        let isDark = back.red * 0.299 + back.green * 0.587 + back.blue * 0.114 < 0.5
+        if max(abs(fill.red - back.red), abs(fill.green - back.green), abs(fill.blue - back.blue)) < (isDark ? 0.14 : 0.075) {
+            let target: CGFloat = isDark ? 1.0 : 0.0
+            let amount: CGFloat = isDark ? 0.2 : 0.11
+            resultFill = UIColor(red: back.red + (target - back.red) * amount, green: back.green + (target - back.green) * amount, blue: back.blue + (target - back.blue) * amount, alpha: 1.0)
+        }
+        let seen = components(resultFill)
+        let dot = components(dotColor)
+        var resultDot = dotColor
+        if max(abs(dot.red - seen.red), abs(dot.green - seen.green), abs(dot.blue - seen.blue)) * dot.alpha < 0.2 {
+            let fillIsDark = seen.red * 0.299 + seen.green * 0.587 + seen.blue * 0.114 < 0.5
+            resultDot = fillIsDark ? UIColor(white: 1.0, alpha: 0.65) : UIColor(white: 0.0, alpha: 0.5)
+        }
+        return (resultFill, resultDot)
+    }
+
     override public init(frame: CGRect) {
         super.init(frame: frame)
         self.isUserInteractionEnabled = false
@@ -95,6 +127,14 @@ public final class BubblesTypingBubbleView: UIView {
         }
     }
 
+    override public func didMoveToWindow() {
+        super.didMoveToWindow()
+        // Off screen the dots' animations are dropped.
+        if self.window != nil {
+            self.startAnimating()
+        }
+    }
+
     public func startAnimating() {
         for (i, dot) in self.dots.enumerated() {
             dot.layer.removeAllAnimations()
@@ -103,6 +143,8 @@ public final class BubblesTypingBubbleView: UIView {
             animation.keyTimes = [0.0, 0.2, 0.4, 1.0]
             animation.duration = 1.2
             animation.repeatCount = .infinity
+            // The app going to the background would remove it, and the dots would stand still after that.
+            animation.isRemovedOnCompletion = false
             animation.beginTime = CACurrentMediaTime() + 0.2 * Double(i)
             dot.layer.add(animation, forKey: "pulse")
             dot.layer.opacity = 0.35

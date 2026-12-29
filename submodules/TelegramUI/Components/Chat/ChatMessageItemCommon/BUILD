@@ -15,6 +15,7 @@ swift_library(
         "//submodules/Display",
         "//submodules/TelegramCore",
         "//submodules/Emoji",
+        "//submodules/TextFormat",
     ],
     visibility = [
         "//visibility:public",

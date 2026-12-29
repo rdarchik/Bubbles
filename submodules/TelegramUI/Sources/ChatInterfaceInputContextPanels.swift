@@ -27,7 +27,7 @@ private func inputQueryResultPriority(_ result: ChatPresentationInputQueryResult
     }
 }
 
-private func hasBannedInlineContent(chatPresentationInterfaceState: ChatPresentationInterfaceState) -> Bool {
+func hasBannedInlineContent(chatPresentationInterfaceState: ChatPresentationInterfaceState) -> Bool {
     if let channel = chatPresentationInterfaceState.renderedPeer?.peer as? TelegramChannel {
         let canBypass = canBypassRestrictions(chatPresentationInterfaceState: chatPresentationInterfaceState)
         return channel.hasBannedPermission(.banSendInline, ignoreDefault: canBypass) != nil

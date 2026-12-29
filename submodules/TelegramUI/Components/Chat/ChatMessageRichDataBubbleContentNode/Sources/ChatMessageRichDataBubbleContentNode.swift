@@ -320,6 +320,7 @@ public class ChatMessageRichDataBubbleContentNode: ChatMessageBubbleContentNode 
         if let quoteHighlightingNode = self.quoteHighlightingNode {
             self.quoteHighlightingNode = nil
             quoteHighlightingNode.removeFromSupernode()
+            self.pageView?.alpha = 1.0
         }
     }
 
@@ -2919,7 +2920,7 @@ extension ChatMessageRichDataBubbleContentNode: ChatMessageQuoteSourceContentNod
 
     /// The rects (in `containerNode` coordinates) of the text a rich quote shows: its flat text is
     /// located among the page's quotable nodes, then mapped to display ranges through the stamps.
-    private func quoteRects(text: String?, offset: Int?) -> [CGRect] {
+    private func quoteRects(text: String?, offset: Int?, lettersOnly: Bool = false) -> [CGRect] {
         guard let text, !text.isEmpty, self.quotablePage != nil, let pageView = self.pageView else {
             return []
         }
@@ -2928,8 +2929,14 @@ extension ChatMessageRichDataBubbleContentNode: ChatMessageQuoteSourceContentNod
         }
         var rects: [CGRect] = []
         for range in adapter.ranges(showing: richReplyQuoteNodeRanges(nodes: self.quotableNodes, quoteText: text, offset: offset)) {
-            if let result = adapter.textRangeRects(in: range) {
-                rects.append(contentsOf: result.rects)
+            var ranges = [range]
+            if lettersOnly, let currentText = adapter.currentText {
+                ranges = bubblesQuoteLetterRanges(string: currentText, range: range)
+            }
+            for range in ranges {
+                if let result = adapter.textRangeRects(in: range) {
+                    rects.append(contentsOf: result.rects)
+                }
             }
         }
         return rects
@@ -2952,7 +2959,12 @@ extension ChatMessageRichDataBubbleContentNode: ChatMessageQuoteSourceContentNod
         } else {
             self.currentQuoteHighlight = nil
         }
-        let rects = self.quoteRects(text: text, offset: offset)
+        var rects = self.quoteRects(text: text, offset: offset, lettersOnly: true)
+        let hasLetters = !rects.isEmpty
+        if !hasLetters {
+            // Only emoji: the plain highlight.
+            rects = self.quoteRects(text: text, offset: offset)
+        }
         if rects.isEmpty, let text, !text.isEmpty {
             self.expandShowMoreIfQuoteIsHidden(text: text, offset: offset)
         }
@@ -2964,12 +2976,28 @@ extension ChatMessageRichDataBubbleContentNode: ChatMessageQuoteSourceContentNod
                 highlightingNode = LinkHighlightingNode(color: color)
                 highlightingNode.useModernPathCalculation = true
                 self.quoteHighlightingNode = highlightingNode
-                self.containerNode.insertSubnode(highlightingNode, at: 0)
+                highlightingNode.isUserInteractionEnabled = false
+                self.containerNode.addSubnode(highlightingNode)
             }
             highlightingNode.frame = self.containerNode.bounds
             highlightingNode.updateRects(rects)
+            if hasLetters, let pageView = self.pageView {
+                var style: BubblesQuoteGradientStyle = .onDark
+                if let item = self.item {
+                    let theme = item.presentationData.theme.theme.chat.message
+                    let isIncoming = item.message.effectivelyIncoming(item.context.account.peerId)
+                    style = BubblesQuoteGradientStyle(textColor: isIncoming ? theme.incoming.primaryTextColor : theme.outgoing.primaryTextColor, isColoredBubble: !isIncoming)
+                }
+                bubblesApplyQuoteGradient(to: highlightingNode, source: pageView.layer, sourceOrigin: pageView.frame.origin, style: style)
+                UIView.animate(withDuration: 0.25, animations: {
+                    pageView.alpha = bubblesQuoteDimmedTextAlpha
+                })
+            }
         } else if let quoteHighlightingNode = self.quoteHighlightingNode {
             self.quoteHighlightingNode = nil
+            UIView.animate(withDuration: animated ? 0.25 : 0.0, animations: {
+                self.pageView?.alpha = 1.0
+            })
             if animated {
                 quoteHighlightingNode.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false, completion: { [weak quoteHighlightingNode] _ in
                     quoteHighlightingNode?.removeFromSupernode()
@@ -3013,20 +3041,9 @@ extension ChatMessageRichDataBubbleContentNode: ChatMessageQuoteSourceContentNod
             return nil
         }
         currentRect = currentRect.insetBy(dx: -quoteHighlightingNode.inset, dy: -quoteHighlightingNode.inset)
-        let innerRect = currentRect.offsetBy(dx: quoteHighlightingNode.frame.minX, dy: quoteHighlightingNode.frame.minY)
 
-        quoteHighlightingNode.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.1, delay: 0.04)
-
-        let fromScale = CGPoint(x: sourceFrame.width / innerRect.width, y: sourceFrame.height / innerRect.height)
-        var fromTransform = CATransform3DIdentity
-        let fromOffset = CGPoint(x: sourceFrame.midX - innerRect.midX, y: sourceFrame.midY - innerRect.midY)
-        fromTransform = CATransform3DTranslate(fromTransform, fromOffset.x, fromOffset.y, 0.0)
-        fromTransform = CATransform3DTranslate(fromTransform, -quoteHighlightingNode.bounds.width * 0.5 + currentRect.midX, -quoteHighlightingNode.bounds.height * 0.5 + currentRect.midY, 0.0)
-        fromTransform = CATransform3DScale(fromTransform, fromScale.x, fromScale.y, 1.0)
-        fromTransform = CATransform3DTranslate(fromTransform, quoteHighlightingNode.bounds.width * 0.5 - currentRect.midX, quoteHighlightingNode.bounds.height * 0.5 - currentRect.midY, 0.0)
-
-        quoteHighlightingNode.transform = fromTransform
-        transition.updateTransform(node: quoteHighlightingNode, transform: CGAffineTransformIdentity)
+        // The letters light up where they are; only the bubble's highlight shrinks to them.
+        quoteHighlightingNode.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.25)
 
         return currentRect.offsetBy(dx: quoteHighlightingNode.frame.minX, dy: quoteHighlightingNode.frame.minY)
     }

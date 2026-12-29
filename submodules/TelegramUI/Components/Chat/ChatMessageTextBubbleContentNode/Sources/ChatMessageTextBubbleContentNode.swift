@@ -3,6 +3,7 @@ import UIKit
 import AsyncDisplayKit
 import Display
 import TelegramCore
+import TelegramPresentationData
 import TextFormat
 import UrlEscaping
 import TelegramUniversalVideoContent
@@ -796,7 +797,20 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                 let sideInsets = layoutConstants.text.bubbleInsets.left + layoutConstants.text.bubbleInsets.right
                 suggestedBoundingWidth += sideInsets
                 
+                // Bubbles: a letter or two still get a bubble with room for the tail, and stand in its middle.
+                var bubblesExtraWidth: CGFloat = 0.0
+                if item.presentationData.chatBubbleCorners.bubbleMode && suggestedBoundingWidth < bubblesTailedBodyMinWidth {
+                    bubblesExtraWidth = bubblesTailedBodyMinWidth - suggestedBoundingWidth
+                    suggestedBoundingWidth = bubblesTailedBodyMinWidth
+                }
+                
                 return (suggestedBoundingWidth, { [weak self] boundingWidth in
+                    // Not beside something wider in the same bubble, a link's preview.
+                    let bubblesCentering = boundingWidth <= bubblesTailedBodyMinWidth ? floorToScreenPixels(bubblesExtraWidth / 2.0) : 0.0
+                    let textFrame = textFrame.offsetBy(dx: bubblesCentering, dy: 0.0)
+                    let realTextFrame = realTextFrame.offsetBy(dx: bubblesCentering, dy: 0.0)
+                    let textFrameWithoutInsets = textFrameWithoutInsets.offsetBy(dx: bubblesCentering, dy: 0.0)
+                    
                     var boundingSize: CGSize
                     
                     let statusSizeAndApply = statusSuggestedWidthAndContinue?.1(boundingWidth - sideInsets)
@@ -806,7 +820,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                         boundingSize.height += statusSizeAndApply.0.height
                     }
 
-                    boundingSize.width += layoutConstants.text.bubbleInsets.left + layoutConstants.text.bubbleInsets.right
+                    boundingSize.width += layoutConstants.text.bubbleInsets.left + layoutConstants.text.bubbleInsets.right + bubblesExtraWidth
                     
                     boundingSize.height += topInset + bottomInset
                     
@@ -1549,23 +1563,9 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
             }
             if !currentRect.isEmpty {
                 currentRect = currentRect.insetBy(dx: -quoteHighlightingNode.inset, dy: -quoteHighlightingNode.inset)
-                let innerRect = currentRect.offsetBy(dx: quoteHighlightingNode.frame.minX, dy: quoteHighlightingNode.frame.minY)
                 
-                quoteHighlightingNode.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.1, delay: 0.04)
-                
-                let fromScale = CGPoint(x: sourceFrame.width / innerRect.width, y: sourceFrame.height / innerRect.height)
-                
-                var fromTransform = CATransform3DIdentity
-                let fromOffset = CGPoint(x: sourceFrame.midX - innerRect.midX, y: sourceFrame.midY - innerRect.midY)
-                
-                fromTransform = CATransform3DTranslate(fromTransform, fromOffset.x, fromOffset.y, 0.0)
-                
-                fromTransform = CATransform3DTranslate(fromTransform, -quoteHighlightingNode.bounds.width * 0.5 + currentRect.midX, -quoteHighlightingNode.bounds.height * 0.5 + currentRect.midY, 0.0)
-                fromTransform = CATransform3DScale(fromTransform, fromScale.x, fromScale.y, 1.0)
-                fromTransform = CATransform3DTranslate(fromTransform, quoteHighlightingNode.bounds.width * 0.5 - currentRect.midX, quoteHighlightingNode.bounds.height * 0.5 - currentRect.midY, 0.0)
-                
-                quoteHighlightingNode.transform = fromTransform
-                transition.updateTransform(node: quoteHighlightingNode, transform: CGAffineTransformIdentity)
+                // The letters light up where they are; only the bubble's highlight shrinks to them.
+                quoteHighlightingNode.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.25)
                 
                 return currentRect.offsetBy(dx: quoteHighlightingNode.frame.minX, dy: quoteHighlightingNode.frame.minY)
             }
@@ -1597,12 +1597,24 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
         return nil
     }
     
+    /// The words around a lit quote step back.
+    private func updateTextDimmedAroundQuote(_ isDimmed: Bool, animated: Bool) {
+        let transition: ContainedViewLayoutTransition = animated ? .animated(duration: 0.25, curve: .easeInOut) : .immediate
+        transition.updateAlpha(node: self.textNode.textNode, alpha: isDimmed ? bubblesQuoteDimmedTextAlpha : 1.0)
+    }
+
     public func updateQuoteTextHighlightState(text: String?, offset: Int?, color: UIColor, animated: Bool) {
         var rectsSet: [CGRect] = []
+        var hasLetters = false
         if let text = text, !text.isEmpty, let cachedLayout = self.textNode.textNode.cachedLayout, let layoutString = cachedLayout.attributedString {
             let quoteRange = findQuoteRange(layoutString: layoutString, quoteText: text, offset: offset)
-            if let quoteRange, let rects = cachedLayout.rangeRects(in: quoteRange)?.rects, !rects.isEmpty {
-                rectsSet = rects
+            if let quoteRange {
+                rectsSet = bubblesQuoteLetterRanges(string: layoutString, range: quoteRange).flatMap { cachedLayout.rangeRects(in: $0)?.rects ?? [] }
+                hasLetters = !rectsSet.isEmpty
+                if !hasLetters {
+                    // Only emoji: the plain highlight.
+                    rectsSet = cachedLayout.rangeRects(in: quoteRange)?.rects ?? []
+                }
             }
         }
         if !rectsSet.isEmpty {
@@ -1612,14 +1624,26 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                 textHighlightNode = current
             } else {
                 textHighlightNode = LinkHighlightingNode(color: color)
+                textHighlightNode.isUserInteractionEnabled = false
                 self.quoteHighlightingNode = textHighlightNode
-                self.containerNode.insertSubnode(textHighlightNode, belowSubnode: self.textNode.textNode)
+                self.containerNode.insertSubnode(textHighlightNode, aboveSubnode: self.textNode.textNode)
             }
             textHighlightNode.frame = self.textNode.textNode.frame
             textHighlightNode.updateRects(rects)
+            if hasLetters {
+                var style: BubblesQuoteGradientStyle = .onDark
+                if let item = self.item {
+                    let theme = item.presentationData.theme.theme.chat.message
+                    let isIncoming = item.message.effectivelyIncoming(item.context.account.peerId)
+                    style = BubblesQuoteGradientStyle(textColor: isIncoming ? theme.incoming.primaryTextColor : theme.outgoing.primaryTextColor, isColoredBubble: !isIncoming)
+                }
+                bubblesApplyQuoteGradient(to: textHighlightNode, source: self.textNode.textNode.layer, style: style)
+                self.updateTextDimmedAroundQuote(true, animated: true)
+            }
         } else {
             if let quoteHighlightingNode = self.quoteHighlightingNode {
                 self.quoteHighlightingNode = nil
+                self.updateTextDimmedAroundQuote(false, animated: animated)
                 if animated {
                     quoteHighlightingNode.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false, completion: { [weak quoteHighlightingNode] _ in
                         quoteHighlightingNode?.removeFromSupernode()
