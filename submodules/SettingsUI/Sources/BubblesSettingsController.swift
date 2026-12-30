@@ -308,13 +308,12 @@ private enum BubblesSettingsRow: Equatable {
     case calls(String, Bool)
     case downloadBoost(BubblesTransferBoost.DownloadMode, String, Bool)
     case screen(BubblesSettingsScreen, String, String)
-    case inputPlaceholder(String, String, String)
     case menuBlur(String, String, String, Double, BubblesBlurPreviewTexts)
 
     /// What the search matches.
     var title: String {
         switch self {
-        case let .toggle(_, title, _), let .calls(title, _), let .downloadBoost(_, title, _), let .screen(_, title, _), let .inputPlaceholder(title, _, _), let .menuBlur(title, _, _, _, _):
+        case let .toggle(_, title, _), let .calls(title, _), let .downloadBoost(_, title, _), let .screen(_, title, _), let .menuBlur(title, _, _, _, _):
             return title
         }
     }
@@ -330,8 +329,6 @@ private enum BubblesSettingsRow: Equatable {
             return "downloadBoost.\(mode)"
         case let .screen(screen, _, _):
             return "screen.\(screen.rawValue)"
-        case .inputPlaceholder:
-            return "inputPlaceholder"
         case .menuBlur:
             return "menuBlur"
         }
@@ -411,14 +408,6 @@ private struct BubblesSettingsEntry: ItemListNodeEntry {
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, action: {
                 arguments.openScreen(screen)
             })
-        case let .inputPlaceholder(title, value, messageTitle):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: value, sectionId: self.section, style: .blocks, disclosureStyle: .optionArrows, action: nil, menu: {
-                return UIMenu(children: BubblesTabSettings.InputPlaceholder.allCases.map { option in
-                    return UIAction(title: option == .iMessage ? "iMessage" : messageTitle, state: option == BubblesTabSettings.inputPlaceholder ? .on : .off, handler: { _ in
-                        BubblesTabSettings.inputPlaceholder = option
-                    })
-                })
-            })
         case let .menuBlur(_, minimumLabel, maximumLabel, value, preview):
             return BubblesSliderItem(theme: presentationData.theme, minimumLabel: minimumLabel, maximumLabel: maximumLabel, valueText: { value in
                 return "\(Int((value * 100.0).rounded()))%"
@@ -452,10 +441,8 @@ private func bubblesSettingsBlocks(_ category: BubblesSettingsCategory, language
                 "Hold a chat in the list ▸ Lock with Face ID: its messages hide from the list, and it opens only after Face ID. Hide Chat in the same menu takes a chat out of the list: it is kept here, behind Face ID."))
         ]
     case .messages:
-        let messageTitle = bubblesL(lang, "Сообщение", "Повідомлення", "Message")
         return [
             BubblesSettingsBlock(header: bubblesL(lang, "ПОЛЕ ВВОДА", "ПОЛЕ ВВЕДЕННЯ", "INPUT FIELD"), rows: [
-                .inputPlaceholder(bubblesL(lang, "Подпись в поле ввода", "Підпис у полі вводу", "Message Field Text"), BubblesTabSettings.inputPlaceholder == .iMessage ? "iMessage" : messageTitle, messageTitle),
                 toggle(.stickerButton, "Кнопка стикеров в поле", "Кнопка стікерів у полі", "Sticker Button in Field"),
                 toggle(.formattingToolbar, "Панель форматирования", "Панель форматування", "Formatting Bar"),
                 .screen(.inlineApps, bubblesL(lang, "Приложения в меню «+»", "Застосунки в меню «+»", "Apps in + Menu"), "\(BubblesInlineApps.list.count)")

@@ -221,21 +221,6 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.namesAboveBubbles", newValue) }
     }
 
-    public enum InputPlaceholder: String, CaseIterable {
-        case message
-        case iMessage
-    }
-
-    /// What the empty message field says in private chats and ordinary groups: "Message" (in the app's language, the
-    /// default) or "iMessage". Fields with a meaning of their own (a comment, a broadcast, a paid message) keep theirs.
-    public static var inputPlaceholder: InputPlaceholder {
-        get { return UserDefaults.standard.string(forKey: "bubbles.inputPlaceholder").flatMap(InputPlaceholder.init(rawValue:)) ?? .message }
-        set {
-            UserDefaults.standard.set(newValue.rawValue, forKey: "bubbles.inputPlaceholder")
-            NotificationCenter.default.post(name: didChangeNotification, object: nil)
-        }
-    }
-
     /// The sent/read checkmarks beside the time in the chat list. On by default; off leaves only the time, as in
     /// Messages (a message still sending or failed keeps its clock or warning).
     public static var chatListChecks: Bool {
