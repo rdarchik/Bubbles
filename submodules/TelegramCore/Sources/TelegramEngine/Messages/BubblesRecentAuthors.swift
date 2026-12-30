@@ -10,11 +10,17 @@ public extension TelegramEngine.Messages {
     func bubblesUnreadAuthors(peerId: EnginePeer.Id, limit: Int) -> Signal<[EnginePeer], NoError> {
         let updates = self.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: 40, fixedCombinedReadStates: nil)
         |> map { view, _, _ -> (authors: [EnginePeer], isComplete: Bool) in
+            // The entries' own `isRead` is about outgoing messages: incoming ones always say false there. An unknown
+            // read state counts as read, so nobody is shown for messages that may have been seen.
+            var readStates: [PeerId: CombinedPeerReadState] = [:]
+            if case let .peer(states) = view.transientReadStates {
+                readStates = states
+            }
             var authors: [EnginePeer] = []
             var reachedRead = false
             for entry in view.entries.reversed() {
                 let message = entry.message
-                if message.flags.contains(.Incoming) && entry.isRead {
+                if message.flags.contains(.Incoming) && readStates[message.id.peerId]?.isIncomingMessageIndexRead(message.index) != false {
                     reachedRead = true
                     break
                 }
