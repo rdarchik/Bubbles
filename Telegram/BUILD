@@ -657,6 +657,7 @@ plist_fragment(
 
 ios_framework(
     name = "MtProtoKitFramework",
+    resources = ["Telegram-iOS/PrivacyInfo.xcprivacy"],
     bundle_id = "{telegram_bundle_id}.MtProtoKit".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -698,6 +699,7 @@ plist_fragment(
 
 ios_framework(
     name = "SwiftSignalKitFramework",
+    resources = ["Telegram-iOS/PrivacyInfo.xcprivacy"],
     bundle_id = "{telegram_bundle_id}.SwiftSignalKit".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -739,6 +741,7 @@ plist_fragment(
 
 ios_framework(
     name = "PostboxFramework",
+    resources = ["Telegram-iOS/PrivacyInfo.xcprivacy"],
     bundle_id = "{telegram_bundle_id}.Postbox".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -826,6 +829,7 @@ framework_exported_symbols(
 
 ios_framework(
     name = "TelegramCoreFramework",
+    resources = ["Telegram-iOS/PrivacyInfo.xcprivacy"],
     bundle_id = "{telegram_bundle_id}.TelegramCore".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -899,6 +903,7 @@ framework_exported_symbols(
 # ~35 MB memory limit.
 ios_framework(
     name = "WidgetRuntimeFramework",
+    resources = ["Telegram-iOS/PrivacyInfo.xcprivacy"],
     # Not `.WidgetRuntime`: that is the extension's bundle ID.
     bundle_id = "{telegram_bundle_id}.WidgetRuntimeFramework".format(
         telegram_bundle_id = telegram_bundle_id,
@@ -1051,6 +1056,7 @@ framework_exported_symbols(
 
 ios_framework(
     name = "TelegramUIFramework",
+    resources = ["Telegram-iOS/PrivacyInfo.xcprivacy"],
     additional_linker_inputs = [
         "//third-party/boringssl:crypto",
     ],
@@ -1169,6 +1175,7 @@ plist_fragment(
 
 ios_extension(
     name = "ShareExtension",
+    resources = ["Telegram-iOS/PrivacyInfo.xcprivacy"],
     entitlements = ":ShareExtensionEntitlements.entitlements",
     bundle_id = "{telegram_bundle_id}.Share".format(
         telegram_bundle_id = telegram_bundle_id,
@@ -1277,6 +1284,7 @@ swift_library(
 
 ios_extension(
     name = "NotificationContentExtension",
+    resources = ["Telegram-iOS/PrivacyInfo.xcprivacy"],
     bundle_id = "{telegram_bundle_id}.NotificationContent".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -1416,6 +1424,7 @@ genrule(
 
 ios_extension(
     name = "WidgetExtension",
+    resources = ["Telegram-iOS/PrivacyInfo.xcprivacy"],
     bundle_id = "{telegram_bundle_id}.Widget".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -1592,6 +1601,7 @@ ios_unit_test(
 
 ios_extension(
     name = "IntentsExtension",
+    resources = ["Telegram-iOS/PrivacyInfo.xcprivacy"],
     bundle_id = "{telegram_bundle_id}.SiriIntents".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -1687,6 +1697,7 @@ swift_library(
 
 ios_extension(
     name = "BroadcastUploadExtension",
+    resources = ["Telegram-iOS/PrivacyInfo.xcprivacy"],
     bundle_id = "{telegram_bundle_id}.BroadcastUpload".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -1748,6 +1759,7 @@ plist_fragment(
 
 ios_extension(
     name = "NotificationServiceExtension" + notificationServiceExtensionVersion,
+    resources = ["Telegram-iOS/PrivacyInfo.xcprivacy"],
     bundle_id = "{telegram_bundle_id}.NotificationService".format(
         telegram_bundle_id = telegram_bundle_id,
     ),
@@ -2046,6 +2058,8 @@ ios_application(
     ],
     resources = [
         ":LaunchScreen",
+        # Bubbles: Apple asks for the reasons of the system APIs the app uses.
+        "Telegram-iOS/PrivacyInfo.xcprivacy",
         #":DefaultAppIcon",
     ] + ([":WidgetRuntimeExtension_ExtensionPoint"] if telegram_has_widget_runtime_extension else []),
     frameworks = [
