@@ -8,7 +8,7 @@ import ItemListUI
 import PresentationDataUtils
 import AccountContext
 
-/// Bubbles: Settings ▸ Bubbles ▸ Notifications: the relay address and the Bark keys (`BubblesPushRelay`).
+/// Bubbles: the debug menu ▸ Notifications via Bark: the relay address and the Bark keys (`BubblesPushRelay`).
 private final class BubblesPushRelayArguments {
     let updateRelay: (String) -> Void
     let updateBarkKey: (String) -> Void

@@ -222,7 +222,6 @@ enum BubblesSettingsCategory: Int32, CaseIterable {
     case media
     case appearance
     case chats
-    case notifications
     case winter
 
     static var visible: [BubblesSettingsCategory] {
@@ -241,8 +240,6 @@ enum BubblesSettingsCategory: Int32, CaseIterable {
             return bubblesL(lang, "Оформление", "Оформлення", "Appearance")
         case .chats:
             return bubblesL(lang, "Список чатов", "Список чатів", "Chat List")
-        case .notifications:
-            return bubblesL(lang, "Уведомления", "Сповіщення", "Notifications")
         case .winter:
             return bubblesL(lang, "Зима", "Зима", "Winter")
         }
@@ -260,8 +257,6 @@ enum BubblesSettingsCategory: Int32, CaseIterable {
             return bubblesL(lang, "Пузыри, имена, меню и профиль", "Бульбашки, імена, меню та профіль", "Bubbles, names, menus and profile")
         case .chats:
             return bubblesL(lang, "Вкладки, папки, поиск и жесты", "Вкладки, папки, пошук і жести", "Tabs, folders, search and gestures")
-        case .notifications:
-            return bubblesL(lang, "Уведомления через Bark", "Сповіщення через Bark", "Notifications via Bark")
         case .winter:
             return bubblesL(lang, "Снег, иконка и обои до 10 января", "Сніг, іконка та шпалери до 10 січня", "Snow, icon and wallpapers until 10 January")
         }
@@ -279,8 +274,6 @@ enum BubblesSettingsCategory: Int32, CaseIterable {
             return "slider.horizontal.3"
         case .chats:
             return "list.bullet"
-        case .notifications:
-            return "bell"
         case .winter:
             return "snowflake"
         }
@@ -304,7 +297,6 @@ private enum BubblesSettingsScreen: Int32 {
     case hiddenChats
     case browser
     case winterWallpapers
-    case notifications
     case reactions
     case homeScreen
     case inlineApps
@@ -581,13 +573,6 @@ private func bubblesSettingsBlocks(_ category: BubblesSettingsCategory, language
                 "Як у Telegram: папки гортаються свайпом по середині списку, а дії з чатом відкриваються свайпом від краю. У чаті свайп ліворуч — відповідь, свайп праворуч — назад, а час повідомлень видно, якщо потягнути від правого краю. Свайп історій: свайп праворуч по списку чатів відкриває камеру історій.",
                 "Telegram Gestures: folders switch with a swipe across the middle of the list, and a chat's actions open with a swipe from the edge. In a chat, swipe left to reply and right to go back; message times show when you drag from the right edge. Story Swipe: swiping right on the chat list opens the story camera."))
         ]
-    case .notifications:
-        // The category opens the Bark screen itself; this row is what the search finds.
-        return [
-            BubblesSettingsBlock(header: bubblesL(lang, "УВЕДОМЛЕНИЯ", "СПОВІЩЕННЯ", "NOTIFICATIONS"), rows: [
-                .screen(.notifications, bubblesL(lang, "Уведомления через Bark", "Сповіщення через Bark", "Notifications via Bark"), BubblesPushRelay.configuration?.isComplete == true ? bubblesL(lang, "Вкл.", "Увімк.", "On") : bubblesL(lang, "Выкл.", "Вимк.", "Off"))
-            ], footer: nil)
-        ]
     case .winter:
         return [
             BubblesSettingsBlock(header: bubblesL(lang, "ЗИМА", "ЗИМА", "WINTER"), rows: [
@@ -742,10 +727,10 @@ private func bubblesSettingsController(context: AccountContext, category: Bubble
         return sharedData.entries[ApplicationSpecificSharedDataKeys.callListSettings]?.get(CallListSettings.self)?.showTab ?? CallListSettings.defaultSettings.showTab
     }
 
-    // What changes on other screens: hidden chats, reactions, Bark, the apps of the "+" menu, Home Screen contacts.
+    // What changes on other screens: hidden chats, reactions, the apps of the "+" menu, Home Screen contacts.
     let outsideChanges = Signal<Void, NoError> { subscriber in
         subscriber.putNext(Void())
-        let names = [BubblesChatLock.didChangeNotification, BubblesTapbackReactions.didChangeNotification, BubblesPushRelay.didChangeNotification, BubblesInlineApps.didChangeNotification, BubblesTabSettings.didChangeNotification]
+        let names = [BubblesChatLock.didChangeNotification, BubblesTapbackReactions.didChangeNotification, BubblesInlineApps.didChangeNotification, BubblesTabSettings.didChangeNotification]
         let observers = names.map { name in
             return NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main, using: { _ in
                 subscriber.putNext(Void())
@@ -782,11 +767,7 @@ private func bubblesSettingsController(context: AccountContext, category: Bubble
         context.sharedContext.openExternalUrl(context: context, urlContext: .generic, url: url, forceExternal: false, presentationData: presentationData, navigationController: controller?.navigationController as? NavigationController, dismissInput: {})
     }
     openCategoryImpl = { [weak controller] category in
-        if case .notifications = category {
-            controller?.push(bubblesPushRelayController(context: context))
-        } else {
-            controller?.push(bubblesSettingsController(context: context, category: category))
-        }
+        controller?.push(bubblesSettingsController(context: context, category: category))
     }
     openScreenImpl = { [weak controller] screen in
         controller?.view.endEditing(true)
@@ -804,8 +785,6 @@ private func bubblesSettingsController(context: AccountContext, category: Bubble
             controller?.push(webBrowserSettingsController(context: context))
         case .winterWallpapers:
             controller?.push(ThemeColorsGridController(context: context))
-        case .notifications:
-            controller?.push(bubblesPushRelayController(context: context))
         case .reactions:
             controller?.push(bubblesReactionsController(context: context))
         case .homeScreen:

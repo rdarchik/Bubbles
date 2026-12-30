@@ -154,34 +154,34 @@ private final class CrashReportActions {
         guard self.canPresent, let sourceNode = self.reportNode(report.id) else { return }
         let data = self.sharedContext.currentPresentationData.with { $0 }
         let items: [ContextMenuItem] = [
-            .action(ContextMenuActionItem(text: "Send to Telegram Team", icon: { theme in
+            .action(ContextMenuActionItem(text: bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "Send to Telegram Team"), icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.contextMenu.primaryColor)
             }, action: { controller, _ in
                 controller?.dismiss(completion: {
                     self.confirmSend(report)
                 })
             })),
-            .action(ContextMenuActionItem(text: "Share Log", icon: { theme in
+            .action(ContextMenuActionItem(text: bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "Share Log"), icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Share"), color: theme.contextMenu.primaryColor)
             }, action: { controller, _ in
                 controller?.dismiss(completion: {
                     self.share(report)
                 })
             })),
-            .action(ContextMenuActionItem(text: "View Log", icon: { theme in
+            .action(ContextMenuActionItem(text: bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "View Log"), icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/File"), color: theme.contextMenu.primaryColor)
             }, action: { controller, _ in
                 controller?.dismiss(completion: {
                     self.view(report)
                 })
             })),
-            .action(ContextMenuActionItem(text: "Delete Log", textColor: .destructive, icon: { theme in
+            .action(ContextMenuActionItem(text: bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "Delete Log"), textColor: .destructive, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Delete"), color: theme.contextMenu.destructiveColor)
             }, action: { controller, _ in
                 controller?.dismiss(completion: {
-                    self.show(textAlertController(sharedContext: self.sharedContext, title: "Delete Crash Log?", text: "This removes the saved log from this device.", actions: [
+                    self.show(textAlertController(sharedContext: self.sharedContext, title: bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "Delete Crash Log?"), text: bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "This removes the saved log from this device."), actions: [
                         TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
-                        TextAlertAction(type: .destructiveAction, title: "Delete", action: {
+                        TextAlertAction(type: .destructiveAction, title: bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "Delete"), action: {
                             crashReportWorkQueue.async {
                                 do {
                                     try CrashReportStore.shared.remove(id: report.id)
@@ -256,9 +256,9 @@ private final class CrashReportActions {
                 sender += " (@\(username))"
             }
             // Reset before showing the confirmation so dismissing it by tapping outside is harmless.
-            self.show(textAlertController(sharedContext: self.sharedContext, title: "Send Crash Log?", text: "From: \(sender)\n\nThe archive includes the crash diagnostic and stack addresses. You can review it in View Log.", actions: [
+            self.show(textAlertController(sharedContext: self.sharedContext, title: bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "Send Crash Log?"), text: "\(bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "From:")) \(sender)\n\n\(bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "The archive includes the crash diagnostic and stack addresses. You can review it in View Log."))", actions: [
                 TextAlertAction(type: .genericAction, title: self.sharedContext.currentPresentationData.with { $0 }.strings.Common_Cancel, action: {}),
-                TextAlertAction(type: .defaultAction, title: "Send", action: { self.send(report, context: context) })
+                TextAlertAction(type: .defaultAction, title: bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "Send"), action: { self.send(report, context: context) })
             ]))
         }))
     }
@@ -325,7 +325,7 @@ private final class CrashReportActions {
                             self.alert("Could Not Queue Log", "Please try again. The log remains saved on this device.")
                             return
                         }
-                        self.show(UndoOverlayController(presentationData: self.sharedContext.currentPresentationData.with { $0 }, content: .succeed(text: toTelegramTeam ? "Thank you for helping make Telegram better!" : "Log shared", timeout: nil, customUndoText: nil), action: { _ in
+                        self.show(UndoOverlayController(presentationData: self.sharedContext.currentPresentationData.with { $0 }, content: .succeed(text: toTelegramTeam ? bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "Thank you for helping make Telegram better!") : bubblesDebugL(self.sharedContext.currentPresentationData.with { $0 }.strings, "Log shared"), timeout: nil, customUndoText: nil), action: { _ in
                             return false
                         }))
                     }))
@@ -373,7 +373,7 @@ private enum CrashReportEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         switch self {
         case let .showAlerts(_, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Ask to Send Crash Logs", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: bubblesDebugL(presentationData.strings, "Ask to Send Crash Logs"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 guard let actions = arguments as? CrashReportActions else { return }
                 let _ = updateExperimentalUISettingsInteractively(accountManager: actions.sharedContext.accountManager, { settings in
                     var settings = settings
@@ -382,9 +382,9 @@ private enum CrashReportEntry: ItemListNodeEntry {
                 }).start()
             })
         case .alertsInfo:
-            return ItemListTextItem(presentationData: presentationData, text: .plain("Show a prompt after the app crashes so you can send a log to help us fix the issue."), sectionId: self.section)
+            return ItemListTextItem(presentationData: presentationData, text: .plain(bubblesDebugL(presentationData.strings, "Show a prompt after the app crashes so you can send a log to help us fix the issue.")), sectionId: self.section)
         case .reportsHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: "RECENT CRASHES", sectionId: self.section)
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: bubblesDebugL(presentationData.strings, "RECENT CRASHES"), sectionId: self.section)
         case let .report(_, _, report):
             let date = DateFormatter.localizedString(from: report.receivedAt, dateStyle: .short, timeStyle: .short)
             let version = "\(report.metadata.applicationVersion) (\(report.metadata.buildVersion))"
@@ -419,13 +419,13 @@ public func crashReportsController(sharedContext: SharedAccountContext, context:
         }
         let rightNavigationButton: ItemListNavigationButton?
         #if DEBUG
-        rightNavigationButton = ItemListNavigationButton(content: .text("Test"), style: .regular, enabled: true, action: {
+        rightNavigationButton = ItemListNavigationButton(content: .text(bubblesDebugL(presentationData.strings, "Test Crash")), style: .regular, enabled: true, action: {
             actions.testCrash()
         })
         #else
         rightNavigationButton = nil
         #endif
-        let state = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Crash Logs"), leftNavigationButton: nil, rightNavigationButton: rightNavigationButton, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let state = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(bubblesDebugL(presentationData.strings, "Crash Logs")), leftNavigationButton: nil, rightNavigationButton: rightNavigationButton, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         return (state, (ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks), actions))
     }
     let controller = ItemListController(sharedContext: sharedContext, state: signal)
@@ -446,7 +446,7 @@ private final class CrashReportTextController: ViewController {
         self.presentationData = presentationData
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: presentationData))
                 
-        self.title = "Crash Log"
+        self.title = bubblesDebugL(self.presentationData.strings, "Crash Log")
         self.textView.text = text
     }
     required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -489,9 +489,9 @@ public func setupCrashReportPrompt(context: AccountContext, isInternalBuild: Boo
         let pending = reports.filter { !$0.wasPresented }
         guard !pending.isEmpty else { return }
         didPresent = true
-        let controller = textAlertController(sharedContext: context.sharedContext, title: "New Crash Log Available", text: "The app closed unexpectedly.\n\nWould you like to send a crash log to help us fix the issue?", actions: [
-            TextAlertAction(type: .genericAction, title: "Not Now", action: {}),
-            TextAlertAction(type: .defaultAction, title: "Send Log", action: {
+        let controller = textAlertController(sharedContext: context.sharedContext, title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "New Crash Log Available"), text: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "The app closed unexpectedly.\n\nWould you like to send a crash log to help us fix the issue?"), actions: [
+            TextAlertAction(type: .genericAction, title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "Not Now"), action: {}),
+            TextAlertAction(type: .defaultAction, title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "Send Log"), action: {
                 actions.send(pending[0], context: context)
             })
         ])

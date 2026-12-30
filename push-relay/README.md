@@ -32,7 +32,7 @@ Telegram ──Web Push (encrypted)──▶ your Cloudflare Worker ──▶ Ba
    ```
 
    `wrangler deploy` prints the relay address, `https://bubbles-push.<your-subdomain>.workers.dev`.
-4. In Bubbles: Settings ▸ Bubbles ▸ Notifications via Bark. Paste the Bark key (or the whole Bark link); under
+4. In Bubbles: tap the Settings tab ten times ▸ Notifications via Bark. Paste the Bark key (or the whole Bark link); under
    Advanced, your relay's address and the encryption key. Then **Turn On Notifications**. **Send Test to Bark** checks
    Bark alone.
 

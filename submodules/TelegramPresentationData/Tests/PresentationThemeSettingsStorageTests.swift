@@ -153,3 +153,29 @@ final class PresentationThemeSettingsStorageTests: XCTestCase {
         XCTAssertTrue(settings.relatedResources.contains(resource.id))
     }
 }
+
+final class BubblesChatWallpaperTests: XCTestCase {
+    private func shown(_ settings: PresentationThemeSettings, _ theme: PresentationThemeReference) -> TelegramWallpaper? {
+        let index = coloredThemeIndex(reference: theme, accentColor: settings.themeSpecificAccentColors[theme.index])
+        return settings.themeSpecificChatWallpapers[index] ?? settings.themeSpecificChatWallpapers[theme.index]
+    }
+
+    func testTheThemesOwnWallpaperReplacesAPicture() {
+        for theme in [PresentationThemeReference.builtin(.day), .builtin(.night)] {
+            // The picture kept for the theme with any accent colour.
+            let settings = PresentationThemeSettings.defaultSettings.withUpdatedThemeSpecificChatWallpapers([theme.index: .color(0x223344)])
+            let updated = settings.withUpdatedChatWallpaper(.color(0xffffff), isThemeDefault: true, themeReference: theme)
+            XCTAssertEqual(self.shown(updated, theme), .color(0xffffff))
+        }
+    }
+
+    func testAPictureReplacesTheThemesOwnWallpaper() {
+        let theme = PresentationThemeReference.builtin(.night)
+        for settings in [PresentationThemeSettings.defaultSettings, typicalSettings] {
+            let updated = settings
+                .withUpdatedChatWallpaper(.color(0x000000), isThemeDefault: true, themeReference: theme)
+                .withUpdatedChatWallpaper(.color(0x223344), isThemeDefault: false, themeReference: theme)
+            XCTAssertEqual(self.shown(updated, theme), .color(0x223344))
+        }
+    }
+}

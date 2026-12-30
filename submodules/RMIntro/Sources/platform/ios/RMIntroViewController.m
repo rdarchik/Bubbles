@@ -355,12 +355,10 @@ typedef enum {
         sphereView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [_glkView addSubview:sphereView];
 
-        CGFloat planeWidth = floor(size * 0.41);
-        CGFloat planeHeight = floor(planeWidth * 74.0 / 82.0);
-        UIImageView *planeView = [[UIImageView alloc] initWithFrame:CGRectMake(floor((size - planeWidth) / 2.0), floor((size - planeHeight) / 2.0), planeWidth, planeHeight)];
+        UIImageView *planeView = [[UIImageView alloc] initWithFrame:_glkView.bounds];
         planeView.image = [UIImage imageNamed:@"telegram_plane1.png"];
         planeView.contentMode = UIViewContentModeScaleAspectFit;
-        planeView.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+        planeView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [_glkView addSubview:planeView];
 
         [self.view addSubview:_glkView];
@@ -370,16 +368,14 @@ typedef enum {
 #if TARGET_OS_SIMULATOR && defined(__aarch64__)
     // Bubbles: no GL here, so the logo's textures (the Bubbles mark) are laid out as images where the GL view would be.
     if (_bubblesSimulatorLogoView == nil) {
-        CGFloat logoSize = 200;
-        _bubblesSimulatorLogoView = [[UIView alloc] initWithFrame:CGRectMake(self.view.bounds.size.width / 2 - logoSize / 2, 50, logoSize, logoSize)];
+        CGFloat logoSize = 148;
+        _bubblesSimulatorLogoView = [[UIView alloc] initWithFrame:CGRectMake(self.view.bounds.size.width / 2 - logoSize / 2, 76, logoSize, logoSize)];
         _bubblesSimulatorLogoView.userInteractionEnabled = false;
         UIImageView *sphereView = [[UIImageView alloc] initWithFrame:_bubblesSimulatorLogoView.bounds];
         sphereView.image = [UIImage imageNamed:@"telegram_sphere.png"];
         sphereView.contentMode = UIViewContentModeScaleAspectFit;
         [_bubblesSimulatorLogoView addSubview:sphereView];
-        CGFloat markWidth = floor(logoSize * 0.41);
-        CGFloat markHeight = floor(markWidth * 74.0 / 82.0);
-        UIImageView *markView = [[UIImageView alloc] initWithFrame:CGRectMake(floor((logoSize - markWidth) / 2.0), floor((logoSize - markHeight) / 2.0), markWidth, markHeight)];
+        UIImageView *markView = [[UIImageView alloc] initWithFrame:_bubblesSimulatorLogoView.bounds];
         markView.image = [UIImage imageNamed:@"telegram_plane1.png"];
         markView.contentMode = UIViewContentModeScaleAspectFit;
         [_bubblesSimulatorLogoView addSubview:markView];

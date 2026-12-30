@@ -183,14 +183,14 @@ private func presentSimPlanStatusResult(context: AccountContext, phoneNumber: St
         context: context,
         configuration: AlertScreen.Configuration(actionAlignment: .vertical),
         content: [
-            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "SIM Plan Check"))),
+            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "SIM Plan Check")))),
             AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain(report.text))))
         ],
         actions: [
-            .init(title: "Copy", action: {
+            .init(title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "Copy"), action: {
                 UIPasteboard.general.string = report.text
             }),
-            .init(title: "Check Again", action: {
+            .init(title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "Check Again"), action: {
                 runSimPlanStatusCheckAndPresent(context: context, phoneNumber: phoneNumber, present: present)
             }),
             .init(title: "OK", type: .default)
@@ -216,8 +216,8 @@ private func presentSimPlanOtherNumberInput(context: AccountContext, present: @e
         context: context,
         configuration: AlertScreen.Configuration(allowInputInset: true),
         content: [
-            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "Other Number"))),
-            AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain("With the country code, for example +91 98765 43210.")))),
+            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "Other Number")))),
+            AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain(bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "With the country code, for example +91 98765 43210."))))),
             AnyComponentWithIdentity(id: "input", component: AnyComponent(AlertInputFieldComponent(
                 context: context,
                 initialValue: "+",
@@ -234,8 +234,8 @@ private func presentSimPlanOtherNumberInput(context: AccountContext, present: @e
             )))
         ],
         actions: [
-            .init(title: "Cancel"),
-            .init(title: "Check", type: .default, action: {
+            .init(title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "Cancel")),
+            .init(title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "Check"), type: .default, action: {
                 applyImpl?()
             }, autoDismiss: false)
         ]
@@ -254,8 +254,8 @@ private func presentSimPlanOtherNumberInput(context: AccountContext, present: @e
 func presentSimPlanStatusCheck(context: AccountContext, present: @escaping (ViewController) -> Void) {
     guard #available(iOS 27.0, *) else {
         present(AlertScreen(context: context, content: [
-            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "SIM Plan Check"))),
-            AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain("Needs iOS 27 or later. This iPhone runs iOS \(UIDevice.current.systemVersion)."))))
+            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "SIM Plan Check")))),
+            AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain("\(bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "Needs iOS 27 or later. This iPhone runs")) iOS \(UIDevice.current.systemVersion)."))))
         ], actions: [.init(title: "OK", type: .default)]))
         return
     }
@@ -269,21 +269,21 @@ func presentSimPlanStatusCheck(context: AccountContext, present: @escaping (View
 
         var actions: [AlertScreen.Action] = []
         if let accountNumber {
-            actions.append(.init(title: "Account Number (…\(accountNumber.suffix(2)))", type: .default, action: {
+            actions.append(.init(title: "\(bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "Account Number")) (…\(accountNumber.suffix(2)))", type: .default, action: {
                 runSimPlanStatusCheckAndPresent(context: context, phoneNumber: accountNumber, present: present)
             }))
         }
-        actions.append(.init(title: "Other Number…", action: {
+        actions.append(.init(title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "Other Number…"), action: {
             presentSimPlanOtherNumberInput(context: context, present: present)
         }))
-        actions.append(.init(title: "Cancel"))
+        actions.append(.init(title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "Cancel")))
 
         present(AlertScreen(
             context: context,
             configuration: AlertScreen.Configuration(actionAlignment: .vertical),
             content: [
-                AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "SIM Plan Check"))),
-                AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain("iOS checks whether this iPhone has an active mobile plan for a phone number. The first check of a number asks for permission."))))
+                AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "SIM Plan Check")))),
+                AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain(bubblesDebugL(context.sharedContext.currentPresentationData.with { $0 }.strings, "iOS checks whether this iPhone has an active mobile plan for a phone number. The first check of a number asks for permission.")))))
             ],
             actions: actions
         ))

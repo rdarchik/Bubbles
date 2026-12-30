@@ -160,16 +160,13 @@ public func chatMessageBubbleImageContentCorners(relativeContentPosition positio
             }
     }
     
-    // Bubble mode off: nothing has a tail, so media keeps a plain corner where the tail would join.
-    if !chatPresentationData.chatBubbleCorners.bubbleMode {
-        func untailed(_ corner: ImageCorner) -> ImageCorner {
-            if case let .Tail(radius, _) = corner {
-                return .Corner(radius)
-            }
-            return corner
+    // Bubbles: media keeps a plain corner where the tail joins. The tail hangs under the bubble's body (`bubblesTailDrop`),
+    // outside the media, and with bubble mode off there is none; Telegram's tailed corner would stick out beside it.
+    func untailed(_ corner: ImageCorner) -> ImageCorner {
+        if case let .Tail(radius, _) = corner {
+            return .Corner(radius)
         }
-        return ImageCorners(topLeft: topLeftCorner, topRight: topRightCorner, bottomLeft: untailed(bottomLeftCorner), bottomRight: untailed(bottomRightCorner))
+        return corner
     }
-    
-    return ImageCorners(topLeft: topLeftCorner, topRight: topRightCorner, bottomLeft: bottomLeftCorner, bottomRight: bottomRightCorner)
+    return ImageCorners(topLeft: topLeftCorner, topRight: topRightCorner, bottomLeft: untailed(bottomLeftCorner), bottomRight: untailed(bottomRightCorner))
 }

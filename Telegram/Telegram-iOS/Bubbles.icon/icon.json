@@ -4,71 +4,42 @@
   },
   "groups": [
     {
-      "blend-mode": "plus-darker",
+      "hidden": false,
       "layers": [
         {
-          "blend-mode": "normal",
-          "glass": true,
-          "image-name": "Plane.svg",
-          "name": "Plane",
-          "position": {
-            "scale": 1,
-            "translation-in-points": [
-              46,
-              -21
-            ]
-          },
           "fill-specializations": [
             {
               "value": {
-                "automatic-gradient": "extended-srgb:0.20392,0.78039,0.34902,1.00000"
+                "linear-gradient": [
+                  "display-p3:0.44043,0.82227,0.44434,1.00000",
+                  "display-p3:0.39771,0.77295,0.40088,1.00000"
+                ]
               }
             },
             {
               "appearance": "dark",
               "value": {
                 "linear-gradient": [
-                  "display-p3:0.10746,0.44254,0.09167,1.00000",
-                  "display-p3:0.04888,0.45085,0.03375,1.00000"
-                ],
-                "orientation": {
-                  "start": {
-                    "x": 0.4999999999999998,
-                    "y": 0
-                  },
-                  "stop": {
-                    "x": 0.5,
-                    "y": 1
-                  }
-                }
+                  "display-p3:0.12122,0.11969,0.12146,1.00000",
+                  "display-p3:0.06970,0.07434,0.07086,1.00000"
+                ]
               }
             },
             {
               "appearance": "tinted",
               "value": "system-dark"
             }
-          ]
-        }
-      ],
-      "position": {
-        "scale": 0.35,
-        "translation-in-points": [
-          -48,
-          33
-        ]
-      },
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.5
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.3
-      }
-    },
-    {
-      "hidden": false,
-      "layers": [
+          ],
+          "image-name": "Plane.svg",
+          "name": "Plane",
+          "position": {
+            "scale": 0.2,
+            "translation-in-points": [
+              -4.636363636363541,
+              4.909090909090764
+            ]
+          }
+        },
         {
           "blend-mode": "normal",
           "image-name": "Bubble.svg",

@@ -3,15 +3,21 @@ import Postbox
 import SwiftSignalKit
 
 public extension TelegramEngine.Messages {
-    /// Bubbles: the last people to write in a group, the newest first, without the account itself: the faces around a
-    /// pinned group. Reads the chat's stored history and fetches what is missing of its newest messages; marks nothing as
-    /// read. Ends once `limit` people are found or the newest messages have been looked through.
-    func bubblesRecentIncomingAuthors(peerId: EnginePeer.Id, limit: Int) -> Signal<[EnginePeer], NoError> {
+    /// Bubbles: the people whose messages in a group are unread, the newest first: the faces around a pinned group. One
+    /// person writing is one face; reading the chat starts over. Reads the chat's stored history and fetches what is
+    /// missing of its newest messages; marks nothing as read. Ends once `limit` people are found, a read message is
+    /// reached or the newest messages have been looked through.
+    func bubblesUnreadAuthors(peerId: EnginePeer.Id, limit: Int) -> Signal<[EnginePeer], NoError> {
         let updates = self.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound, count: 40, fixedCombinedReadStates: nil)
         |> map { view, _, _ -> (authors: [EnginePeer], isComplete: Bool) in
             var authors: [EnginePeer] = []
+            var reachedRead = false
             for entry in view.entries.reversed() {
                 let message = entry.message
+                if message.flags.contains(.Incoming) && entry.isRead {
+                    reachedRead = true
+                    break
+                }
                 guard message.flags.contains(.Incoming), let author = message.author, !message.media.contains(where: { $0 is TelegramMediaAction }) else {
                     continue
                 }
@@ -22,7 +28,7 @@ public extension TelegramEngine.Messages {
                     }
                 }
             }
-            return (authors, authors.count >= limit || (!view.isLoading && !view.holeEarlier))
+            return (authors, authors.count >= limit || reachedRead || (!view.isLoading && !view.holeEarlier))
         }
         return updates
         |> take(until: { value in

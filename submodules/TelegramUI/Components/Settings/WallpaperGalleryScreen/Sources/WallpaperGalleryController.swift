@@ -557,22 +557,9 @@ public class WallpaperGalleryController: ViewController {
 
                             let autoNightModeTriggered = strongSelf.presentationData.autoNightModeTriggered
                             let _ = (updatePresentationThemeSettingsInteractively(accountManager: strongSelf.context.sharedContext.accountManager, { current in
-                                var themeSpecificChatWallpapers = current.themeSpecificChatWallpapers
-                                let wallpaper = wallpaper.isBasicallyEqual(to: strongSelf.presentationData.theme.chat.defaultWallpaper) ? nil : wallpaper
-                                let themeReference: PresentationThemeReference
-                                if autoNightModeTriggered {
-                                    themeReference = current.automaticThemeSwitchSetting.theme
-                                } else {
-                                    themeReference = current.theme
-                                }
-                                let accentColor = current.themeSpecificAccentColors[themeReference.index]
-                                if let accentColor = accentColor, accentColor.baseColor == .custom {
-                                    themeSpecificChatWallpapers[coloredThemeIndex(reference: themeReference, accentColor: accentColor)] = wallpaper
-                                } else {
-                                    themeSpecificChatWallpapers[coloredThemeIndex(reference: themeReference, accentColor: accentColor)] = nil
-                                    themeSpecificChatWallpapers[themeReference.index] = wallpaper
-                                }
-                                return current.withUpdatedThemeSpecificChatWallpapers(themeSpecificChatWallpapers)
+                                let themeReference = autoNightModeTriggered ? current.automaticThemeSwitchSetting.theme : current.theme
+                                let isThemeDefault = wallpaper.isBasicallyEqual(to: strongSelf.presentationData.theme.chat.defaultWallpaper)
+                                return current.withUpdatedChatWallpaper(wallpaper, isThemeDefault: isThemeDefault, themeReference: themeReference)
                             }) |> deliverOnMainQueue).start(completed: {
                                 strongSelf.dismiss(animated: true)
                             })

@@ -854,6 +854,25 @@ public struct PresentationThemeSettings: Codable {
         return PresentationThemeSettings(theme: self.theme, themePreferredBaseTheme: self.themePreferredBaseTheme, themeSpecificAccentColors: self.themeSpecificAccentColors, themeSpecificChatWallpapers: themeSpecificChatWallpapers, useSystemFont: self.useSystemFont, fontSize: self.fontSize, listsFontSize: self.listsFontSize, chatBubbleSettings: self.chatBubbleSettings, automaticThemeSwitchSetting: self.automaticThemeSwitchSetting, largeEmoji: self.largeEmoji, reduceMotion: self.reduceMotion)
     }
     
+    /// Bubbles: the wallpaper picked for a theme. The theme's own one is stored too, under the accent colour's key, which is
+    /// read first: with nothing stored there the chat falls back to a picture kept for the theme with any colour, and the
+    /// night theme to the day's picture.
+    public func withUpdatedChatWallpaper(_ wallpaper: TelegramWallpaper, isThemeDefault: Bool, themeReference: PresentationThemeReference) -> PresentationThemeSettings {
+        var themeSpecificChatWallpapers = self.themeSpecificChatWallpapers
+        let accentColor = self.themeSpecificAccentColors[themeReference.index]
+        let coloredIndex = coloredThemeIndex(reference: themeReference, accentColor: accentColor)
+        if let accentColor, accentColor.baseColor == .custom {
+            themeSpecificChatWallpapers[coloredIndex] = wallpaper
+        } else if isThemeDefault {
+            themeSpecificChatWallpapers[themeReference.index] = nil
+            themeSpecificChatWallpapers[coloredIndex] = wallpaper
+        } else {
+            themeSpecificChatWallpapers[coloredIndex] = nil
+            themeSpecificChatWallpapers[themeReference.index] = wallpaper
+        }
+        return self.withUpdatedThemeSpecificChatWallpapers(themeSpecificChatWallpapers)
+    }
+    
     public func withUpdatedUseSystemFont(_ useSystemFont: Bool) -> PresentationThemeSettings {
         return PresentationThemeSettings(theme: self.theme, themePreferredBaseTheme: self.themePreferredBaseTheme, themeSpecificAccentColors: self.themeSpecificAccentColors, themeSpecificChatWallpapers: self.themeSpecificChatWallpapers, useSystemFont: useSystemFont, fontSize: self.fontSize, listsFontSize: self.listsFontSize, chatBubbleSettings: self.chatBubbleSettings, automaticThemeSwitchSetting: self.automaticThemeSwitchSetting, largeEmoji: self.largeEmoji, reduceMotion: self.reduceMotion)
     }

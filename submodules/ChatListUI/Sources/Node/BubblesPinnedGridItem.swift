@@ -287,7 +287,7 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
     /// The people around an unread group's avatar, the one whose message the bubble shows first.
     private var authorNodes: [EnginePeer.Id: AvatarNode] = [:]
     private var recentAuthors: [EnginePeer] = []
-    private var recentAuthorsKey: (peerId: EnginePeer.Id, messageId: EngineMessage.Id)?
+    private var recentAuthorsKey: (peerId: EnginePeer.Id, messageId: EngineMessage.Id, unreadCount: Int32)?
     private let recentAuthorsDisposable = MetaDisposable()
     private var updateAuthors: (() -> Void)?
     /// The message whose bubble is on screen: another one in the same chat comes out of its author.
@@ -422,7 +422,7 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
     }
 
     /// Messages' preview over a pinned chat: the unread incoming message, or a typing bubble, above the avatar. In a group
-    /// it comes out of its author, who sits on the avatar's edge with the two people who wrote before.
+    /// it comes out of its author, who sits on the avatar's edge with up to two more people whose messages are unread too.
     private func updatePreview(item: ChatListItem, peerData: ChatListItemContent.PeerData, size: CGSize, avatarFrame: CGRect) {
         let theme = item.presentationData.theme
         // Messages' gray (systemGray5): lighter than the dark list, darker than the light one.
@@ -481,7 +481,7 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
             }
         }
         if speaker != nil, let unreadMessage {
-            self.loadRecentAuthors(context: item.context, peerId: peerData.peer.peerId, messageId: unreadMessage.id)
+            self.loadRecentAuthors(context: item.context, peerId: peerData.peer.peerId, messageId: unreadMessage.id, unreadCount: peerData.combinedReadState?.count ?? 0)
         } else {
             self.recentAuthorsKey = nil
             self.recentAuthors = []
@@ -681,16 +681,16 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
     private static let speakerDiameter: CGFloat = 28.0
     private static let authorDiameter: CGFloat = 16.0
 
-    /// Each new message looks up who wrote before it; until then the people already known stay.
-    private func loadRecentAuthors(context: AccountContext, peerId: EnginePeer.Id, messageId: EngineMessage.Id) {
-        if let key = self.recentAuthorsKey, key.peerId == peerId, key.messageId == messageId {
+    /// Each new message, or reading some, looks up whose messages are unread; until then the people already known stay.
+    private func loadRecentAuthors(context: AccountContext, peerId: EnginePeer.Id, messageId: EngineMessage.Id, unreadCount: Int32) {
+        if let key = self.recentAuthorsKey, key.peerId == peerId, key.messageId == messageId, key.unreadCount == unreadCount {
             return
         }
         if self.recentAuthorsKey?.peerId != peerId {
             self.recentAuthors = []
         }
-        self.recentAuthorsKey = (peerId, messageId)
-        self.recentAuthorsDisposable.set((context.engine.messages.bubblesRecentIncomingAuthors(peerId: peerId, limit: 3)
+        self.recentAuthorsKey = (peerId, messageId, unreadCount)
+        self.recentAuthorsDisposable.set((context.engine.messages.bubblesUnreadAuthors(peerId: peerId, limit: 3)
         |> deliverOnMainQueue).start(next: { [weak self] authors in
             guard let self, !authors.isEmpty, authors.map(\.id) != self.recentAuthors.map(\.id) else {
                 return
