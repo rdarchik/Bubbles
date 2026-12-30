@@ -116,12 +116,6 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.roundVideoZoomSlider", newValue) }
     }
 
-    /// Whether a round video starts with a Memoji in place of the camera's picture. Off by default.
-    public static var startRoundVideosWithMemoji: Bool {
-        get { return flag("bubbles.startRoundVideosWithMemoji", default: false) }
-        set { setFlag("bubbles.startRoundVideosWithMemoji", newValue) }
-    }
-
     /// The live camera tile in the attachment gallery. On by default; off shows a plain camera button instead.
     public static var attachCameraPreview: Bool {
         get { return flag("bubbles.attachCameraPreview", default: true) }

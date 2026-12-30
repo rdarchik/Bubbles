@@ -123,15 +123,6 @@ public protocol CameraProtocol: AnyObject {
     var modeChange: Signal<Camera.ModeChange, NoError> { get }
 }
 
-/// Bubbles: a camera whose round video can take its picture from elsewhere (a Memoji), keeping the microphone and the
-/// recording that is under way.
-public protocol CameraExternalVideoSource: AnyObject {
-    /// While enabled the camera's own devices are let go; `released` says on the main thread when they are.
-    func setExternalVideoEnabled(_ enabled: Bool, released: @escaping () -> Void)
-    /// An upright NV12 frame, mirrored left to right as the front camera gives it. From any thread.
-    func pushExternalVideoFrame(_ pixelBuffer: CVPixelBuffer)
-}
-
 public extension CameraProtocol {
     func stopCapture() {
         self.stopCapture(invalidate: false)

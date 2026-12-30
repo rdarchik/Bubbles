@@ -15,15 +15,6 @@ private extension SimpleShapeLayer {
 final class RecordingProgressView: UIView {
     let shapeLayer = SimpleShapeLayer()
     
-    /// Bubbles: dark over a Memoji's white background, white over the camera's picture.
-    var isOverWhite: Bool = false {
-        didSet {
-            if self.isOverWhite != oldValue {
-                self.shapeLayer.strokeColor = (self.isOverWhite ? UIColor(white: 0.0, alpha: 0.25) : UIColor(white: 1.0, alpha: 0.6)).cgColor
-            }
-        }
-    }
-    
     var value: CGFloat = 0.0 {
         didSet {
             if abs(self.shapeLayer.strokeEnd - self.value) >= 0.01 {

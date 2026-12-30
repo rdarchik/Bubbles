@@ -129,13 +129,15 @@ public struct PresentationResourcesSettings {
     public static let dataAndStorage = renderSettingsIcon(name: "Item List/Icons/Data", backgroundColors: [colorGreen])
     /// Bubbles' own settings: the app icon (Telegram/Telegram-iOS/Bubbles.icon), a white bubble with a green plane on
     /// green, drawn from its 180pt artwork.
-    public static let bubbles: UIImage? = {
-        let size = CGSize(width: 30.0, height: 30.0)
+    public static let bubbles: UIImage? = bubblesIcon(side: 30.0)
+    /// The same icon at any size.
+    public static func bubblesIcon(side: CGFloat) -> UIImage? {
+        let size = CGSize(width: side, height: side)
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false
         return UIGraphicsImageRenderer(size: size, format: format).image { rendererContext in
             let context = rendererContext.cgContext
-            UIBezierPath(roundedRect: CGRect(origin: CGPoint(), size: size), cornerRadius: 7.0).addClip()
+            UIBezierPath(roundedRect: CGRect(origin: CGPoint(), size: size), cornerRadius: side * 7.0 / 30.0).addClip()
             let colors = [UIColor(rgb: 0x5bf675).cgColor, UIColor(rgb: 0x0cbd2a).cgColor] as CFArray
             if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0.0, 1.0]) {
                 context.drawLinearGradient(gradient, start: CGPoint(), end: CGPoint(x: 0.0, y: size.height), options: [])
@@ -174,7 +176,7 @@ public struct PresentationResourcesSettings {
             UIColor(rgb: 0x16c93a).setFill()
             plane.fill()
         }
-    }()
+    }
     /// Bubbles: Archived Chats, moved from the chat list into Settings: an archive box on grey, as the archive's avatar.
     public static let archivedChats: UIImage? = {
         let size = CGSize(width: 30.0, height: 30.0)

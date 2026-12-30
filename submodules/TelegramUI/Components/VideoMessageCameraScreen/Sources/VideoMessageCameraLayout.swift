@@ -153,16 +153,3 @@ func videoMessageCameraPreviewClaimsTouch(point: CGPoint, bounds: CGRect, overIn
 func videoMessageCameraInterfaceOrientation(windowScene: UIInterfaceOrientation?, layout: UIInterfaceOrientation?) -> UIInterfaceOrientation {
     return windowScene ?? layout ?? .portrait
 }
-
-/// Bubbles: the top of the row of Memoji characters: under the round preview, clear of the buttons
-/// over the input panel (`panelTop`), else over the preview, else nowhere (nil).
-func videoMessageCameraMemojiPickerY(previewFrame: CGRect, height: CGFloat, panelTop: CGFloat, topInset: CGFloat) -> CGFloat? {
-    let spacing: CGFloat = 14.0
-    if previewFrame.maxY + spacing + height <= panelTop - 60.0 {
-        return previewFrame.maxY + spacing
-    }
-    if previewFrame.minY - spacing - height >= topInset {
-        return previewFrame.minY - spacing - height
-    }
-    return nil
-}

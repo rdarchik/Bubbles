@@ -8,7 +8,7 @@ import PresentationDataUtils
 import AccountContext
 
 /// Bubbles' own release number; the Telegram release it is built on comes from the bundle.
-public let bubblesAppVersion = "1.12"
+public let bubblesAppVersion = "1.13"
 
 /// "1.7 (13.5)": Bubbles' release, then the Telegram release under it.
 public func bubblesVersionString() -> String {
@@ -16,8 +16,8 @@ public func bubblesVersionString() -> String {
     return telegramVersion.isEmpty ? bubblesAppVersion : "\(bubblesAppVersion) (\(telegramVersion))"
 }
 
-private let bubblesAboutChannelLink = "https://t.me/bubblesios"
-private let bubblesAboutDeveloperLink = "https://t.me/rdarov"
+let bubblesChannelLink = "https://t.me/bubblesios"
+let bubblesDeveloperLink = "https://t.me/rdarov"
 private let bubblesAboutTelegramSourceLink = "https://github.com/TelegramMessenger/Telegram-iOS"
 private let bubblesAboutGhostgramLink = "https://t.me/ghostgram"
 
@@ -41,7 +41,6 @@ private final class BubblesAboutArguments {
 
 private enum BubblesAboutSection: Int32 {
     case version
-    case links
     case license
     case thanks
 }
@@ -99,10 +98,6 @@ private func bubblesAboutEntries(languageCode lang: String) -> [BubblesAboutEntr
 
     entries.append(.version(next(), aboutL(lang, "Версия", "Версія", "Version"), bubblesVersionString()))
 
-    entries.append(.header(next(), .links, aboutL(lang, "ССЫЛКИ", "ПОСИЛАННЯ", "LINKS")))
-    entries.append(.link(next(), .links, aboutL(lang, "Канал", "Канал", "Channel"), "@bubblesios", bubblesAboutChannelLink))
-    entries.append(.link(next(), .links, aboutL(lang, "Разработчик", "Розробник", "Developer"), "@rdarov", bubblesAboutDeveloperLink))
-
     entries.append(.header(next(), .license, aboutL(lang, "ЛИЦЕНЗИЯ", "ЛІЦЕНЗІЯ", "LICENSE")))
     entries.append(.link(next(), .license, aboutL(lang, "Исходный код Telegram", "Вихідний код Telegram", "Telegram Source Code"), "", bubblesAboutTelegramSourceLink))
     entries.append(.footer(next(), .license, aboutL(lang,
@@ -115,7 +110,7 @@ private func bubblesAboutEntries(languageCode lang: String) -> [BubblesAboutEntr
     return entries
 }
 
-/// Settings ▸ Bubbles ▸ About: the version, the developer's links, the licence and thanks.
+/// Settings ▸ Bubbles ▸ About: the version, the licence and thanks.
 public func bubblesAboutController(context: AccountContext) -> ViewController {
     var openLinkImpl: ((String) -> Void)?
     let arguments = BubblesAboutArguments(openLink: { url in
