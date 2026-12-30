@@ -290,6 +290,8 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
     private var recentAuthorsKey: (peerId: EnginePeer.Id, messageId: EngineMessage.Id)?
     private let recentAuthorsDisposable = MetaDisposable()
     private var updateAuthors: (() -> Void)?
+    /// The message whose bubble is on screen: another one in the same chat comes out of its author.
+    private var shownMessage: (peerId: EnginePeer.Id, messageId: EngineMessage.Id)?
     private static let typingScale: CGFloat = 0.62
 
     override init() {
@@ -345,6 +347,14 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
         self.previewTailLayer.isHidden = true
         self.contextContainer.layer.insertSublayer(self.previewTailLayer, below: self.previewBubbleNode.layer)
         self.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapped)))
+    }
+
+    override func didEnterHierarchy() {
+        super.didEnterHierarchy()
+        // Off screen Core Animation may drop what was running.
+        for (id, node) in self.authorNodes {
+            self.startFloating(node, id: id)
+        }
     }
 
     @objc private func tapped() {
@@ -478,6 +488,16 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
             self.recentAuthorsDisposable.set(nil)
         }
 
+        var isNextMessage = false
+        if text != nil, let unreadMessage {
+            if let shownMessage = self.shownMessage, shownMessage.peerId == peerData.peer.peerId, shownMessage.messageId != unreadMessage.id {
+                isNextMessage = true
+            }
+            self.shownMessage = (peerData.peer.peerId, unreadMessage.id)
+        } else if typingActivity == nil || self.shownMessage?.peerId != peerData.peer.peerId {
+            self.shownMessage = nil
+        }
+
         guard typingActivity != nil || text != nil else {
             self.previewBubbleNode.isHidden = true
             self.previewTailLayer.isHidden = true
@@ -584,6 +604,78 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
         }
         self.updateAuthors = update
         update()
+        if isNextMessage, let speaker, let speakerNode = self.authorNodes[speaker.id] {
+            self.animateNextMessage(from: speakerNode, source: CGPoint(x: tailX + side * 5.0, y: bubbleBottom + 6.0), bubbleFrame: bubbleFrame)
+        }
+    }
+
+    /// The author hops and the bubble grows out of their picture.
+    private func animateNextMessage(from speakerNode: AvatarNode, source: CGPoint, bubbleFrame: CGRect) {
+        guard self.isInHierarchy, !UIAccessibility.isReduceMotionEnabled else {
+            return
+        }
+        let hop = CAKeyframeAnimation(keyPath: "position.y")
+        hop.values = [0.0, -7.0, 0.0, -2.0, 0.0]
+        hop.keyTimes = [0.0, 0.3, 0.62, 0.8, 1.0]
+        hop.timingFunctions = [.easeOut, .easeIn, .easeOut, .easeIn].map { CAMediaTimingFunction(name: $0) }
+        hop.duration = 0.6
+        hop.isAdditive = true
+        speakerNode.layer.add(hop, forKey: "bubblesHop")
+
+        let layer = self.previewBubbleNode.layer
+        let scale = CASpringAnimation(keyPath: "transform.scale")
+        scale.fromValue = 0.2 as NSNumber
+        scale.toValue = 1.0 as NSNumber
+        scale.damping = 17.0
+        scale.stiffness = 260.0
+        scale.duration = scale.settlingDuration
+        layer.add(scale, forKey: "bubblesGrow")
+        let shift = CASpringAnimation(keyPath: "position")
+        shift.fromValue = NSValue(cgPoint: CGPoint(x: (source.x - bubbleFrame.midX) * 0.8, y: (source.y - bubbleFrame.midY) * 0.8))
+        shift.toValue = NSValue(cgPoint: CGPoint())
+        shift.isAdditive = true
+        shift.damping = 17.0
+        shift.stiffness = 260.0
+        shift.duration = shift.settlingDuration
+        layer.add(shift, forKey: "bubblesGrowShift")
+        for layer in [layer, self.previewTailLayer] {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0.0 as NSNumber
+            fade.toValue = 1.0 as NSNumber
+            fade.duration = 0.15
+            layer.add(fade, forKey: "bubblesGrowFade")
+        }
+    }
+
+    /// The people hover by the avatar: up and down with a slight sway, each in a rhythm of their own.
+    private func startFloating(_ node: AvatarNode, id: EnginePeer.Id) {
+        if UIAccessibility.isReduceMotionEnabled {
+            node.layer.removeAnimation(forKey: "bubblesFloat.position.y")
+            node.layer.removeAnimation(forKey: "bubblesFloat.position.x")
+            return
+        }
+        let seed = Double(abs(id.id._internalGetInt64Value() % 97)) / 97.0
+        func add(_ keyPath: String, amplitude: CGFloat, halfPeriod: Double, phase: Double) {
+            let key = "bubblesFloat." + keyPath
+            if node.layer.animation(forKey: key) != nil {
+                return
+            }
+            let animation = CABasicAnimation(keyPath: keyPath)
+            animation.fromValue = -amplitude as NSNumber
+            animation.toValue = amplitude as NSNumber
+            animation.duration = halfPeriod
+            animation.autoreverses = true
+            animation.repeatCount = .infinity
+            animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            animation.timeOffset = phase * halfPeriod * 2.0
+            animation.isAdditive = true
+            animation.isRemovedOnCompletion = false
+            // It never stops, so it goes at half the screen's rate.
+            animation.preferredFrameRateRange = CAFrameRateRange(minimum: 20.0, maximum: 30.0, preferred: 30.0)
+            node.layer.add(animation, forKey: key)
+        }
+        add("position.y", amplitude: 2.0, halfPeriod: 1.3 + seed * 0.5, phase: seed)
+        add("position.x", amplitude: 0.7, halfPeriod: 2.1 + seed * 0.7, phase: 1.0 - seed)
     }
 
     private static let speakerDiameter: CGFloat = 28.0
@@ -606,6 +698,27 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
             self.recentAuthors = authors
             self.updateAuthors?()
         }))
+    }
+
+    /// A shadow lifts a person off the chat's picture; a thin light rim does it where both are dark. Both are as wide on
+    /// the small ones, which are scaled down.
+    private static func setApart(_ node: AvatarNode, scale: CGFloat) {
+        let bounds = CGRect(origin: CGPoint(), size: CGSize(width: self.speakerDiameter, height: self.speakerDiameter))
+        node.clipsToBounds = false
+        node.layer.shadowPath = UIBezierPath(ovalIn: bounds).cgPath
+        node.layer.shadowColor = UIColor.black.cgColor
+        node.layer.shadowOpacity = 0.45
+        node.layer.shadowRadius = 3.0 / scale
+        node.layer.shadowOffset = CGSize(width: 0.0, height: 1.5 / scale)
+
+        let lineWidth = 1.0 / scale
+        let rim = CAShapeLayer()
+        rim.path = UIBezierPath(ovalIn: bounds.insetBy(dx: lineWidth * 0.5, dy: lineWidth * 0.5)).cgPath
+        rim.fillColor = UIColor.clear.cgColor
+        rim.strokeColor = UIColor(white: 1.0, alpha: 0.55).cgColor
+        rim.lineWidth = lineWidth
+        rim.zPosition = 1.0
+        node.layer.addSublayer(rim)
     }
 
     /// The first author large under the bubble, the second small further down the same side, the third small on the other.
@@ -647,6 +760,7 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
                 node = AvatarNode(font: avatarPlaceholderFont(size: 12.0))
                 node.isUserInteractionEnabled = false
                 node.frame = CGRect(origin: CGPoint(), size: CGSize(width: Self.speakerDiameter, height: Self.speakerDiameter))
+                Self.setApart(node, scale: scale)
                 self.authorNodes[author.id] = node
                 self.contextContainer.insertSubnode(node, belowSubnode: self.previewBubbleNode)
                 isNew = true
@@ -657,6 +771,7 @@ final class BubblesPinnedGridTileNode: ASDisplayNode {
                 node.view.alpha = 0.0
                 node.view.transform = CGAffineTransform(scaleX: scale * 0.3, y: scale * 0.3)
             }
+            self.startFloating(node, id: author.id)
             if isNew || node.view.center != position || node.view.transform != transform {
                 UIView.animate(withDuration: 0.4, delay: 0.0, usingSpringWithDamping: 0.8, initialSpringVelocity: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
                     node.view.center = position

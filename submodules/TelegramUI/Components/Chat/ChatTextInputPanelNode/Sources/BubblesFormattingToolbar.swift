@@ -6,10 +6,12 @@ import GlassBackgroundComponent
 import ChatInputTextNode
 import ChatInputDictation
 import AccountContext
+import TextFormat
 
 /// Bubbles: a row of formatting buttons under the chat's text field while it is focused (Settings ▸ Bubbles ▸
 /// Formatting Bar). Ported from Ghostgram's GGFormattingToolbar (GPLv2, github.com/ichmagmaus111/ghostgram): it
-/// formats through the panel's own code, as the Format menu does; with nothing selected, the word before the caret.
+/// formats through the panel's own code, as the Format menu does. With nothing selected a style is switched on for what is
+/// typed next, as in Messages, and its button is lit; a quote and a link take the word before the caret.
 final class BubblesFormattingToolbar: UIView {
     enum Format {
         case bold
@@ -20,6 +22,26 @@ final class BubblesFormattingToolbar: UIView {
         case spoiler
         case quote
         case link
+
+        /// The attribute a style switches on for the text typed next; nil for a quote and a link.
+        var typingAttribute: NSAttributedString.Key? {
+            switch self {
+            case .bold:
+                return ChatTextInputAttributes.bold
+            case .italic:
+                return ChatTextInputAttributes.italic
+            case .underline:
+                return ChatTextInputAttributes.underline
+            case .strikethrough:
+                return ChatTextInputAttributes.strikethrough
+            case .monospace:
+                return ChatTextInputAttributes.monospace
+            case .spoiler:
+                return ChatTextInputAttributes.spoiler
+            case .quote, .link:
+                return nil
+            }
+        }
     }
 
     private static let actions: [(format: Format, symbol: String)] = [
@@ -33,6 +55,8 @@ final class BubblesFormattingToolbar: UIView {
         (.link, "link")
     ]
 
+    static let typingAttributes: [NSAttributedString.Key] = actions.compactMap { $0.format.typingAttribute }
+
     static let height: CGFloat = 40.0
     /// The gap between the text field and the bar, and under the bar.
     static let spacing: CGFloat = 6.0
@@ -43,6 +67,9 @@ final class BubblesFormattingToolbar: UIView {
 
     private let backgroundView = GlassBackgroundView()
     private var buttons: [UIButton] = []
+    /// Behind the symbol of a style that is on.
+    private var activeViews: [UIView] = []
+    private var activeAttributes = Set<NSAttributedString.Key>()
     private var currentTheme: PresentationTheme?
     /// False in secret chats: quotes and spoilers are not offered there (as in Telegram's Format menu).
     var allowsQuoteAndSpoiler = true
@@ -53,6 +80,12 @@ final class BubblesFormattingToolbar: UIView {
         self.addSubview(self.backgroundView)
         for (index, action) in BubblesFormattingToolbar.actions.enumerated() {
             let button = UIButton(type: .system)
+            let activeView = UIView(frame: CGRect(origin: CGPoint(), size: CGSize(width: 38.0, height: 30.0)))
+            activeView.layer.cornerRadius = 15.0
+            activeView.isUserInteractionEnabled = false
+            activeView.alpha = 0.0
+            button.insertSubview(activeView, at: 0)
+            self.activeViews.append(activeView)
             button.tag = index
             button.setImage(UIImage(systemName: action.symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15.0, weight: .semibold)), for: .normal)
             button.addTarget(self, action: #selector(self.buttonPressed(_:)), for: .touchUpInside)
@@ -80,9 +113,7 @@ final class BubblesFormattingToolbar: UIView {
     func update(theme: PresentationTheme, width: CGFloat, transition: ContainedViewLayoutTransition) {
         if self.currentTheme !== theme {
             self.currentTheme = theme
-            for button in self.buttons {
-                button.tintColor = theme.chat.inputPanel.panelControlColor
-            }
+            self.updateButtonColors(theme: theme)
         }
         for (index, button) in self.buttons.enumerated() {
             let format = BubblesFormattingToolbar.actions[index].format
@@ -97,7 +128,33 @@ final class BubblesFormattingToolbar: UIView {
             // Only the position animates: a button centres its symbol in its new bounds at once.
             let frame = CGRect(x: inset + CGFloat(index) * buttonWidth, y: 0.0, width: buttonWidth, height: size.height)
             button.bounds = CGRect(origin: CGPoint(), size: frame.size)
+            self.activeViews[index].center = CGPoint(x: frame.width * 0.5, y: frame.height * 0.5)
             transition.updatePosition(layer: button.layer, position: CGPoint(x: frame.midX, y: frame.midY))
+        }
+    }
+
+    /// Lights the buttons of the styles the selection has, or the next typed letter gets.
+    func updateActive(_ attributes: Set<NSAttributedString.Key>) {
+        guard self.activeAttributes != attributes, let theme = self.currentTheme else {
+            return
+        }
+        self.activeAttributes = attributes
+        self.updateButtonColors(theme: theme)
+    }
+
+    private func updateButtonColors(theme: PresentationTheme) {
+        for (index, button) in self.buttons.enumerated() {
+            let isActive = BubblesFormattingToolbar.actions[index].format.typingAttribute.map { self.activeAttributes.contains($0) } ?? false
+            button.tintColor = theme.chat.inputPanel.panelControlColor
+            let activeView = self.activeViews[index]
+            activeView.backgroundColor = theme.chat.inputPanel.panelControlColor.withAlphaComponent(0.18)
+            let alpha: CGFloat = isActive ? 1.0 : 0.0
+            if activeView.alpha != alpha {
+                UIView.animate(withDuration: 0.15, delay: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                    activeView.alpha = alpha
+                })
+            }
+            button.accessibilityTraits = isActive ? [.button, .selected] : .button
         }
     }
 
@@ -130,7 +187,147 @@ final class BubblesFormattingToolbar: UIView {
     }
 }
 
+/// The styles switched on or off at the caret, for the text typed from `start` on.
+struct BubblesTypingStyle {
+    var attributes: [NSAttributedString.Key: Bool]
+    private(set) var start: Int
+    private(set) var text: String
+    private(set) var caret: Int
+
+    init(attributes: [NSAttributedString.Key: Bool], caret: Int, text: String) {
+        self.attributes = attributes
+        self.start = caret
+        self.caret = caret
+        self.text = text
+    }
+
+    /// Follows an edit and gives the range to style: what was typed since the style was switched on. A word before it that
+    /// autocorrection replaces moves the start along.
+    mutating func textChanged(to newText: String, caret: Int) -> NSRange {
+        self.start = BubblesTypingStyle.movedStart(self.start, from: self.text as NSString, to: newText as NSString)
+        self.text = newText
+        self.caret = caret
+        return NSRange(location: self.start, length: max(0, caret - self.start))
+    }
+
+    static func movedStart(_ start: Int, from old: NSString, to new: NSString) -> Int {
+        let shortest = min(old.length, new.length)
+        var prefix = 0
+        while prefix < shortest && old.character(at: prefix) == new.character(at: prefix) {
+            prefix += 1
+        }
+        if prefix >= start {
+            return start
+        }
+        var suffix = 0
+        while suffix < shortest - prefix && old.character(at: old.length - 1 - suffix) == new.character(at: new.length - 1 - suffix) {
+            suffix += 1
+        }
+        if old.length - suffix <= start {
+            return max(prefix, start + new.length - old.length)
+        }
+        return prefix
+    }
+
+    func apply(to storage: NSTextStorage, range: NSRange) {
+        guard range.length > 0, range.location + range.length <= storage.length else {
+            return
+        }
+        for (key, isOn) in self.attributes {
+            if isOn {
+                storage.addAttribute(key, value: true as Bool, range: range)
+            } else {
+                storage.removeAttribute(key, range: range)
+            }
+        }
+    }
+}
+
 extension ChatTextInputPanelNode {
+    private var bubblesLegacyTextView: UITextView? {
+        guard let input = self.richTextInputNode, !input.usesNativeRichTextEngine else {
+            return nil
+        }
+        return input.inputView as? ChatInputTextView
+    }
+
+    /// The text changed under the user's hand: what was typed takes the styles switched on in the bar.
+    func bubblesApplyTypingStyle() {
+        guard var style = self.bubblesTypingStyle, let textView = self.bubblesLegacyTextView, textView.markedTextRange == nil else {
+            return
+        }
+        let range = style.textChanged(to: textView.text ?? "", caret: textView.selectedRange.location)
+        self.bubblesTypingStyle = style
+        style.apply(to: textView.textStorage, range: range)
+    }
+
+    /// Drops the styles once the caret goes elsewhere or the message is sent, and lights the bar's buttons.
+    func bubblesUpdateFormattingState() {
+        guard let textView = self.bubblesLegacyTextView else {
+            self.bubblesTypingStyle = nil
+            self.bubblesFormattingToolbar?.updateActive([])
+            return
+        }
+        let text = textView.text ?? ""
+        let selection = textView.selectedRange
+        if let style = self.bubblesTypingStyle {
+            let wasMoved = style.text == text && selection != NSRange(location: style.caret, length: 0)
+            let wasSent = text.isEmpty && !style.text.isEmpty
+            if wasMoved || wasSent {
+                self.bubblesTypingStyle = nil
+            }
+        }
+        self.bubblesFormattingToolbar?.updateActive(self.bubblesActiveAttributes(textView: textView))
+    }
+
+    private func bubblesActiveAttributes(textView: UITextView) -> Set<NSAttributedString.Key> {
+        let storage = textView.textStorage
+        let selection = textView.selectedRange
+        var result = Set<NSAttributedString.Key>()
+        if selection.length > 0 {
+            guard selection.location + selection.length <= storage.length else {
+                return result
+            }
+            for key in BubblesFormattingToolbar.typingAttributes {
+                var covers = true
+                storage.enumerateAttribute(key, in: selection, options: []) { value, _, stop in
+                    if value == nil {
+                        covers = false
+                        stop.pointee = true
+                    }
+                }
+                if covers {
+                    result.insert(key)
+                }
+            }
+            return result
+        }
+        // What the next letter takes by itself (`refreshChatTextInputTypingAttributes`).
+        for key in BubblesFormattingToolbar.typingAttributes where storage.length > 0 && textView.typingAttributes[key] != nil {
+            result.insert(key)
+        }
+        for (key, isOn) in self.bubblesTypingStyle?.attributes ?? [:] {
+            if isOn {
+                result.insert(key)
+            } else {
+                result.remove(key)
+            }
+        }
+        return result
+    }
+
+    /// Whether the style was switched at the caret (nothing is selected).
+    private func bubblesToggleTypingStyle(_ key: NSAttributedString.Key) -> Bool {
+        guard let textView = self.bubblesLegacyTextView, textView.selectedRange.length == 0 else {
+            return false
+        }
+        var attributes = self.bubblesTypingStyle?.attributes ?? [:]
+        attributes[key] = !self.bubblesActiveAttributes(textView: textView).contains(key)
+        self.bubblesTypingStyle = BubblesTypingStyle(attributes: attributes, caret: textView.selectedRange.location, text: textView.text ?? "")
+        self.bubblesUpdateFormattingState()
+        return true
+    }
+
     /// Bubbles: places the formatting bar under the text field (`contentFrame` is the panel's content without the
     /// bar) and returns the height it adds, or removes it and returns 0.
     func bubblesUpdateFormattingToolbar(contentFrame: CGRect, isVisible: Bool, theme: PresentationTheme, allowsQuoteAndSpoiler: Bool, transition: ContainedViewLayoutTransition) -> CGFloat {
@@ -147,7 +344,11 @@ extension ChatTextInputPanelNode {
                     toolbar?.removeFromSuperview()
                 })
             }
+            self.bubblesTypingStyle = nil
             return 0.0
+        }
+        defer {
+            self.bubblesUpdateFormattingState()
         }
         if let toolbar = self.bubblesFormattingToolbar {
             toolbar.allowsQuoteAndSpoiler = allowsQuoteAndSpoiler
@@ -174,8 +375,11 @@ extension ChatTextInputPanelNode {
     /// the panel's `formatAttributes*`, which edit the composer state.
     private func bubblesPerformFormat(_ format: BubblesFormattingToolbar.Format) {
         if let input = self.richTextInputNode, input.usesNativeRichTextEngine {
-            if input.selectedRange.length == 0, let text = input.attributedText?.string, let word = BubblesFormattingToolbar.lastWordRange(in: text as NSString, caret: input.selectedRange.location) {
+            let caret = input.selectedRange
+            var tookWord = false
+            if caret.length == 0, let text = input.attributedText?.string, let word = BubblesFormattingToolbar.lastWordRange(in: text as NSString, caret: input.selectedRange.location) {
                 input.selectedRange = word
+                tookWord = true
             }
             switch format {
             case .bold:
@@ -194,7 +398,15 @@ extension ChatTextInputPanelNode {
                 input.performFormatAction(.quote)
             case .link:
                 self.interfaceInteraction?.openLinkEditing()
+                return
             }
+            if tookWord && format != .quote {
+                // A word left selected would be replaced by the next letter.
+                input.selectedRange = caret
+            }
+            return
+        }
+        if let key = format.typingAttribute, self.bubblesToggleTypingStyle(key) {
             return
         }
         self.interfaceInteraction?.updateTextInputStateAndMode { current, inputMode in

@@ -303,6 +303,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
         
         private var recordingSegmentDuration: Double = 0.0
         private var recordingSegmentId = 0
+        private var stoppedSegmentId: Int?
         private var recordingStartWatchdog: VideoMessageRecordingStartWatchdog?
         private var recordingStartWatchdogTimer: SwiftSignalKit.Timer?
                 
@@ -570,9 +571,23 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
             }
             let currentTimestamp = CACurrentMediaTime()
             if let lastActionTimestamp = controller.lastActionTimestamp, currentTimestamp - lastActionTimestamp < 0.5 {
+                // Too soon after the start: it stops a moment later. Dropped, the stop left the chat waiting for a preview
+                // while the recording went on.
+                let recordingSegmentId = self.recordingSegmentId
+                // Stopped already and waiting for its video: a second stop could lose it.
+                guard self.stoppedSegmentId != recordingSegmentId else {
+                    return
+                }
+                Queue.mainQueue().after(0.5 - (currentTimestamp - lastActionTimestamp) + 0.01) { [weak self] in
+                    guard let self, self.recordingSegmentId == recordingSegmentId, self.stoppedSegmentId != recordingSegmentId, let controller = self.getController(), controller.cameraState.recording != .none else {
+                        return
+                    }
+                    self.stopVideoRecording()
+                }
                 return
             }
             controller.lastActionTimestamp = currentTimestamp
+            self.stoppedSegmentId = self.recordingSegmentId
             
             self.stopRecordingStartWatchdog()
             if controller.isAwaitingFirstRecordedFrame {
@@ -585,8 +600,24 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                 controller.updateCameraState({ $0.updatedRecording(.none) }, transition: .spring(duration: 0.4))
                 controller.node.restoreRecordedSegments()
             } else {
+                // A recorder that failed answers `.failed`, one that was gone by then answers nothing. Either way there is
+                // no video to wait for; unhandled, the screen stayed for good and took no other stop or send.
+                let recordingFailed: () -> Void = { [weak self] in
+                    guard let self, let controller = self.getController() else {
+                        return
+                    }
+                    Logger.shared.log("VideoMessageCamera", "the stopped segment gave no video")
+                    controller.updateCameraState({ $0.updatedRecording(.none) }, transition: .spring(duration: 0.4))
+                    controller.node.recordedSegmentFailed()
+                }
+                var hasResult = false
                 self.resultDisposable.set((camera.stopRecording()
                 |> deliverOnMainQueue).startStrict(next: { [weak self] result in
+                    hasResult = true
+                    if case .failed = result {
+                        recordingFailed()
+                        return
+                    }
                     if let self, let controller = self.getController(), case let .finished(mainResult, _, duration, _, _) = result {
                         self.completion.invoke(
                             .video(VideoMessageCameraScreen.CaptureResult.Video(
@@ -597,6 +628,10 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                             ))
                         )
                         controller.updateCameraState({ $0.updatedRecording(.none) }, transition: .spring(duration: 0.4))
+                    }
+                }, completed: {
+                    if !hasResult {
+                        recordingFailed()
                     }
                 }))
             }
@@ -1843,7 +1878,7 @@ public class VideoMessageCameraScreen: ViewController {
         }
         
         fileprivate var results: [VideoMessageCameraScreen.CaptureResult] = []
-        fileprivate var resultsPipe = ValuePipe<VideoMessageCameraScreen.CaptureResult>()
+        fileprivate var resultsPipe = ValuePipe<VideoMessageCameraScreen.CaptureResult?>()
         
         func addCaptureResult(_ result: VideoMessageCameraScreen.CaptureResult) {
             guard let controller = self.controller else {
@@ -1874,6 +1909,12 @@ public class VideoMessageCameraScreen: ViewController {
                     return PreviewState(composition: composition, trimRange: nil, isMuted: true)
                 }, transition: .spring(duration: 0.4))
             }
+        }
+        
+        /// The segment that was awaited gave no video: whoever waits for it gets the ones recorded before.
+        func recordedSegmentFailed() {
+            self.resultsPipe.putNext(nil)
+            self.restoreRecordedSegments()
         }
         
         /// A segment that recorded nothing ends without a result (#256): the screen goes back to the segments recorded
@@ -2398,7 +2439,9 @@ public class VideoMessageCameraScreen: ViewController {
                 |> take(1)
                 |> map { next in
                     var updatedResults = initial
-                    updatedResults.append(next)
+                    if let next {
+                        updatedResults.append(next)
+                    }
                     return updatedResults
                 }
             }
@@ -2543,6 +2586,13 @@ public class VideoMessageCameraScreen: ViewController {
         } else {
             if self.cameraState.duration > 0.5 {
                 if skipAction {
+                    // The finger is already up: it is sent a moment later, not left recording.
+                    Queue.mainQueue().after(0.5) { [weak self] in
+                        guard let self, self.cameraState.recording != .none else {
+                            return
+                        }
+                        self.sendVideoRecording(silentPosting: silentPosting, scheduleTime: scheduleTime, repeatPeriod: repeatPeriod, messageEffect: messageEffect)
+                    }
                     return
                 }
                 self.isSendingImmediately = true

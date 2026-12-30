@@ -223,6 +223,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     /// Bubbles: the formatting bar under the text field (BubblesFormattingToolbar.swift) and the height it adds.
     var bubblesFormattingToolbar: BubblesFormattingToolbar?
     private var bubblesFormattingToolbarHeight: CGFloat = 0.0
+    var bubblesTypingStyle: BubblesTypingStyle?
     private var textInputNodeLayout: (frame: CGRect, insets: UIEdgeInsets)?
     
     public let textInputBackgroundNode: ASImageNode
@@ -5173,6 +5174,10 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             return
         }
         self.dictationStorage?.userEditedText()
+        self.bubblesApplyTypingStyle()
+        defer {
+            self.bubblesUpdateFormattingState()
+        }
         if let richTextInputNode = self.richTextInputNode, let presentationInterfaceState = self.presentationInterfaceState, let context = self.context {
             let baseFontSize = chatTextInputBaseFontSize(for: presentationInterfaceState.fontSize)
             let fullTranslucency = self.context?.sharedContext.energyUsageSettings.fullTranslucency ?? true
@@ -6098,6 +6103,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
 
             self.updateInputField(textInputFrame: richTextInputNode.textFieldFrame, transition: .immediate)
         }
+        self.bubblesUpdateFormattingState()
     }
     
     @objc public func editableTextNodeDidChangeSelection(_ editableTextNode: ASEditableTextNode, fromSelectedRange: NSRange, toSelectedRange: NSRange, dueToEditing: Bool) {

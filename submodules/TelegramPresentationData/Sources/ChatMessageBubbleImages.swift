@@ -397,7 +397,8 @@ public func messageBubbleImage(maxCornerRadius: CGFloat, minCornerRadius: CGFloa
                 if case let .color(color) = wallpaper {
                     context.setFillColor(UIColor(rgb: UInt32(color)).cgColor)
                     context.clear(CGRect(origin: CGPoint(), size: rawSize))
-                    context.fill(CGRect(origin: CGPoint(), size: coveredSize))
+                    // The context's y goes up here: the room is at the bottom of the image.
+                    context.fill(CGRect(origin: CGPoint(x: 0.0, y: rawSize.height - coveredSize.height), size: coveredSize))
                 } else {
                     context.clear(CGRect(origin: CGPoint(), size: rawSize))
                 }
