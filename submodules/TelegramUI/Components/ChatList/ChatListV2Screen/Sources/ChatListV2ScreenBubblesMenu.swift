@@ -92,8 +92,33 @@ extension ChatListV2Screen {
                 self?.context.sharedContext.appLockContext.lock()
             })))
         }
-        if let folders = self.shared.folders, folders.tabEntries.count > 1 {
+        let folderItems = self.bubblesFolderMenuItems(strings: strings)
+        if !folderItems.isEmpty {
             items.append(.separator)
+            items.append(contentsOf: folderItems)
+        }
+
+        // The account context lets the menu load a folder title's premium emoji (without it they were left as blank space).
+        let contextController = makeContextController(context: self.context, presentationData: presentationData, source: .reference(ChatListV2HeaderContextReferenceContentSource(controller: self, sourceView: self.headerMenuSourceView(sourceView))), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
+        self.presentInGlobalOverlay(contextController)
+    }
+
+    /// The folders alone, from a hold on the tab bar's search field.
+    func openBubblesFoldersMenu(sourceView: UIView, gesture: ContextGesture) {
+        let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+        let items = self.bubblesFolderMenuItems(strings: presentationData.strings)
+        guard !items.isEmpty else {
+            gesture.cancel()
+            return
+        }
+        let contextController = makeContextController(context: self.context, presentationData: presentationData, source: .reference(ChatListV2HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
+        self.presentInGlobalOverlay(contextController)
+    }
+
+    /// Every folder, the open one checked; none when there are no folders.
+    private func bubblesFolderMenuItems(strings: PresentationStrings) -> [ContextMenuItem] {
+        var items: [ContextMenuItem] = []
+        if let folders = self.shared.folders, folders.tabEntries.count > 1 {
             let selected = self.shared.selectedFolder
             for entry in folders.tabEntries {
                 let title: String
@@ -125,9 +150,6 @@ extension ChatListV2Screen {
                 })))
             }
         }
-
-        // The account context lets the menu load a folder title's premium emoji (without it they were left as blank space).
-        let contextController = makeContextController(context: self.context, presentationData: presentationData, source: .reference(ChatListV2HeaderContextReferenceContentSource(controller: self, sourceView: self.headerMenuSourceView(sourceView))), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
-        self.presentInGlobalOverlay(contextController)
+        return items
     }
 }

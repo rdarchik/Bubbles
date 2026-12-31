@@ -53,7 +53,8 @@ final class BubblesSearchPillView: UIView {
     private let iconView: UIImageView
     private let titleLabel: UILabel
 
-    init(action: @escaping () -> Void) {
+    /// `contextAction`: the menu of a hold; `hasContextAction` says whether there is one now.
+    init(action: @escaping () -> Void, hasContextAction: @escaping () -> Bool, contextAction: @escaping (UIView, ContextGesture) -> Void) {
         self.action = action
         self.backgroundView = GlassBackgroundView()
         self.backgroundView.contentView.clipsToBounds = true
@@ -66,6 +67,30 @@ final class BubblesSearchPillView: UIView {
         self.isAccessibilityElement = true
         self.accessibilityTraits = [.button, .searchField]
         self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.onTap(_:))))
+
+        let contextGesture = ContextGesture(target: nil, action: nil)
+        contextGesture.beginDelay = 0.2
+        contextGesture.shouldBegin = { [weak contextGesture] startPoint in
+            guard hasContextAction() else {
+                return false
+            }
+            contextGesture?.externalUpdated = { [weak contextGesture] _, point in
+                if hypot(point.x - startPoint.x, point.y - startPoint.y) > 10.0 {
+                    contextGesture?.cancel()
+                }
+            }
+            return true
+        }
+        contextGesture.activated = { [weak self] gesture, _ in
+            // From here the menu follows the finger.
+            gesture.externalUpdated = nil
+            guard let self else {
+                gesture.cancel()
+                return
+            }
+            contextAction(self, gesture)
+        }
+        self.addGestureRecognizer(contextGesture)
     }
 
     required init?(coder: NSCoder) {
@@ -557,8 +582,13 @@ public final class TabBarComponent: Component {
         public let title: String
         public let activate: () -> Void
         public let expand: () -> Void
+        /// Holding the field opens a menu (the chat list's folders).
+        public let hasContextAction: () -> Bool
+        public let contextAction: (UIView, ContextGesture) -> Void
 
-        public init(isExpanded: Bool, title: String, activate: @escaping () -> Void, expand: @escaping () -> Void) {
+        public init(isExpanded: Bool, title: String, activate: @escaping () -> Void, expand: @escaping () -> Void, hasContextAction: @escaping () -> Bool, contextAction: @escaping (UIView, ContextGesture) -> Void) {
+            self.hasContextAction = hasContextAction
+            self.contextAction = contextAction
             self.isExpanded = isExpanded
             self.title = title
             self.activate = activate
@@ -1386,6 +1416,14 @@ public final class TabBarComponent: Component {
                     pillTransition = pillTransition.withAnimation(.none)
                     pillView = BubblesSearchPillView(action: { [weak self] in
                         self?.component?.bubblesSearchBar?.activate()
+                    }, hasContextAction: { [weak self] in
+                        return self?.component?.bubblesSearchBar?.hasContextAction() ?? false
+                    }, contextAction: { [weak self] sourceView, gesture in
+                        guard let bubblesSearchBar = self?.component?.bubblesSearchBar else {
+                            gesture.cancel()
+                            return
+                        }
+                        bubblesSearchBar.contextAction(sourceView, gesture)
                     })
                     self.bubblesSearchPillView = pillView
                     self.backgroundContainer.contentView.insertSubview(pillView, at: 0)

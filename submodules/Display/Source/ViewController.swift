@@ -779,6 +779,15 @@ public protocol CustomViewControllerNavigationDataSummary: AnyObject {
 
     open func tabBarDeactivateSearch() {
     }
+
+    /// Bubbles: whether holding the tab bar's search field opens a menu (`tabBarSearchContextAction`).
+    open var tabBarSearchHasContextAction: Bool {
+        return false
+    }
+
+    open func tabBarSearchContextAction(sourceView: UIView, gesture: ContextGesture) {
+        gesture.cancel()
+    }
     
     open func tabBarItemSwipeAction(direction: TabBarItemSwipeDirection) {
     }

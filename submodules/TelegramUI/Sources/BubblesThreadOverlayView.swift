@@ -14,6 +14,7 @@ import ChatPresentationInterfaceState
 import TelegramUIPreferences
 import TextFormat
 import ChatMessageItemCommon
+import TextNodeWithEntities
 
 /// Bubbles: the Messages reply thread screen — the chat blurred away, and over it only the thread: the message it
 /// started from and every reply to it (and to those replies), in order, with a Reply button under them.
@@ -21,6 +22,8 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
     struct Entry {
         let id: EngineMessage.Id
         let text: String
+        /// The text's formatting and premium emoji; empty when `text` only names the media.
+        let entities: [MessageTextEntity]
         let incoming: Bool
         /// Who wrote it, so replies of different people are told apart.
         let authorId: EnginePeer.Id?
@@ -36,9 +39,10 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
             let offset: Int?
         }
 
-        init(id: EngineMessage.Id, text: String, incoming: Bool, authorId: EnginePeer.Id? = nil, authorName: String? = nil, message: Message? = nil, quote: Quote? = nil) {
+        init(id: EngineMessage.Id, text: String, entities: [MessageTextEntity] = [], incoming: Bool, authorId: EnginePeer.Id? = nil, authorName: String? = nil, message: Message? = nil, quote: Quote? = nil) {
             self.id = id
             self.text = text
+            self.entities = entities
             self.incoming = incoming
             self.authorId = authorId
             self.authorName = authorName
@@ -51,7 +55,8 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
     /// above it when a different person speaks.
     private final class EntryView: UIView {
         let bubble = UIView()
-        let label = UILabel()
+        let textNode = ImmediateTextNodeWithEntities()
+        var textConstrainedSize = CGSize()
         let nameLabel = UILabel()
         var imageNode: TransformImageNode?
         var mediaDimensions: CGSize?
@@ -59,7 +64,7 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
         var showsName = false
         /// The words others answered, their letters filled with the moving gradient.
         var quotes: [Entry.Quote] = []
-        var quoteRanges: [NSRange] = []
+        var hasQuote = false
         var quoteNode: LinkHighlightingNode?
         var quoteStyle: BubblesQuoteGradientStyle = .onDark
         let disposable = MetaDisposable()
@@ -73,22 +78,12 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
                 self.quoteStyle = style
             }
             var rects: [CGRect] = []
-            if !self.quoteRanges.isEmpty, let text = self.label.attributedText, self.label.bounds.width > 0.0 {
-                // The label's own line breaks: the same text at the same width.
-                let storage = NSTextStorage(attributedString: text)
-                let layoutManager = NSLayoutManager()
-                let container = NSTextContainer(size: CGSize(width: self.label.bounds.width + 0.5, height: .greatestFiniteMagnitude))
-                container.lineFragmentPadding = 0.0
-                layoutManager.addTextContainer(container)
-                storage.addLayoutManager(layoutManager)
-                for range in self.quoteRanges.flatMap({ bubblesQuoteLetterRanges(string: text, range: $0) }) {
-                    let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-                    layoutManager.enumerateLineFragments(forGlyphRange: glyphs, using: { _, _, _, lineGlyphs, _ in
-                        let line = NSIntersectionRange(lineGlyphs, glyphs)
-                        if line.length > 0 {
-                            rects.append(layoutManager.boundingRect(forGlyphRange: line, in: container))
-                        }
-                    })
+            if self.hasQuote, let layout = self.textNode.cachedLayout, let layoutString = layout.attributedString {
+                // Found in the text as it is laid out: a premium emoji is one character there.
+                for range in bubblesThreadQuoteRanges(self.quotes, find: { findQuoteRange(layoutString: layoutString, quoteText: $0.text, offset: $0.offset) }) {
+                    for letters in bubblesQuoteLetterRanges(string: layoutString, range: range) {
+                        rects.append(contentsOf: layout.rangeRects(in: letters)?.rects ?? [])
+                    }
                 }
             }
             guard !rects.isEmpty else {
@@ -113,16 +108,19 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
                     quoteNode.view.alpha = 1.0
                 })
             }
-            quoteNode.frame = self.label.frame
+            quoteNode.frame = self.textNode.frame
             quoteNode.updateRects(rects)
             // The letters' shapes: the same text, opaque.
-            let letters = UILabel(frame: self.label.bounds)
-            letters.numberOfLines = 0
-            if let text = self.label.attributedText {
+            let letters = ImmediateTextNodeWithEntities()
+            letters.displaysAsynchronously = false
+            letters.maximumNumberOfLines = 0
+            if let text = self.textNode.attributedText {
                 let opaque = NSMutableAttributedString(attributedString: text)
                 opaque.addAttribute(.foregroundColor, value: UIColor.white, range: NSRange(location: 0, length: opaque.length))
                 letters.attributedText = opaque
             }
+            letters.frame = CGRect(origin: CGPoint(), size: letters.updateLayout(self.textConstrainedSize))
+            letters.recursivelyEnsureDisplaySynchronously(true)
             bubblesApplyQuoteGradient(to: quoteNode, source: letters.layer, style: self.quoteStyle)
         }
     }
@@ -214,8 +212,10 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
             } else {
                 bubble.backgroundColor = theme.chat.message.outgoing.bubble.withoutWallpaper.fill.last ?? UIColor(rgb: 0x058eff)
             }
-            let label = view.label
-            label.numberOfLines = 0
+            view.textNode.maximumNumberOfLines = 0
+            view.textNode.displaysAsynchronously = false
+            view.textNode.isUserInteractionEnabled = false
+            view.textNode.visibility = true
             let textColor = entry.incoming ? theme.chat.message.incoming.primaryTextColor : theme.chat.message.outgoing.primaryTextColor
 
             var visualMedia: Media?
@@ -247,7 +247,9 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
                 text = entry.text
             }
             view.hasText = !text.isEmpty
-            label.attributedText = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: 17.0), .foregroundColor: textColor])
+            if view.hasText {
+                self.setText(of: view, entry: entry, color: textColor, linkColor: entry.incoming ? theme.chat.message.incoming.linkTextColor : textColor)
+            }
             if let imageNode = view.imageNode {
                 imageNode.view.layer.cornerRadius = 18.0
                 imageNode.view.layer.cornerCurve = .continuous
@@ -256,7 +258,7 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
                 view.addSubview(imageNode.view)
             }
             if view.hasText {
-                bubble.addSubview(label)
+                bubble.addSubview(view.textNode.view)
                 view.addSubview(bubble)
             }
 
@@ -276,6 +278,8 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
             let pan = UIPanGestureRecognizer(target: self, action: #selector(self.bubblePanned(_:)))
             pan.delegate = self
             view.addGestureRecognizer(pan)
+            // The chat's back swipe, which starts anywhere, must not take that swipe and close the chat.
+            view.disablesInteractiveTransitionGestureRecognizer = true
             self.scrollView.addSubview(view)
             self.bubbleViews.append(view)
         }
@@ -304,6 +308,15 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// The message's text as the chat draws it: its formatting, links and premium emoji.
+    private func setText(of view: EntryView, entry: Entry, color: UIColor, linkColor: UIColor) {
+        let size: CGFloat = 17.0
+        view.textNode.attributedText = stringWithAppliedEntities(entry.text, entities: entry.entities, baseColor: color, linkColor: linkColor, baseFont: Font.regular(size), linkFont: Font.regular(size), boldFont: Font.semibold(size), italicFont: Font.italic(size), boldItalicFont: Font.semiboldItalic(size), fixedFont: Font.monospace(size), blockQuoteFont: Font.regular(size), message: entry.message)
+        if let context = self.context {
+            view.textNode.arguments = TextNodeWithEntities.Arguments(context: context, cache: context.animationCache, renderer: context.animationRenderer, placeholderColor: color.withMultipliedAlpha(0.2), attemptSynchronous: true)
+        }
     }
 
     @objc private func bubbleTapped(_ recognizer: UITapGestureRecognizer) {
@@ -427,10 +440,11 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
                 if mediaFrame != nil {
                     localY += 2.0
                 }
-                let textSize = view.label.sizeThatFits(CGSize(width: maxBubbleWidth - 28.0, height: .greatestFiniteMagnitude))
+                view.textConstrainedSize = CGSize(width: maxBubbleWidth - 28.0, height: .greatestFiniteMagnitude)
+                let textSize = view.textNode.updateLayout(view.textConstrainedSize)
                 let bubbleSize = CGSize(width: ceil(textSize.width) + 28.0, height: max(36.0, ceil(textSize.height) + 16.0))
                 view.bubble.frame = CGRect(x: 0.0, y: localY, width: bubbleSize.width, height: bubbleSize.height)
-                view.label.frame = view.bubble.bounds.insetBy(dx: 14.0, dy: 8.0)
+                view.textNode.frame = CGRect(x: 14.0, y: floor((bubbleSize.height - ceil(textSize.height)) / 2.0), width: ceil(textSize.width), height: ceil(textSize.height))
                 view.updateQuoteHighlight()
                 localY += bubbleSize.height
                 width = max(width, bubbleSize.width)
@@ -484,20 +498,9 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
             guard let view = view as? EntryView, view.hasText else {
                 continue
             }
-            let text = view.label.attributedText?.string ?? ""
             view.quotes = quotes.filter { $0.messageId == self.entries[index].id }
-            var ranges: [NSRange] = []
-            for quote in view.quotes where !quote.text.isEmpty {
-                if var range = findQuoteRange(string: text, quoteText: quote.text, offset: quote.offset) {
-                    // Quotes that share words are lit as one.
-                    for other in ranges where NSIntersectionRange(other, range).length > 0 {
-                        range = NSUnionRange(range, other)
-                    }
-                    ranges.removeAll(where: { NSIntersectionRange($0, range).length > 0 })
-                    ranges.append(range)
-                }
-            }
-            view.quoteRanges = ranges
+            let text = self.entries[index].text
+            view.hasQuote = !bubblesThreadQuoteRanges(view.quotes, find: { findQuoteRange(string: text, quoteText: $0.text, offset: $0.offset) }).isEmpty
             view.updateQuoteHighlight()
         }
         self.setReplyTarget(self.replyTargetId)
@@ -545,14 +548,17 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
             }
             // The words around a lit quote step back.
             let dimmedColor = textColor.withAlphaComponent(min(bubblesQuoteDimmedTextAlpha, textColor.alpha))
-            if let text = view.label.attributedText, text.length > 0 {
-                let updated = NSMutableAttributedString(attributedString: text)
-                updated.addAttribute(.foregroundColor, value: view.quoteRanges.isEmpty ? textColor : dimmedColor, range: NSRange(location: 0, length: updated.length))
-                UIView.transition(with: view.label, duration: 0.2, options: .transitionCrossDissolve, animations: {
-                    view.label.attributedText = updated
+            if view.hasText {
+                let color = view.hasQuote ? dimmedColor : textColor
+                let linkColor = id == nil && entry.incoming && !view.hasQuote ? self.theme.chat.message.incoming.linkTextColor : color
+                UIView.transition(with: view.textNode.view, duration: 0.2, options: .transitionCrossDissolve, animations: {
+                    self.setText(of: view, entry: entry, color: color, linkColor: linkColor)
+                    if view.textConstrainedSize.width > 0.0 {
+                        let _ = view.textNode.updateLayout(view.textConstrainedSize)
+                    }
                 })
             }
-            if !view.quoteRanges.isEmpty {
+            if view.hasQuote {
                 view.updateQuoteHighlight(style: BubblesQuoteGradientStyle(textColor: textColor, isColoredBubble: fill == blue))
             }
             UIView.animate(withDuration: 0.2, animations: {
@@ -590,6 +596,45 @@ final class BubblesThreadOverlayView: UIView, UIGestureRecognizerDelegate {
             self.dismissed?()
             completion?()
         })
+    }
+}
+
+/// The quoted ranges `find` gives, those that share words joined into one.
+private func bubblesThreadQuoteRanges(_ quotes: [BubblesThreadOverlayView.Entry.Quote], find: (BubblesThreadOverlayView.Entry.Quote) -> NSRange?) -> [NSRange] {
+    var ranges: [NSRange] = []
+    for quote in quotes where !quote.text.isEmpty {
+        if var range = find(quote) {
+            for other in ranges where NSIntersectionRange(other, range).length > 0 {
+                range = NSUnionRange(range, other)
+            }
+            ranges.removeAll(where: { NSIntersectionRange($0, range).length > 0 })
+            ranges.append(range)
+        }
+    }
+    return ranges
+}
+
+/// Bubbles: the formatting of what `bubblesThreadText` gives: none for a media's name, and none over hidden text, whose
+/// dots a premium emoji would show through.
+func bubblesThreadEntities(message: EngineMessage) -> [MessageTextEntity] {
+    guard !message.text.isEmpty else {
+        return []
+    }
+    let entities = message.attributes.compactMap { $0 as? TextEntitiesMessageAttribute }.flatMap { $0.entities }
+    let hiddenRanges = entities.compactMap { entity -> Range<Int>? in
+        if case .Spoiler = entity.type {
+            return entity.range
+        }
+        return nil
+    }
+    return entities.filter { entity in
+        if case .Spoiler = entity.type {
+            return false
+        }
+        if case .CustomEmoji = entity.type {
+            return !hiddenRanges.contains(where: { $0.overlaps(entity.range) })
+        }
+        return true
     }
 }
 
@@ -772,7 +817,7 @@ extension ChatControllerImpl {
         }
         let entries = thread.map { message in
             let author = message.author
-            return BubblesThreadOverlayView.Entry(id: message.id, text: bubblesThreadText(message: message, isRussian: isRussian), incoming: message.effectivelyIncoming(accountPeerId), authorId: author?.id, authorName: author.flatMap { $0.compactDisplayTitle }, message: message._asMessage(), quote: quote(message))
+            return BubblesThreadOverlayView.Entry(id: message.id, text: bubblesThreadText(message: message, isRussian: isRussian), entities: bubblesThreadEntities(message: message), incoming: message.effectivelyIncoming(accountPeerId), authorId: author?.id, authorName: author.flatMap { $0.compactDisplayTitle }, message: message._asMessage(), quote: quote(message))
         }
         return entries
     }
