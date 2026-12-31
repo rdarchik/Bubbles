@@ -601,7 +601,7 @@ private func bubblesSettingsRootEntries(languageCode lang: String, query: String
         }
         entries.add("links", order: 50, section: 3, .header(bubblesL(lang, "ССЫЛКИ", "ПОСИЛАННЯ", "LINKS")))
         entries.add("link.channel", order: 51, section: 3, .link(bubblesL(lang, "Канал", "Канал", "Channel"), "@bubblesios", bubblesChannelLink))
-        entries.add("link.developer", order: 52, section: 3, .link(bubblesL(lang, "Разработчик", "Розробник", "Developer"), "@rdarov", bubblesDeveloperLink))
+        entries.add("link.developer", order: 52, section: 3, .link(bubblesL(lang, "Разработчик", "Розробник", "Developer"), "@rdarchik", bubblesDeveloperLink))
         entries.add("about", order: 53, section: 3, .row(.screen(.about, bubblesL(lang, "О приложении", "Про застосунок", "About"), "")))
         return entries.list
     }

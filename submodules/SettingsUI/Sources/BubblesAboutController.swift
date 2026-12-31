@@ -17,7 +17,7 @@ public func bubblesVersionString() -> String {
 }
 
 let bubblesChannelLink = "https://t.me/bubblesios"
-let bubblesDeveloperLink = "https://t.me/rdarov"
+let bubblesDeveloperLink = "https://t.me/rdarchik"
 private let bubblesAboutTelegramSourceLink = "https://github.com/TelegramMessenger/Telegram-iOS"
 private let bubblesAboutGhostgramLink = "https://t.me/ghostgram"
 
