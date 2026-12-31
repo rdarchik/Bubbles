@@ -49,7 +49,7 @@ Bubbles не предназначен для тех, кому по правил�
 
 ## Изменения и связь
 
-Если политика изменится, мы обновим эту страницу и дату вверху. Вопросы: https://t.me/rdarov, новости: https://t.me/bubblesios
+Если политика изменится, мы обновим эту страницу и дату вверху. Вопросы: https://t.me/rdarchik, новости: https://t.me/bubblesios
 
 ---
 
@@ -104,4 +104,4 @@ Telegram stores your messages and account. You can delete the account in Setting
 
 ## Changes and contact
 
-If this policy changes, we will update this page and the date above. Questions: https://t.me/rdarov, news: https://t.me/bubblesios
+If this policy changes, we will update this page and the date above. Questions: https://t.me/rdarchik, news: https://t.me/bubblesios
