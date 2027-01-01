@@ -8,7 +8,7 @@ import PresentationDataUtils
 import AccountContext
 
 /// Bubbles' own release number, the bundle's version as well (`app` in versions.json).
-public let bubblesAppVersion = "1.13"
+public let bubblesAppVersion = "1.13.1"
 /// The Telegram release Bubbles is built on: raise it when a newer one is merged.
 private let bubblesTelegramVersion = "13.5"
 

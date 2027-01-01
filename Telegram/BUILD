@@ -1872,6 +1872,8 @@ plist_fragment(
     <string>Bubbles syncs your contacts with Telegram's encrypted cloud so you can connect with your friends across all your devices.</string>
     <key>NSFaceIDUsageDescription</key>
     <string>You can use Face ID to unlock the app.</string>
+    <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+    <string>When you choose to share your Live Location with friends in a chat, Bubbles needs background access to your location to keep them updated for the duration of the live sharing.</string>
     <key>NSLocationAlwaysUsageDescription</key>
     <string>When you send your location to your friends, Bubbles needs access to show them a map. You also need this to send locations from an Apple Watch.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
@@ -1893,11 +1895,6 @@ plist_fragment(
         <string>INSendMessageIntent</string>
         <string>INStartCallIntent</string>
         <string>RemindAboutChatIntent</string>
-    </array>
-    <key>UIAppFonts</key>
-    <array>
-        <string>AremacFS-Regular.otf</string>
-        <string>AremacFS-Semibold.otf</string>
     </array>
     <key>UIApplicationSceneManifest</key>
     <dict>
