@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 import shlex
 import sys
 import tempfile
@@ -26,6 +27,13 @@ class ResolvedCodesigningData:
     def __init__(self, aps_environment, use_xcode_managed_codesigning):
         self.aps_environment = aps_environment
         self.use_xcode_managed_codesigning = use_xcode_managed_codesigning
+
+
+def parse_build_number(value):
+    """CFBundleVersion as Apple takes it: 1 to 3 integers joined by dots."""
+    if re.fullmatch(r'[0-9]+(\.[0-9]+){0,2}', value) is None:
+        raise argparse.ArgumentTypeError('expected 1 to 3 integers joined by dots, got {}'.format(value))
+    return value
 
 
 class BazelCommandLine:
@@ -1094,8 +1102,8 @@ if __name__ == '__main__':
     buildParser.add_argument(
         '--buildNumber',
         required=True,
-        type=int,
-        help='Build number.',
+        type=parse_build_number,
+        help='Build number: 1 to 3 integers joined by dots. Bubbles uses the Telegram release it is built on (13.5).',
         metavar='number'
     )
     add_project_and_build_common_arguments(buildParser)
