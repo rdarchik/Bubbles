@@ -105,8 +105,10 @@ public final class PasscodeEnvironment: @unchecked Sendable {
             throw PasscodeError.unavailable
         }
         #if !os(macOS)
-        guard !group.hasPrefix("group."),
-              group.hasSuffix("." + configuration.appGroupIdentifier.dropFirst("group.".count)) else {
+        // `<team>.<bundle id>` against `group.<bundle id>`, which may go on with a suffix (Bubbles' App Store group).
+        let appGroupName = configuration.appGroupIdentifier.dropFirst("group.".count)
+        guard !group.hasPrefix("group."), let teamEnd = group.firstIndex(of: "."), case let bundleId = group[group.index(after: teamEnd)...],
+              !bundleId.isEmpty, appGroupName == bundleId || appGroupName.hasPrefix(bundleId + ".") else {
             throw PasscodeError.unavailable
         }
         #endif

@@ -219,6 +219,10 @@ API_AVAILABLE(ios(10))
     return bundleSeedID;
 }
 
++ (NSString * _Nonnull)appGroupNameForBaseAppBundleId:(NSString * _Nonnull)baseAppBundleId {
+    return [NSString stringWithFormat:@"group.%@%@", baseAppBundleId, @(APP_CONFIG_APP_GROUP_SUFFIX)];
+}
+
 + (NSString * _Nullable)keychainAccessGroupForBaseAppBundleId:(NSString * _Nonnull)baseAppBundleId {
     NSString *bundleSeedId = [self bundleSeedId];
     if (bundleSeedId.length == 0 || baseAppBundleId.length == 0) {

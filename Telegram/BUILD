@@ -54,6 +54,7 @@ load(
     "telegram_bazel_path",
     "telegram_use_xcode_managed_codesigning",
     "telegram_bundle_id",
+    "telegram_app_group_suffix",
     "telegram_aps_environment",
     "telegram_team_id",
     "telegram_enable_icloud",
@@ -542,13 +543,14 @@ aps_fragment = "" if telegram_aps_environment == "" else """
 app_groups_fragment = """
     <key>com.apple.security.application-groups</key>
     <array>
-        <string>group.{telegram_bundle_id}</string>
+        <string>group.{telegram_bundle_id}{telegram_app_group_suffix}</string>
     </array>
     <key>application-identifier</key>
     <string>{telegram_team_id}.{telegram_bundle_id}</string>
 """.format(
     telegram_team_id=telegram_team_id,
-    telegram_bundle_id=telegram_bundle_id
+    telegram_bundle_id=telegram_bundle_id,
+    telegram_app_group_suffix=telegram_app_group_suffix
 )
 
 official_communication_notifications_fragment = """
@@ -1168,9 +1170,9 @@ plist_fragment(
     template = """
 <key>com.apple.security.application-groups</key>
 <array>
-    <string>group.{telegram_bundle_id}</string>
+    <string>group.{telegram_bundle_id}{telegram_app_group_suffix}</string>
 </array>
-""".format(telegram_bundle_id = telegram_bundle_id),
+""".format(telegram_bundle_id = telegram_bundle_id, telegram_app_group_suffix = telegram_app_group_suffix),
 )
 
 ios_extension(

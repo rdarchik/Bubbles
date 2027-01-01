@@ -1,4 +1,5 @@
 import Foundation
+import BuildConfig
 import UIKit
 import MessageWidget
 import MessageWidgetStress
@@ -2747,7 +2748,7 @@ public func debugController(sharedContext: SharedAccountContext, context: Accoun
         return getNavigationControllerImpl?()
     })
     
-    let appGroupName = "group.\(Bundle.main.bundleIdentifier!)"
+    let appGroupName = BuildConfig.appGroupName(baseAppBundleId: Bundle.main.bundleIdentifier!)
     let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
     
     var hasLegacyAppData = false
