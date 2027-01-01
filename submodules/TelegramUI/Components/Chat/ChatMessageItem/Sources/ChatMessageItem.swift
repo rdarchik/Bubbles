@@ -222,8 +222,8 @@ public func hasCommentButton(item: ChatMessageItem) -> Bool {
 }
 
 /// Bubbles: as in Messages, a plain message carries no time in its bubble (a swipe left shows it, and the last outgoing
-/// one says Delivered/Read under it). Anything else the status line shows keeps it: sending or failed, edits, views,
-/// replies, paid stars, reactions, a pin, an effect, a timer.
+/// one says Delivered/Read under it). Anything else the status line shows keeps it: sending or failed, edits, a
+/// channel's own views (`bubblesShowsViewCount`), replies, paid stars, reactions, a pin, an effect, a timer.
 public func bubblesHidesMessageTime(item: ChatMessageItem) -> Bool {
     return bubblesHidesMessageTime(context: item.context, message: item.message, presentationData: item.presentationData, associatedData: item.associatedData, attributes: item.content.firstMessageAttributes)
 }
@@ -241,7 +241,11 @@ public func bubblesHidesMessageTime(context: AccountContext, message: EngineRawM
         return false
     }
     for attribute in message.attributes {
-        if attribute is ViewCountMessageAttribute || attribute is EffectMessageAttribute || attribute is PaidStarsMessageAttribute {
+        if attribute is ViewCountMessageAttribute {
+            if bubblesShowsViewCount(message: message) {
+                return false
+            }
+        } else if attribute is EffectMessageAttribute || attribute is PaidStarsMessageAttribute {
             return false
         } else if let attribute = attribute as? ReplyThreadMessageAttribute, attribute.count != 0 {
             return false

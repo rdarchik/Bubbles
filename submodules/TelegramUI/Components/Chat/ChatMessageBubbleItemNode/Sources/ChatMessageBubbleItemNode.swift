@@ -3043,7 +3043,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             }
                         
             if case .customChatContents = item.associatedData.subject {
-            } else if !bubbleStyle.isBubbleless && (mosaicRange.upperBound == contentPropertiesAndLayouts.count || contentPropertiesAndLayouts[contentPropertiesAndLayouts.count - 1].3.isAttachment) && (!hasText || item.message.invertMedia) {
+            } else if !bubbleStyle.isBubbleless && (mosaicRange.upperBound == contentPropertiesAndLayouts.count || contentPropertiesAndLayouts[contentPropertiesAndLayouts.count - 1].3.isAttachment) && (!hasText || item.message.invertMedia), !(bubbleStyle == .bubble && bubblesHidesMessageTime(item: item)) {
                 let message = item.content.firstMessage
                 
                 var edited = false
