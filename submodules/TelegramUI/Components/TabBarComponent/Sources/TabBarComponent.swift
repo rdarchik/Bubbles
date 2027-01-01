@@ -46,16 +46,27 @@ private final class CloseAccessibilityElement: UIAccessibilityElement {
     }
 }
 
-/// Bubbles: the bar's search field while its tabs are closed: a glass capsule with the magnifier and "Search".
-final class BubblesSearchPillView: UIView {
+/// Bubbles: the bar's search field while its tabs are closed: a glass capsule with the magnifier and "Search". Held, it
+/// turns into the chat folders (`BubblesSearchFoldersView`) until one is picked or something else is touched.
+final class BubblesSearchPillView: UIView, UIGestureRecognizerDelegate {
     private let action: () -> Void
+    private let folders: () -> [ViewController.TabBarSearchFolder]
     private let backgroundView: GlassBackgroundView
     private let iconView: UIImageView
     private let titleLabel: UILabel
+    private let haptic = HapticFeedback()
 
-    /// `contextAction`: the menu of a hold; `hasContextAction` says whether there is one now.
-    init(action: @escaping () -> Void, hasContextAction: @escaping () -> Bool, contextAction: @escaping (UIView, ContextGesture) -> Void) {
+    private var foldersView: BubblesSearchFoldersView?
+    private var outsideTouchRecognizer: BubblesOutsideTouchRecognizer?
+    /// Where the hold that opened the folders began; nil once the finger has moved on over them.
+    private var holdStart: CGPoint?
+    private var contentAlpha: CGFloat = 1.0
+    private var params: (size: CGSize, theme: PresentationTheme)?
+
+    /// `folders`: what a hold shows; none when it does nothing.
+    init(action: @escaping () -> Void, folders: @escaping () -> [ViewController.TabBarSearchFolder]) {
         self.action = action
+        self.folders = folders
         self.backgroundView = GlassBackgroundView()
         self.backgroundView.contentView.clipsToBounds = true
         self.iconView = UIImageView()
@@ -66,35 +77,36 @@ final class BubblesSearchPillView: UIView {
         self.backgroundView.contentView.addSubview(self.titleLabel)
         self.isAccessibilityElement = true
         self.accessibilityTraits = [.button, .searchField]
-        self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.onTap(_:))))
 
-        let contextGesture = ContextGesture(target: nil, action: nil)
-        contextGesture.beginDelay = 0.2
-        contextGesture.shouldBegin = { [weak contextGesture] startPoint in
-            guard hasContextAction() else {
-                return false
-            }
-            contextGesture?.externalUpdated = { [weak contextGesture] _, point in
-                if hypot(point.x - startPoint.x, point.y - startPoint.y) > 10.0 {
-                    contextGesture?.cancel()
-                }
-            }
-            return true
-        }
-        contextGesture.activated = { [weak self] gesture, _ in
-            // From here the menu follows the finger.
-            gesture.externalUpdated = nil
-            guard let self else {
-                gesture.cancel()
-                return
-            }
-            contextAction(self, gesture)
-        }
-        self.addGestureRecognizer(contextGesture)
+        let tapRecognizer = UITapGestureRecognizer(target: self, action: #selector(self.onTap(_:)))
+        tapRecognizer.delegate = self
+        self.addGestureRecognizer(tapRecognizer)
+        let holdRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(self.onHold(_:)))
+        holdRecognizer.minimumPressDuration = 0.25
+        holdRecognizer.delegate = self
+        self.addGestureRecognizer(holdRecognizer)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil {
+            self.closeFolders()
+        }
+    }
+
+    /// The open folders take their own touches; with nothing to show a hold is no gesture, and lifting is a tap.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if self.foldersView != nil {
+            return false
+        }
+        if gestureRecognizer is UILongPressGestureRecognizer {
+            return self.folders().count > 1
+        }
+        return true
     }
 
     @objc private func onTap(_ recognizer: UITapGestureRecognizer) {
@@ -103,17 +115,116 @@ final class BubblesSearchPillView: UIView {
         }
     }
 
+    @objc private func onHold(_ recognizer: UILongPressGestureRecognizer) {
+        let point = recognizer.location(in: self)
+        switch recognizer.state {
+        case .began:
+            self.holdStart = point
+            self.openFolders()
+        case .changed:
+            guard let foldersView = self.foldersView else {
+                return
+            }
+            if let holdStart = self.holdStart {
+                if hypot(point.x - holdStart.x, point.y - holdStart.y) < 10.0 {
+                    return
+                }
+                self.holdStart = nil
+            }
+            foldersView.drag(to: point)
+        case .ended:
+            // Lifted where it was held, the finger leaves the folders open for a tap.
+            if self.holdStart == nil {
+                // Lifted well away from the field, it picks nothing.
+                if self.bounds.insetBy(dx: -20.0, dy: -60.0).contains(point) {
+                    self.foldersView?.finishDrag()
+                } else {
+                    self.closeFolders()
+                }
+            }
+            self.holdStart = nil
+        case .cancelled, .failed:
+            self.holdStart = nil
+            self.closeFolders()
+        default:
+            break
+        }
+    }
+
+    private func openFolders() {
+        guard self.foldersView == nil, let params = self.params else {
+            return
+        }
+        let folders = self.folders()
+        guard folders.count > 1 else {
+            return
+        }
+        self.haptic.impact(.medium)
+        let foldersView = BubblesSearchFoldersView(folders: folders, theme: params.theme, color: tabBarUnselectedItemColor(theme: params.theme), selected: { [weak self] folder in
+            folder.select()
+            // The capsule reaches the folder before the field comes back.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: {
+                self?.closeFolders()
+            })
+        })
+        self.foldersView = foldersView
+        self.isAccessibilityElement = false
+        self.backgroundView.contentView.addSubview(foldersView)
+        foldersView.frame = CGRect(origin: CGPoint(), size: params.size)
+        foldersView.update(size: params.size)
+        foldersView.animateIn(size: params.size)
+        self.applyContentAlpha(transition: .easeInOut(duration: 0.2))
+
+        if let window = self.window {
+            let outsideTouchRecognizer = BubblesOutsideTouchRecognizer(insideView: self, touchedOutside: { [weak self] in
+                self?.closeFolders()
+            })
+            self.outsideTouchRecognizer = outsideTouchRecognizer
+            window.addGestureRecognizer(outsideTouchRecognizer)
+        }
+        UIAccessibility.post(notification: .layoutChanged, argument: foldersView)
+    }
+
+    func closeFolders() {
+        if let outsideTouchRecognizer = self.outsideTouchRecognizer {
+            self.outsideTouchRecognizer = nil
+            outsideTouchRecognizer.view?.removeGestureRecognizer(outsideTouchRecognizer)
+        }
+        guard let foldersView = self.foldersView else {
+            return
+        }
+        self.foldersView = nil
+        self.isAccessibilityElement = true
+        foldersView.animateOut(completion: { [weak foldersView] in
+            foldersView?.removeFromSuperview()
+        })
+        self.applyContentAlpha(transition: .easeInOut(duration: 0.25))
+    }
+
     override func accessibilityActivate() -> Bool {
         self.action()
         return true
     }
 
     func setContentAlpha(_ alpha: CGFloat, transition: ComponentTransition) {
-        transition.setAlpha(view: self.iconView, alpha: alpha)
-        transition.setAlpha(view: self.titleLabel, alpha: alpha)
+        self.contentAlpha = alpha
+        self.applyContentAlpha(transition: transition)
+    }
+
+    /// The magnifier and the title give way to the folders.
+    private func applyContentAlpha(transition: ComponentTransition) {
+        let isOpen = self.foldersView != nil
+        for view in [self.iconView, self.titleLabel] {
+            transition.setAlpha(view: view, alpha: isOpen ? 0.0 : self.contentAlpha)
+            transition.setBlur(layer: view.layer, radius: isOpen ? 8.0 : 0.0)
+        }
     }
 
     func update(size: CGSize, title: String, theme: PresentationTheme, transition: ComponentTransition) {
+        if let params = self.params, params.size != size || params.theme !== theme {
+            self.closeFolders()
+        }
+        self.params = (size, theme)
         self.accessibilityLabel = title
         transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: size))
         self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .untinted), isInteractive: true, transition: transition)
@@ -409,7 +520,7 @@ public final class NavigationSearchView: UIView {
 
 /// An unselected item's icon and title: UIKit's `labelColor` (iOS 27's `-[UITabBar _effectiveUnselectedLabelTintColor]`
 /// with the glass's monochromatic treatment), black in light mode and white in dark.
-private func tabBarUnselectedItemColor(theme: PresentationTheme) -> UIColor {
+func tabBarUnselectedItemColor(theme: PresentationTheme) -> UIColor {
     return theme.overallDarkAppearance ? .white : .black
 }
 
@@ -582,13 +693,11 @@ public final class TabBarComponent: Component {
         public let title: String
         public let activate: () -> Void
         public let expand: () -> Void
-        /// Holding the field opens a menu (the chat list's folders).
-        public let hasContextAction: () -> Bool
-        public let contextAction: (UIView, ContextGesture) -> Void
+        /// The chat folders the field turns into while it is held; none when a hold does nothing.
+        public let folders: () -> [ViewController.TabBarSearchFolder]
 
-        public init(isExpanded: Bool, title: String, activate: @escaping () -> Void, expand: @escaping () -> Void, hasContextAction: @escaping () -> Bool, contextAction: @escaping (UIView, ContextGesture) -> Void) {
-            self.hasContextAction = hasContextAction
-            self.contextAction = contextAction
+        public init(isExpanded: Bool, title: String, activate: @escaping () -> Void, expand: @escaping () -> Void, folders: @escaping () -> [ViewController.TabBarSearchFolder]) {
+            self.folders = folders
             self.isExpanded = isExpanded
             self.title = title
             self.activate = activate
@@ -1416,14 +1525,8 @@ public final class TabBarComponent: Component {
                     pillTransition = pillTransition.withAnimation(.none)
                     pillView = BubblesSearchPillView(action: { [weak self] in
                         self?.component?.bubblesSearchBar?.activate()
-                    }, hasContextAction: { [weak self] in
-                        return self?.component?.bubblesSearchBar?.hasContextAction() ?? false
-                    }, contextAction: { [weak self] sourceView, gesture in
-                        guard let bubblesSearchBar = self?.component?.bubblesSearchBar else {
-                            gesture.cancel()
-                            return
-                        }
-                        bubblesSearchBar.contextAction(sourceView, gesture)
+                    }, folders: { [weak self] in
+                        return self?.component?.bubblesSearchBar?.folders() ?? []
                     })
                     self.bubblesSearchPillView = pillView
                     self.backgroundContainer.contentView.insertSubview(pillView, at: 0)
@@ -1451,6 +1554,7 @@ public final class TabBarComponent: Component {
             } else if let pillView = self.bubblesSearchPillView {
                 // The search field appears where the pill is: the pill fades into it.
                 self.bubblesSearchPillView = nil
+                pillView.closeFolders()
                 pillView.isUserInteractionEnabled = false
                 transition.setAlpha(view: pillView, alpha: 0.0, completion: { [weak pillView] _ in
                     pillView?.removeFromSuperview()

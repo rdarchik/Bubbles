@@ -7,17 +7,19 @@ import ItemListUI
 import PresentationDataUtils
 import AccountContext
 
-/// Bubbles' own release number; the Telegram release it is built on comes from the bundle.
+/// Bubbles' own release number, the bundle's version as well (`app` in versions.json).
 public let bubblesAppVersion = "1.13"
+/// The Telegram release Bubbles is built on: raise it when a newer one is merged.
+private let bubblesTelegramVersion = "13.5"
 
 /// "1.7 (13.5)": Bubbles' release, then the Telegram release under it.
 public func bubblesVersionString() -> String {
-    let telegramVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
-    return telegramVersion.isEmpty ? bubblesAppVersion : "\(bubblesAppVersion) (\(telegramVersion))"
+    return "\(bubblesAppVersion) (\(bubblesTelegramVersion))"
 }
 
 let bubblesChannelLink = "https://t.me/bubblesios"
 let bubblesDeveloperLink = "https://t.me/rdarchik"
+let bubblesSourceLink = "https://github.com/rdarchik/Bubbles"
 private let bubblesAboutTelegramSourceLink = "https://github.com/TelegramMessenger/Telegram-iOS"
 private let bubblesAboutGhostgramLink = "https://t.me/ghostgram"
 
@@ -99,6 +101,7 @@ private func bubblesAboutEntries(languageCode lang: String) -> [BubblesAboutEntr
     entries.append(.version(next(), aboutL(lang, "Версия", "Версія", "Version"), bubblesVersionString()))
 
     entries.append(.header(next(), .license, aboutL(lang, "ЛИЦЕНЗИЯ", "ЛІЦЕНЗІЯ", "LICENSE")))
+    entries.append(.link(next(), .license, aboutL(lang, "Исходный код Bubbles", "Вихідний код Bubbles", "Bubbles Source Code"), "", bubblesSourceLink))
     entries.append(.link(next(), .license, aboutL(lang, "Исходный код Telegram", "Вихідний код Telegram", "Telegram Source Code"), "", bubblesAboutTelegramSourceLink))
     entries.append(.footer(next(), .license, aboutL(lang,
         "Bubbles основан на Telegram для iOS и распространяется по лицензии GNU GPL версии 2.",

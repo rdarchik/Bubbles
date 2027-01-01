@@ -6,6 +6,10 @@ import ContextUI
 import TelegramCore
 import ChatListV2Model
 import SwiftSignalKit
+import AccountContext
+import ComponentFlow
+import MultilineTextWithEntitiesComponent
+import TextFormat
 
 /// Bubbles: the root's one button at the top right, as Messages has it: a round filter button whose menu holds what the
 /// bar's buttons did (a new message, a new story) and the folders to show.
@@ -103,16 +107,35 @@ extension ChatListV2Screen {
         self.presentInGlobalOverlay(contextController)
     }
 
-    /// The folders alone, from a hold on the tab bar's search field.
-    func openBubblesFoldersMenu(sourceView: UIView, gesture: ContextGesture) {
-        let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
-        let items = self.bubblesFolderMenuItems(strings: presentationData.strings)
-        guard !items.isEmpty else {
-            gesture.cancel()
-            return
+    /// The folders for the held search field, each title with its premium emoji; none with fewer than two.
+    func bubblesSearchFolders() -> [TabBarSearchFolder] {
+        guard let folders = self.shared.folders, folders.tabEntries.count > 1 else {
+            return []
         }
-        let contextController = makeContextController(context: self.context, presentationData: presentationData, source: .reference(ChatListV2HeaderContextReferenceContentSource(controller: self, sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), gesture: gesture)
-        self.presentInGlobalOverlay(contextController)
+        let strings = self.context.sharedContext.currentPresentationData.with { $0 }.strings
+        let selected = self.shared.selectedFolder
+        let context = self.context
+        return folders.tabEntries.map { entry in
+            let title: String
+            var titleEntities: [MessageTextEntity] = []
+            var enableAnimations = true
+            switch entry {
+            case .all:
+                title = strings.ChatList_Tabs_All
+            case let .filter(_, text, _):
+                title = text.text
+                titleEntities = text.entities
+                enableAnimations = text.enableAnimations
+            }
+            let entryId = entry.id
+            return TabBarSearchFolder(title: title, isSelected: ChatListV2FolderId(entryId) == selected, makeTitleView: { color in
+                let view = BubblesSearchFolderTitleView()
+                let size = view.update(context: context, title: title, entities: titleEntities, enableAnimations: enableAnimations, color: color)
+                return (view, size)
+            }, select: { [weak self] in
+                self?.selectTab(id: entryId, switchToChatsIfNeeded: false)
+            })
+        }
     }
 
     /// Every folder, the open one checked; none when there are no folders.
@@ -151,5 +174,36 @@ extension ChatListV2Screen {
             }
         }
         return items
+    }
+}
+
+/// One folder's title in the held search field.
+private final class BubblesSearchFolderTitleView: UIView {
+    private let text = ComponentView<Empty>()
+
+    func update(context: AccountContext, title: String, entities: [MessageTextEntity], enableAnimations: Bool, color: UIColor) -> CGSize {
+        let font = Font.medium(16.0)
+        let string = stringWithAppliedEntities(title, entities: entities, baseColor: color, linkColor: color, baseFont: font, linkFont: font, boldFont: font, italicFont: font, boldItalicFont: font, fixedFont: font, blockQuoteFont: font, message: nil)
+        let size = self.text.update(
+            transition: .immediate,
+            component: AnyComponent(MultilineTextWithEntitiesComponent(
+                context: context,
+                animationCache: context.animationCache,
+                animationRenderer: context.animationRenderer,
+                placeholderColor: color.withMultipliedAlpha(0.2),
+                text: .plain(string),
+                maximumNumberOfLines: 1,
+                enableLooping: enableAnimations
+            )),
+            environment: {},
+            containerSize: CGSize(width: 220.0, height: 30.0)
+        )
+        if let textView = self.text.view {
+            if textView.superview == nil {
+                self.addSubview(textView)
+            }
+            textView.frame = CGRect(origin: CGPoint(), size: size)
+        }
+        return size
     }
 }

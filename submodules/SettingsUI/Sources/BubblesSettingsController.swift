@@ -53,6 +53,7 @@ enum BubblesSettingsToggle: Int32 {
     case nickBadges
     case classicGestures
     case topSearch
+    case searchFolders
     case myCard
     case mediaVoice
     case doubleTapEdit
@@ -109,6 +110,8 @@ enum BubblesSettingsToggle: Int32 {
             return BubblesTabSettings.settingsProfileHeader
         case .topSearch:
             return BubblesTabSettings.showTopSearch
+        case .searchFolders:
+            return BubblesTabSettings.searchFolders
         case .myCard:
             return BubblesTabSettings.showMyCard
         case .mediaVoice:
@@ -176,6 +179,8 @@ enum BubblesSettingsToggle: Int32 {
             BubblesTabSettings.settingsProfileHeader = value
         case .topSearch:
             BubblesTabSettings.showTopSearch = value
+        case .searchFolders:
+            BubblesTabSettings.searchFolders = value
         case .myCard:
             BubblesTabSettings.showMyCard = value
         case .mediaVoice:
@@ -544,14 +549,15 @@ private func bubblesSettingsBlocks(_ category: BubblesSettingsCategory, language
                 "Chats and Settings are always there. The other tabs open from the button beside Search. News appears only where Telegram turns it on, and then takes Contacts' place.")),
             BubblesSettingsBlock(header: bubblesL(lang, "СПИСОК", "СПИСОК", "LIST"), rows: [
                 toggle(.folderTabs, "Папки над списком", "Папки над списком", "Folders Above Chats"),
+                toggle(.searchFolders, "Папки в поиске", "Папки в пошуку", "Folders in Search"),
                 toggle(.topSearch, "Поиск над списком", "Пошук над списком", "Search Above Chats"),
                 toggle(.myCard, "Моя карточка над чатами", "Моя картка над чатами", "My Card Above Chats"),
                 toggle(.chatListChecks, "Галочки в списке чатов", "Галочки у списку чатів", "Checkmarks in Chat List"),
                 .screen(.homeScreen, bubblesL(lang, "Контакты на иконке", "Контакти на іконці", "Home Screen Contacts"), homeScreenCount == 0 ? bubblesL(lang, "Частые", "Часті", "Frequent") : "\(homeScreenCount)")
             ], footer: bubblesL(lang,
-                "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Поиск над списком и моя карточка (ваш профиль, как в Контактах) появляются, если потянуть список вниз; нижний поиск есть всегда. Без галочек рядом с последним сообщением только время.",
-                "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Пошук над списком і моя картка (ваш профіль, як у Контактах) з'являються, якщо потягнути список униз; нижній пошук є завжди. Без галочок біля останнього повідомлення лише час.",
-                "Without folders above chats they switch from the button at the top right, as in Messages. Search Above Chats and My Card (your profile, as in Contacts) show when you pull the list down; the search at the bottom is always there. Without checkmarks only the time stands beside the last message.")),
+                "Без папок над списком они переключаются кнопкой справа вверху, как в Сообщениях. Папки в поиске: удерживайте нижний поиск, и он превратится в папки. Поиск над списком и моя карточка (ваш профиль, как в Контактах) появляются, если потянуть список вниз; нижний поиск есть всегда. Без галочек рядом с последним сообщением только время.",
+                "Без папок над списком вони перемикаються кнопкою праворуч угорі, як у Повідомленнях. Папки в пошуку: утримуйте нижній пошук, і він перетвориться на папки. Пошук над списком і моя картка (ваш профіль, як у Контактах) з'являються, якщо потягнути список униз; нижній пошук є завжди. Без галочок біля останнього повідомлення лише час.",
+                "Without folders above chats they switch from the button at the top right, as in Messages. Folders in Search: hold the search at the bottom and it turns into your folders. Search Above Chats and My Card (your profile, as in Contacts) show when you pull the list down; the search at the bottom is always there. Without checkmarks only the time stands beside the last message.")),
             BubblesSettingsBlock(header: bubblesL(lang, "ЖЕСТЫ", "ЖЕСТИ", "GESTURES"), rows: [
                 toggle(.classicGestures, "Жесты как в Telegram", "Жести як у Telegram", "Telegram Gestures"),
                 toggle(.storySwipe, "Свайп историй", "Свайп історій", "Story Swipe")
@@ -602,7 +608,8 @@ private func bubblesSettingsRootEntries(languageCode lang: String, query: String
         entries.add("links", order: 50, section: 3, .header(bubblesL(lang, "ССЫЛКИ", "ПОСИЛАННЯ", "LINKS")))
         entries.add("link.channel", order: 51, section: 3, .link(bubblesL(lang, "Канал", "Канал", "Channel"), "@bubblesios", bubblesChannelLink))
         entries.add("link.developer", order: 52, section: 3, .link(bubblesL(lang, "Разработчик", "Розробник", "Developer"), "@rdarchik", bubblesDeveloperLink))
-        entries.add("about", order: 53, section: 3, .row(.screen(.about, bubblesL(lang, "О приложении", "Про застосунок", "About"), "")))
+        entries.add("link.source", order: 53, section: 3, .link(bubblesL(lang, "Исходный код", "Вихідний код", "Source Code"), "GitHub", bubblesSourceLink))
+        entries.add("about", order: 54, section: 3, .row(.screen(.about, bubblesL(lang, "О приложении", "Про застосунок", "About"), "")))
         return entries.list
     }
 

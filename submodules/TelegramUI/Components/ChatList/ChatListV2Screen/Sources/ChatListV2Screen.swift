@@ -150,13 +150,9 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
         self.deactivateSearch(animated: true)
     }
 
-    /// Bubbles: holding the search field opens the folders.
-    override public var tabBarSearchHasContextAction: Bool {
-        return (self.shared.folders?.tabEntries.count ?? 0) > 1
-    }
-
-    override public func tabBarSearchContextAction(sourceView: UIView, gesture: ContextGesture) {
-        self.openBubblesFoldersMenu(sourceView: sourceView, gesture: gesture)
+    /// Bubbles: the held search field turns into the folders (Settings ▸ Bubbles ▸ Chat List).
+    override public var tabBarSearchFolders: [TabBarSearchFolder] {
+        return BubblesTabSettings.searchFolders ? self.bubblesSearchFolders() : []
     }
 
     override public func tabBarDisabledAction() {

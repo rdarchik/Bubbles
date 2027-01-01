@@ -275,6 +275,22 @@ public protocol CustomViewControllerNavigationDataSummary: AnyObject {
         }
     }
 
+    /// Bubbles: one chat folder in the held search field (`tabBarSearchFolders`).
+    public struct TabBarSearchFolder {
+        public let title: String
+        public let isSelected: Bool
+        /// The title drawn in a colour, with its premium emoji, and its size.
+        public let makeTitleView: (UIColor) -> (view: UIView, size: CGSize)
+        public let select: () -> Void
+
+        public init(title: String, isSelected: Bool, makeTitleView: @escaping (UIColor) -> (view: UIView, size: CGSize), select: @escaping () -> Void) {
+            self.title = title
+            self.isSelected = isSelected
+            self.makeTitleView = makeTitleView
+            self.select = select
+        }
+    }
+
     public private(set) var tabBarSearchState: TabBarSearchState?
     public var tabBarSearchStateUpdated: ((ContainedViewLayoutTransition) -> Void)?
     public var currentTabBarSearchNode: (() -> ASDisplayNode?)?
@@ -780,13 +796,9 @@ public protocol CustomViewControllerNavigationDataSummary: AnyObject {
     open func tabBarDeactivateSearch() {
     }
 
-    /// Bubbles: whether holding the tab bar's search field opens a menu (`tabBarSearchContextAction`).
-    open var tabBarSearchHasContextAction: Bool {
-        return false
-    }
-
-    open func tabBarSearchContextAction(sourceView: UIView, gesture: ContextGesture) {
-        gesture.cancel()
+    /// Bubbles: the folders the tab bar's search field turns into while it is held; none when a hold does nothing.
+    open var tabBarSearchFolders: [TabBarSearchFolder] {
+        return []
     }
     
     open func tabBarItemSwipeAction(direction: TabBarItemSwipeDirection) {

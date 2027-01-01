@@ -207,6 +207,12 @@ public enum BubblesTabSettings {
         set { setFlag("bubbles.showTopSearch", newValue) }
     }
 
+    /// Holding the tab bar's search field turns it into the chat folders. On by default; off, a hold does nothing.
+    public static var searchFolders: Bool {
+        get { return flag("bubbles.searchFolders", default: true) }
+        set { setFlag("bubbles.searchFolders", newValue) }
+    }
+
     /// The account's own card ("My Card") at the top of the chat list, where the search field over the chats would be.
     /// Off by default.
     public static var showMyCard: Bool {

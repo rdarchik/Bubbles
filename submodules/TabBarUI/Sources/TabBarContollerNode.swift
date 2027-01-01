@@ -334,15 +334,8 @@ final class TabBarControllerNode: ASDisplayNode {
                     self.isChangingSelectedIndex = true
                     self.requestUpdate()
                 },
-                hasContextAction: { [weak self] in
-                    return self?.currentController?.tabBarSearchHasContextAction ?? false
-                },
-                contextAction: { [weak self] sourceView, gesture in
-                    guard let currentController = self?.currentController else {
-                        gesture.cancel()
-                        return
-                    }
-                    currentController.tabBarSearchContextAction(sourceView: sourceView, gesture: gesture)
+                folders: { [weak self] in
+                    return self?.currentController?.tabBarSearchFolders ?? []
                 }
             )
         }
